@@ -264,6 +264,8 @@ def patch_dvda_author(src_dir: Path) -> None:
             write_if_changed(f, txt)
 
     for f in src_dir.rglob("Makefile.in"):
+        if any(part.startswith("cdrtools") for part in f.relative_to(src_dir).parts):
+            continue
         txt = f.read_text(encoding="utf-8", errors="replace")
         txt = txt.replace("-I/usr/include -I/usr/local/include", "")
         txt = txt.replace("-I/usr/include", "")

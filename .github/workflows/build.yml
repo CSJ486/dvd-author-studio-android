@@ -89,13 +89,17 @@ jobs:
               BIN="app/src/main/jniLibs/${ABI}/${TOOL}"
               test -f "$BIN"
               file "$BIN"
-              "$READELF" -l "$BIN" | grep -q "INTERP"
-              "$READELF" -l "$BIN" | awk '/LOAD/{print $NF}' | while read -r align; do
+              PHDRS="$("$READELF" -l -W "$BIN")"
+              grep -q "INTERP" <<< "$PHDRS"
+              LOAD_ALIGNS="$(awk '/^[[:space:]]*LOAD[[:space:]]/{print $NF}' <<< "$PHDRS")"
+              test -n "$LOAD_ALIGNS"
+              while IFS= read -r align; do
+                [ -z "$align" ] && continue
                 if [ $((align)) -lt 16384 ]; then
                   echo "ERROR: ${BIN} LOAD segment alignment ${align} < 16384"
                   exit 1
                 fi
-              done
+              done <<< "$LOAD_ALIGNS"
             done
           done
 

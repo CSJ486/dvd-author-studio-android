@@ -199,6 +199,116 @@ prepare_all_sources() {
             cd "${SRC_DIR}/dvda-author"
             autoreconf -fi
         )
+        python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvda-author --src "${SRC_DIR}/dvda-author"
+    fi
+    ensure_autotools_aux_files "${SRC_DIR}/dvda-author"
+}
+
+ensure_autotools_aux_files() {
+    local src="$1"
+    local aux_dirs
+    aux_dirs="$(python3 - "${src}" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+src = Path(sys.argv[1])
+found = []
+
+def add_dir(raw: str) -> None:
+    d = raw.strip().strip("[]'\"").rstrip("/")
+    if not d:
+        d = "."
+    p = Path(d)
+    if p.is_absolute() or ".." in p.parts:
+        return
+    norm = "." if d in (".", "./") else str(p)
+    if norm not in found:
+        found.append(norm)
+
+cfg = src / "configure"
+if cfg.exists():
+    txt = cfg.read_text(encoding="utf-8", errors="replace")
+    m = re.search(
+        r"""for\s+ac_dir\s+in\s+["']?\$srcdir["']?(?:/([^"'\s;]+))?""",
+        txt,
+    )
+    if m:
+        add_dir(m.group(1) or ".")
+
+cfg_ac = src / "configure.ac"
+if cfg_ac.exists():
+    txt = cfg_ac.read_text(encoding="utf-8", errors="replace")
+    for m in re.finditer(r"""AC_CONFIG_AUX_DIR\s*\(\s*\[?\s*([^\]\)\s,'"]+)\s*\]?\s*\)""", txt):
+        add_dir(m.group(1))
+
+if not found:
+    found.append(".")
+
+print("\n".join(found))
+PY
+)"
+
+    local am_libdir=""
+    if command -v automake >/dev/null 2>&1; then
+        am_libdir="$(automake --print-libdir 2>/dev/null || true)"
+    fi
+
+    find_aux_file() {
+        local fname="$1"
+        local cand
+        for cand in \
+            "${am_libdir:+${am_libdir}/${fname}}" \
+            "/usr/share/misc/${fname}" \
+            "/usr/share/libtool/build-aux/${fname}" \
+            "${SRC_DIR}/dvdauthor/autotools/${fname}"
+        do
+            if [ -n "${cand}" ] && [ -f "${cand}" ]; then
+                echo "${cand}"
+                return 0
+            fi
+        done
+        return 1
+    }
+
+    local rel_dir target_dir fname helper
+    while IFS= read -r rel_dir; do
+        [ -z "${rel_dir}" ] && continue
+        target_dir="${src}/${rel_dir}"
+        mkdir -p "${target_dir}"
+        echo "=== Ensuring autotools aux files in ${target_dir} ==="
+
+        # Always refresh config.guess and config.sub when available so Android triplets parse cleanly
+        for fname in config.guess config.sub; do
+            if helper="$(find_aux_file "${fname}")"; then
+                cp -f "${helper}" "${target_dir}/${fname}"
+                chmod +x "${target_dir}/${fname}"
+            fi
+        done
+
+        # Copy install-sh and common helper scripts if missing
+        for fname in install-sh compile missing depcomp ar-lib; do
+            if [ ! -f "${target_dir}/${fname}" ]; then
+                if helper="$(find_aux_file "${fname}")"; then
+                    cp -f "${helper}" "${target_dir}/${fname}"
+                    chmod +x "${target_dir}/${fname}"
+                fi
+            fi
+        done
+
+        for fname in install-sh config.guess config.sub; do
+            if [ ! -f "${target_dir}/${fname}" ]; then
+                echo "ERROR: Could not locate ${fname} to populate ${target_dir}"
+                exit 1
+            fi
+        done
+    done <<< "${aux_dirs}"
+
+    if [ -f "${src}/configure" ]; then
+        chmod +x "${src}/configure"
+        if [ -f "${src}/configure.ac" ] && [ "${src}/configure.ac" -nt "${src}/configure" ]; then
+            touch "${src}/configure"
+        fi
     fi
 }
 
@@ -263,7 +373,7 @@ c = '${CC}'
 cpp = '${CXX}'
 ar = '${AR}'
 strip = '${STRIP}'
-pkgconfig = 'pkg-config'
+pkg-config = 'pkg-config'
 
 [host_machine]
 system = 'android'
@@ -520,20 +630,33 @@ verify_abi_outputs() {
             echo "ERROR: Missing output binary ${f}"
             exit 1
         fi
-        if ! "${READELF}" -l "${f}" | grep -q "INTERP"; then
+        local phdrs
+        phdrs="$("${READELF}" -l -W "${f}")"
+        if ! grep -q "INTERP" <<< "${phdrs}"; then
             echo "ERROR: ${f} is missing PT_INTERP (must be a PIE executable, not a shared library)"
             exit 1
         fi
-        # Check every PT_LOAD segment alignment >= 16384 (0x4000)
-        local bad_align
-        bad_align="$("${READELF}" -l "${f}" | awk '/LOAD/{print $NF}' | while read -r a; do
+        # Check every PT_LOAD segment alignment >= 16384 (0x4000) using wide single-line output
+        local load_aligns load_count=0 bad_align=""
+        load_aligns="$(awk '/^[[:space:]]*LOAD[[:space:]]/{print $NF}' <<< "${phdrs}")"
+        while IFS= read -r a; do
+            [ -z "${a}" ] && continue
+            load_count=$((load_count + 1))
+            if [[ ! "${a}" =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]]; then
+                bad_align="${bad_align} INVALID:${a}"
+                continue
+            fi
             val=$((a))
             if [ "${val}" -lt 16384 ]; then
-                echo "BAD:${a}"
+                bad_align="${bad_align} BAD:${a}"
             fi
-        done)"
+        done <<< "${load_aligns}"
+        if [ "${load_count}" -eq 0 ]; then
+            echo "ERROR: ${f} has no PT_LOAD segments detected"
+            exit 1
+        fi
         if [ -n "${bad_align}" ]; then
-            echo "ERROR: ${f} has PT_LOAD alignment < 16384: ${bad_align}"
+            echo "ERROR: ${f} has PT_LOAD alignment < 16384:${bad_align}"
             exit 1
         fi
         ls -lh "${f}"
