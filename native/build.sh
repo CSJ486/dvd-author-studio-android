@@ -186,11 +186,10 @@ prepare_all_sources() {
         (
             cd "${SRC_DIR}/dvdauthor"
             mkdir -p autotools
-            if [ -x ./bootstrap ]; then
-                NOCONFIGURE=1 ./bootstrap || autoreconf -fi
-            else
-                autoreconf -fi
+            if [ -f /usr/share/gettext/config.rpath ]; then
+                cp -f /usr/share/gettext/config.rpath autotools/
             fi
+            autoreconf -fi
         )
     fi
 
@@ -371,6 +370,8 @@ build_dvdauthor() {
         export CC CXX AR RANLIB STRIP NM
         export ac_cv_func_malloc_0_nonnull=yes
         export ac_cv_func_realloc_0_nonnull=yes
+        export am_cv_func_iconv=yes
+        export am_cv_lib_iconv=no
         export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
         export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
@@ -378,9 +379,11 @@ build_dvdauthor() {
 
         "${SRC_DIR}/dvdauthor/configure" \
             --host="${triple}" \
-            --prefix="${sysroot}"
+            --prefix="${sysroot}" \
+            --disable-dvdunauthor \
+            --enable-default-video-format=ntsc
 
-        make -j"${JOBS}"
+        make -j"${JOBS}" -C src dvdauthor spumux
         cp -f src/dvdauthor "${jnilibs}/libdvdauthor.so"
         cp -f src/spumux "${jnilibs}/libspumux.so"
         "${STRIP}" "${jnilibs}/libdvdauthor.so" "${jnilibs}/libspumux.so"
@@ -404,33 +407,21 @@ build_dvda_author() {
         export CC CXX AR RANLIB STRIP NM
         export ac_cv_func_malloc_0_nonnull=yes
         export ac_cv_func_realloc_0_nonnull=yes
-        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -DWITHOUT_SOX -D_WITHOUT_SOX -DWITHOUT_SOX_EXECUTABLE -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
-        export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-unused-result -Wno-deprecated-non-prototype"
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -DWITHOUT_sox -DWITHOUT_SOX -DWITHOUT_SOX_EXECUTABLE -DHAVE_core_BUILD=1 -DHAVE_OGG_FLAC=1 -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CFLAGS="-fPIE -O2 -std=gnu99 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-unused-result -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
-        export FLAC_CFLAGS="-I${sysroot}/include"
-        export FLAC_LIBS="-L${sysroot}/lib -lFLAC -logg -lm"
         export LIBS="-lFLAC -logg -lm -landroid_compat"
-
-        # Inspect actual configure flags supported by the pinned dvda-author checkout
-        local help_text
-        help_text="$(./configure --help 2>&1 || true)"
-        local -a extra_cfg=()
-        if echo "${help_text}" | grep -q -- "--enable-minimal-build"; then
-            extra_cfg+=("--enable-minimal-build")
-        fi
-        if echo "${help_text}" | grep -q -- "--without-sox"; then
-            extra_cfg+=("--without-sox")
-        fi
-        if echo "${help_text}" | grep -q -- "--disable-sox"; then
-            extra_cfg+=("--disable-sox")
-        fi
 
         ./configure \
             --host="${triple}" \
             --prefix="${sysroot}" \
-            "${extra_cfg[@]}"
+            --enable-core-build \
+            --without-sox \
+            --without-libiberty
 
-        make -j"${JOBS}"
+        make -j"${JOBS}" -C libfixwav/src CC="${CC}" AR="${AR}"
+        make -j"${JOBS}" -C libutils/src CC="${CC}" AR="${AR}"
+        make -j"${JOBS}" -C src CC="${CC}" AR="${AR}" LDFLAGS="${LDFLAGS}"
         local bin_path
         bin_path="$(find "${bdir}/src" -maxdepth 2 -type f -name 'dvda-author*' -perm -111 | head -n 1 || true)"
         if [ -z "${bin_path}" ]; then
