@@ -38,6 +38,7 @@
 #define HAVE_MEMORY_H 1
 #define HAVE_GLOB_H 1
 #define HAVE_ICONV_H 1
+#define HAVE_LIBGEN_H 1
 
 #define HAVE_SYS_TYPES_H 1
 #define HAVE_SYS_STAT_H 1
@@ -92,11 +93,11 @@
 #define HAVE_INT8_T 1
 #define HAVE_INT16_T 1
 #define HAVE_INT32_T 1
-#define HAVE_INT64_T 1
+#define HAVE_INT64_T
 #define HAVE_UINT8_T 1
 #define HAVE_UINT16_T 1
 #define HAVE_UINT32_T 1
-#define HAVE_UINT64_T 1
+#define HAVE_UINT64_T
 #define HAVE_INTPTR_T 1
 #define HAVE_UINTPTR_T 1
 #define HAVE_INTMAX_T 1
@@ -201,6 +202,30 @@
 #define HAVE_GMTIME_R 1
 #define HAVE_STATVFS 1
 #define HAVE_FSTATVFS 1
+#define HAVE_BASENAME 1
+#define HAVE_DIRNAME 1
+#define HAVE_RENAME 1
+#define HAVE_GETHOSTNAME 1
+#define HAVE_SETHOSTNAME 1
+#define HAVE_FDATASYNC 1
+#define HAVE_LCHOWN 1
+#define HAVE_FTRUNCATE 1
+#define HAVE_TRUNCATE 1
+#define HAVE_UTIMES 1
+#define HAVE_UTIMENSAT 1
+#define HAVE_FUTIMENS 1
+#define HAVE_STRCASESTR 1
+#define HAVE_MEMRCHR 1
+#define HAVE_MEMMEM 1
+#define HAVE_STPCPY 1
+#define HAVE_STPNCPY 1
+#define HAVE_STRSIGNAL 1
+#define HAVE_DIRFD 1
+#define HAVE_SCANDIR 1
+#define HAVE_ALPHASORT 1
+#define HAVE_FFS 1
+#define HAVE_WCSLEN 1
+#define HAVE_WCSDUP 1
 
 #define HAVE_VA_COPY 1
 #define HAVE_C99_VARIADIC_MACROS 1

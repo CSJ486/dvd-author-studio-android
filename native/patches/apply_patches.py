@@ -360,6 +360,136 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals) {
     print(f"Patched dvda-author at {src_dir}")
 
 
+def _rename_schily_getline(text: str) -> tuple[str, int]:
+    """Rename legacy 1/2-arg Schily getline declarations/defs/calls to schily_getline.
+
+    Leaves comments, strings, #include lines, and 3-arg POSIX getline(...) untouched.
+    """
+    n = len(text)
+    out: list[str] = []
+    i = 0
+    count = 0
+
+    def is_ident_char(ch: str) -> bool:
+        return ch.isalnum() or ch == "_"
+
+    def count_call_args(paren_open_idx: int) -> int | None:
+        """Given index of '(', return arg count (top-level commas + 1, or 0 if empty)."""
+        depth = 0
+        commas = 0
+        has_nonspace = False
+        j = paren_open_idx + 1
+        while j < n:
+            c = text[j]
+            if c == "/" and j + 1 < n and text[j + 1] == "*":
+                end = text.find("*/", j + 2)
+                j = n if end == -1 else end + 2
+                continue
+            if c == "/" and j + 1 < n and text[j + 1] == "/":
+                end = text.find("\n", j + 2)
+                j = n if end == -1 else end + 1
+                continue
+            if c in ('"', "'"):
+                q = c
+                j += 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == q:
+                        j += 1
+                        break
+                    j += 1
+                has_nonspace = True
+                continue
+            if c == "(":
+                depth += 1
+                has_nonspace = True
+            elif c == ")":
+                if depth == 0:
+                    return (commas + 1) if has_nonspace else 0
+                depth -= 1
+            elif c == "," and depth == 0:
+                commas += 1
+            elif not c.isspace():
+                has_nonspace = True
+            j += 1
+        return None
+
+    while i < n:
+        c = text[i]
+        # Skip block comments
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            out.append(text[i:end])
+            i = end
+            continue
+        # Skip line comments
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i + 2)
+            end = n if end == -1 else end + 1
+            out.append(text[i:end])
+            i = end
+            continue
+        # Skip string / char literals
+        if c in ('"', "'"):
+            q = c
+            start = i
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == q:
+                    i += 1
+                    break
+                i += 1
+            out.append(text[start:i])
+            continue
+        # Skip #include lines verbatim
+        if c == "#" and (i == 0 or text[i - 1] == "\n"):
+            end = text.find("\n", i)
+            line_end = n if end == -1 else end + 1
+            if re.match(r"#\s*include\b", text[i:line_end]):
+                out.append(text[i:line_end])
+                i = line_end
+                continue
+        # Check for standalone identifier `getline`
+        if (
+            text.startswith("getline", i)
+            and (i == 0 or not is_ident_char(text[i - 1]))
+            and (i + 7 >= n or not is_ident_char(text[i + 7]))
+        ):
+            k = i + 7
+            while k < n and text[k].isspace():
+                k += 1
+            args: int | None = None
+            if text.startswith("__PR", k):
+                m = k + 4
+                while m < n and text[m].isspace():
+                    m += 1
+                if m < n and text[m] == "(":
+                    m2 = m + 1
+                    while m2 < n and text[m2].isspace():
+                        m2 += 1
+                    if m2 < n and text[m2] == "(":
+                        args = count_call_args(m2)
+                    else:
+                        args = count_call_args(m)
+            elif k < n and text[k] == "(":
+                args = count_call_args(k)
+            if args is not None and args <= 2:
+                out.append("schily_getline")
+                i += 7
+                count += 1
+                continue
+        out.append(c)
+        i += 1
+
+    return "".join(out), count
+
+
 def patch_cdrtools(src_dir: Path) -> None:
     joliet = src_dir / "mkisofs" / "joliet.c"
     if joliet.exists():
@@ -374,6 +504,61 @@ def patch_cdrtools(src_dir: Path) -> None:
         if "ANDROID_ENVIRON_PATCH" not in fe and "extern\tchar\t**environ;" not in fe:
             fe = "/* ANDROID_ENVIRON_PATCH */\n#include <unistd.h>\n" + fe
             write_if_changed(fexec, fe)
+
+    # Guard libport.h basename/dirname declarations against bionic <string.h> / <libgen.h>
+    libport = src_dir / "include" / "schily" / "libport.h"
+    if libport.exists():
+        lp = libport.read_text(encoding="utf-8", errors="replace")
+        orig_lp = lp
+        if "ANDROID_BASENAME_GUARD" not in lp:
+            lp = re.sub(
+                r"^([ \t]*extern[ \t]+char[ \t]+\*basename[ \t]+__PR\s*\(\([^)]*\)\)\s*;)",
+                r"#if !defined(HAVE_BASENAME) && !defined(basename) /* ANDROID_BASENAME_GUARD */\n\1\n#endif",
+                lp,
+                flags=re.MULTILINE,
+            )
+        if "ANDROID_DIRNAME_GUARD" not in lp:
+            lp = re.sub(
+                r"^([ \t]*extern[ \t]+char[ \t]+\*dirname[ \t]+__PR\s*\(\([^)]*\)\)\s*;)",
+                r"#if !defined(HAVE_DIRNAME) && !defined(dirname) /* ANDROID_DIRNAME_GUARD */\n\1\n#endif",
+                lp,
+                flags=re.MULTILINE,
+            )
+        if lp != orig_lp:
+            write_if_changed(libport, lp)
+            print(f"Guarded basename/dirname declarations in {libport}")
+
+    # Rename legacy 1/2-arg Schily getline to schily_getline so it does not collide with bionic <stdio.h>
+    scan_dirs = [
+        "include",
+        "libschily",
+        "libfind",
+        "libhfs_iso",
+        "libunls",
+        "libdeflt",
+        "libsiconv",
+        "libfile",
+        "mkisofs",
+    ]
+    renamed_total = 0
+    renamed_files = 0
+    for dname in scan_dirs:
+        d = src_dir / dname
+        if not d.exists():
+            continue
+        for fpath in sorted(d.rglob("*")):
+            if fpath.suffix not in (".c", ".h") or not fpath.is_file():
+                continue
+            orig = fpath.read_text(encoding="utf-8", errors="replace")
+            if "getline" not in orig:
+                continue
+            updated, cnt = _rename_schily_getline(orig)
+            if cnt > 0 and updated != orig:
+                write_if_changed(fpath, updated)
+                renamed_total += cnt
+                renamed_files += 1
+    if renamed_total:
+        print(f"Renamed {renamed_total} Schily getline occurrence(s) across {renamed_files} file(s)")
 
     print(f"Patched cdrtools at {src_dir}")
 
