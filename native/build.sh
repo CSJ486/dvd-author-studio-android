@@ -3,7 +3,39 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-source "${SCRIPT_DIR}/versions.env"
+if [ -f "${SCRIPT_DIR}/versions.conf" ]; then
+    # shellcheck disable=SC1091
+    source "${SCRIPT_DIR}/versions.conf"
+elif [ -f "${SCRIPT_DIR}/versions.env" ]; then
+    # shellcheck disable=SC1091
+    source "${SCRIPT_DIR}/versions.env"
+else
+    echo "WARN: Neither versions.conf nor versions.env found; using built-in pinned versions."
+    ANDROID_API="23"
+    NDK_VERSION="28.2.13676358"
+    CMAKE_VERSION="3.22.1"
+    TARGET_ABIS="arm64-v8a x86_64"
+    PAGE_SIZE_LDFLAGS="-Wl,-z,max-page-size=16384"
+    FFMPEG_REPO="https://github.com/FFmpeg/FFmpeg.git"
+    FFMPEG_REF="n8.1.2"
+    DAV1D_REPO="https://github.com/videolan/dav1d.git"
+    DAV1D_REF="1.5.1"
+    LIBXML2_REPO="https://github.com/GNOME/libxml2.git"
+    LIBXML2_REF="v2.13.9"
+    LIBPNG_REPO="https://github.com/pnggroup/libpng.git"
+    LIBPNG_REF="v1.6.47"
+    LIBOGG_REPO="https://github.com/xiph/ogg.git"
+    LIBOGG_REF="v1.3.6"
+    FLAC_REPO="https://github.com/xiph/flac.git"
+    FLAC_REF="1.5.0"
+    DVDAUTHOR_REPO="https://github.com/ldo/dvdauthor.git"
+    DVDAUTHOR_REF="0.7.2"
+    DVDA_AUTHOR_REPO="https://github.com/fabnicol/dvda-author.git"
+    DVDA_AUTHOR_REF="master"
+    CDRTOOLS_VERSION="3.02a09"
+    CDRTOOLS_FALLBACK_URL="https://downloads.sourceforge.net/project/cdrtools/alpha/cdrtools-3.02a09.tar.bz2"
+    CDRTOOLS_MIRROR_URL="https://fossies.org/linux/misc/cdrtools-3.02a09.tar.bz2"
+fi
 
 SRC_DIR="${SCRIPT_DIR}/.src"
 BUILD_ROOT="${SCRIPT_DIR}/.build"

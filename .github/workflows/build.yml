@@ -71,7 +71,7 @@ jobs:
           path: |
             app/src/main/jniLibs
             THIRD_PARTY_LICENSES
-          key: native-pie-v1-${{ hashFiles('native/versions.env', 'native/build.sh', 'native/patches/**', 'native/mkisofs_cmake/**') }}
+          key: native-pie-v2-${{ hashFiles('native/versions.conf', 'native/versions.env', 'native/build.sh', 'native/patches/**', 'native/mkisofs_cmake/**') }}
 
       - name: Cross-compile FFmpeg, dvdauthor, dvda-author, and mkisofs
         run: |
