@@ -26,6 +26,43 @@ char *nl_langinfo(nl_item item) {
             return kCompatEmpty;
     }
 }
+
+int getsubopt(char **optionp, char *const *tokens, char **valuep) {
+    if (!optionp || !*optionp || **optionp == '\0') {
+        if (valuep) {
+            *valuep = NULL;
+        }
+        return -1;
+    }
+
+    char *name = *optionp;
+    char *endp = name;
+    while (*endp != '\0' && *endp != ',') {
+        endp++;
+    }
+
+    char *eq = (char *)memchr(name, '=', (size_t)(endp - name));
+    size_t name_len = eq ? (size_t)(eq - name) : (size_t)(endp - name);
+    int has_more = (*endp == ',');
+    *endp = '\0';
+    *optionp = has_more ? (endp + 1) : endp;
+
+    if (tokens) {
+        for (int i = 0; tokens[i] != NULL; ++i) {
+            if (strncmp(tokens[i], name, name_len) == 0 && tokens[i][name_len] == '\0') {
+                if (valuep) {
+                    *valuep = eq ? (eq + 1) : NULL;
+                }
+                return i;
+            }
+        }
+    }
+
+    if (valuep) {
+        *valuep = name;
+    }
+    return -1;
+}
 #endif
 
 #if defined(__ANDROID__) && (__ANDROID_API__ < 28)
