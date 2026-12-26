@@ -80,7 +80,176 @@ def patch_dvdauthor(src_dir: Path) -> None:
     )
 
     write_if_changed(cfg, text)
+
+    # 5. Provide exact zero-initialized definitions for FreeType-disabled spumux globals
+    #    (dvdauthor 0.7.2 wraps these in #ifdef HAVE_FREETYPE in subfont.c, while
+    #     subrender.c / subgen-parse-xml.c / subgen.c still reference them.)
+    patch_dvdauthor_noft_globals(src_dir)
     print(f"Patched dvdauthor at {src_dir}")
+
+
+_SPUMUX_NOFT_MARKER = "ANDROID_SPUMUX_NOFT_STUBS"
+_SPUMUX_NOFT_SYMBOLS = (
+    "vo_font",
+    "sub_font",
+    "text_font_scale_factor",
+    "subtitle_fill_color",
+    "subtitle_outline_color",
+    "subtitle_font_thickness",
+    "subtitle_shadow_dx",
+    "subtitle_shadow_dy",
+    "subtitle_shadow_color",
+)
+
+
+def _strip_c_comments(source: str) -> str:
+    source = re.sub(r"/\*.*?\*/", " ", source, flags=re.DOTALL)
+    source = re.sub(r"//[^\n]*", "", source)
+    return source
+
+
+def _split_c_declarators(decl_list: str) -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in decl_list:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}" and depth > 0:
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        parts.append("".join(buf).strip())
+    return [p for p in parts if p]
+
+
+def _extract_c_var_decl(text: str, target_syms: set[str], allow_non_extern: bool) -> dict[str, str]:
+    cleaned = _strip_c_comments(text)
+    found: dict[str, str] = {}
+    # Inspect semicolon-terminated statements outside preprocessor lines
+    for raw_stmt in cleaned.split(";"):
+        lines = [
+            ln.strip()
+            for ln in raw_stmt.splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not lines:
+            continue
+        stmt = re.sub(r"\s+", " ", " ".join(lines)).strip()
+        while stmt.startswith("}"):
+            stmt = stmt[1:].strip()
+        if not stmt or len(stmt) > 400:
+            continue
+        if any(sym in stmt for sym in target_syms):
+            is_extern = stmt.startswith("extern ")
+            if not is_extern and not allow_non_extern:
+                continue
+            if stmt.startswith(("static ", "typedef ", "return ", "if ", "for ", "while ")):
+                continue
+            body = stmt[len("extern ") :].strip() if is_extern else stmt
+            # Skip function prototypes/definitions and braced struct bodies before any initializer
+            lhs_check = body.split("=", 1)[0]
+            if "(" in lhs_check or "{" in lhs_check or "}" in lhs_check:
+                continue
+            decls = _split_c_declarators(body)
+            if not decls:
+                continue
+            first = decls[0]
+            first_no_init = first.split("=", 1)[0].strip()
+            m_first = re.match(
+                r"^(.+?)\s+(\**\s*[A-Za-z_][A-Za-z0-9_]*(?:\s*\[[^\]]*\])*)$",
+                first_no_init,
+            )
+            if not m_first:
+                continue
+            base_type = m_first.group(1).strip()
+            if base_type in ("extern", "static", "return", "else", "case"):
+                continue
+            if any(ch in base_type for ch in "()[]{}.,+-/!=&|?:"):
+                continue
+            first_decl_var = m_first.group(2).strip()
+            if base_type.endswith("*"):
+                prefix_stars = base_type[len(base_type.rstrip("*")) :]
+                base_type = base_type.rstrip("* ").strip()
+                first_decl_var = f"{prefix_stars}{first_decl_var}"
+            candidates = [first_decl_var] + [d.split("=", 1)[0].strip() for d in decls[1:]]
+            for cand in candidates:
+                m_name = re.match(r"^(\**\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*\[[^\]]*\])*$", cand)
+                if not m_name:
+                    continue
+                name = m_name.group(2)
+                if name in target_syms and name not in found:
+                    stars = m_name.group(1).replace(" ", "")
+                    arr = cand[m_name.end(2) :].strip()
+                    found[name] = f"{base_type} {stars}{name}{arr};"
+    return found
+
+
+def _append_stub_block(path: Path, defs: list[str], extra_note: str = "") -> None:
+    if not path.exists() or not defs:
+        return
+    txt = path.read_text(encoding="utf-8", errors="replace")
+    if _SPUMUX_NOFT_MARKER in txt:
+        return
+    block = (
+        f"\n/* {_SPUMUX_NOFT_MARKER}: zero-initialized spumux globals when FreeType is disabled */\n"
+        f"#ifndef HAVE_FREETYPE\n"
+        + (f"{extra_note}\n" if extra_note else "")
+        + "\n".join(defs)
+        + "\n#endif\n"
+    )
+    path.write_text(txt + block, encoding="utf-8")
+
+
+def patch_dvdauthor_noft_globals(src_dir: Path) -> None:
+    src_subdir = src_dir / "src"
+    if not src_subdir.exists():
+        return
+
+    needed = set(_SPUMUX_NOFT_SYMBOLS)
+    decls: dict[str, str] = {}
+
+    # Pass 1: exact extern declarations across src/*.h and src/*.c
+    search_files = sorted(src_subdir.glob("*.h")) + sorted(src_subdir.glob("*.c"))
+    for f in search_files:
+        txt = f.read_text(encoding="utf-8", errors="replace")
+        found = _extract_c_var_decl(txt, needed - decls.keys(), allow_non_extern=False)
+        decls.update(found)
+        if len(decls) == len(needed):
+            break
+
+    # Pass 2: fallback to non-extern definitions inside src/subfont.c or other src/*.c
+    if len(decls) < len(needed):
+        fallback_files = [src_subdir / "subfont.c"] + [
+            f for f in sorted(src_subdir.glob("*.c")) if f.name != "subfont.c"
+        ]
+        for f in fallback_files:
+            if not f.exists():
+                continue
+            txt = f.read_text(encoding="utf-8", errors="replace")
+            found = _extract_c_var_decl(txt, needed - decls.keys(), allow_non_extern=True)
+            decls.update(found)
+            if len(decls) == len(needed):
+                break
+
+    missing = [s for s in _SPUMUX_NOFT_SYMBOLS if s not in decls]
+    if missing:
+        print(f"WARN: Could not auto-detect declarations for dvdauthor symbols: {missing}")
+
+    # Emit definitions in the exact translation units that already have the declarations in scope
+    vo_defs = [decls["vo_font"]] if "vo_font" in decls else []
+    xml_defs = [decls[s] for s in _SPUMUX_NOFT_SYMBOLS if s != "vo_font" and s in decls]
+
+    if vo_defs:
+        print("Injecting spumux no-FreeType stub into src/subrender.c:", vo_defs)
+        _append_stub_block(src_subdir / "subrender.c", vo_defs)
+    if xml_defs:
+        print("Injecting spumux no-FreeType stubs into src/subgen-parse-xml.c:", xml_defs)
+        _append_stub_block(src_subdir / "subgen-parse-xml.c", xml_defs)
 
 
 def patch_dvda_author(src_dir: Path) -> None:
