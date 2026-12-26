@@ -104,7 +104,7 @@
 #define HAVE_UINTMAX_T 1
 
 #define HAVE_LARGEFILES 1
-#define USE_LARGEFILES 1
+#define USE_LARGEFILES
 #define HAVE_FSEEKO 1
 #define HAVE_FTELLO 1
 #define HAVE_PREAD 1

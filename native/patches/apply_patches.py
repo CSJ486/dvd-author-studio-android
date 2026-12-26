@@ -490,6 +490,74 @@ def _rename_schily_getline(text: str) -> tuple[str, int]:
     return "".join(out), count
 
 
+def _guard_schily_openfd(text: str) -> str:
+    """Wrap libschily/stdio/openfd.c body in #ifndef _openfd after schilyio.h."""
+    if "ANDROID_OPENFD_GUARD" in text or "_openfd" not in text:
+        return text
+
+    lines = text.splitlines(keepends=True)
+    if_depth = 0
+    in_block_comment = False
+    insert_after_idx: int | None = None
+    last_depth0_include_idx: int | None = None
+
+    for idx, line in enumerate(lines):
+        # Track multi-line block comments while scanning preprocessor directives
+        stripped = line.lstrip()
+        if not in_block_comment and stripped.startswith("#"):
+            directive = re.match(r"#\s*([A-Za-z_]+)", stripped)
+            if directive:
+                kw = directive.group(1)
+                if kw in ("if", "ifdef", "ifndef"):
+                    if_depth += 1
+                elif kw == "endif" and if_depth > 0:
+                    if_depth -= 1
+                elif kw == "include" and if_depth == 0:
+                    last_depth0_include_idx = idx
+                    if re.search(r'"schilyio\.h"', stripped):
+                        insert_after_idx = idx
+                        break
+        # Simple block-comment state update for non-directive lines
+        pos = 0
+        while pos < len(line):
+            if in_block_comment:
+                end = line.find("*/", pos)
+                if end == -1:
+                    break
+                in_block_comment = False
+                pos = end + 2
+            else:
+                start = line.find("/*", pos)
+                line_comment = line.find("//", pos)
+                if line_comment != -1 and (start == -1 or line_comment < start):
+                    break
+                if start == -1:
+                    break
+                end = line.find("*/", start + 2)
+                if end == -1:
+                    in_block_comment = True
+                    break
+                pos = end + 2
+
+    if insert_after_idx is None:
+        insert_after_idx = last_depth0_include_idx
+    if insert_after_idx is None:
+        return text
+
+    head = "".join(lines[: insert_after_idx + 1])
+    tail = "".join(lines[insert_after_idx + 1 :])
+    if head and not head.endswith("\n"):
+        head += "\n"
+    if tail and not tail.endswith("\n"):
+        tail += "\n"
+    return (
+        head
+        + "#ifndef _openfd /* ANDROID_OPENFD_GUARD */\n"
+        + tail
+        + "#endif /* ANDROID_OPENFD_GUARD */\n"
+    )
+
+
 def patch_cdrtools(src_dir: Path) -> None:
     joliet = src_dir / "mkisofs" / "joliet.c"
     if joliet.exists():
@@ -504,6 +572,15 @@ def patch_cdrtools(src_dir: Path) -> None:
         if "ANDROID_ENVIRON_PATCH" not in fe and "extern\tchar\t**environ;" not in fe:
             fe = "/* ANDROID_ENVIRON_PATCH */\n#include <unistd.h>\n" + fe
             write_if_changed(fexec, fe)
+
+    # Guard libschily/stdio/openfd.c when schilyio.h already defines _openfd as a macro
+    openfd = src_dir / "libschily" / "stdio" / "openfd.c"
+    if openfd.exists():
+        of_orig = openfd.read_text(encoding="utf-8", errors="replace")
+        of_new = _guard_schily_openfd(of_orig)
+        if of_new != of_orig:
+            write_if_changed(openfd, of_new)
+            print(f"Guarded _openfd definition in {openfd}")
 
     # Guard libport.h basename/dirname declarations against bionic <string.h> / <libgen.h>
     libport = src_dir / "include" / "schily" / "libport.h"
