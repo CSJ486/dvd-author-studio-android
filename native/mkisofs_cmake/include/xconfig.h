@@ -90,6 +90,21 @@
 #define SIZEOF_MODE_T 4
 #define SIZEOF_WCHAR_T 4
 #define SIZEOF_WINT_T 4
+#define SIZEOF_PTRDIFF_T 8
+#define SIZEOF_SSIZE_T 8
+#define SIZEOF_INTPTR_T 8
+#define SIZEOF_UINTPTR_T 8
+#define SIZEOF_INTMAX_T 8
+#define SIZEOF_UINTMAX_T 8
+#define SIZEOF_OFF64_T 8
+#define SIZEOF_CLOCK_T 8
+#define SIZEOF_SUSECONDS_T 8
+#define SIZEOF_BLKCNT_T 8
+#define SIZEOF_BLKSIZE_T 8
+#define SIZEOF_NLINK_T 4
+#define SIZEOF_VOID_P 8
+#define SIZEOF_SHORT 2
+#define SIZEOF_LONG 8
 
 #define HAVE_INT8_T 1
 #define HAVE_INT16_T 1
