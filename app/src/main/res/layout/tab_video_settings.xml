@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/grid_2">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Disc Capacity &amp; Output Mode" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_capacity"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp" />
+
+                <EditText
+                    android:id="@+id/et_vs_custom_mb"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:hint="Custom size (MB, e.g. 1460)"
+                    android:inputType="number"
+                    android:text="4482"
+                    android:textColor="?attr/appTextPrimary"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/pb_vs_capacity"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="6dp"
+                    android:max="100"
+                    android:progressTint="@color/md_primary" />
+
+                <TextView
+                    android:id="@+id/tv_vs_capacity_summary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_output_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/grid_2">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="TV Standard, Geometry &amp; Rate Control" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_standard"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp" />
+
+                <RadioGroup
+                    android:id="@+id/rg_vs_aspect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_vs_16_9"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:checked="true"
+                        android:text="16:9 Widescreen"
+                        android:textColor="?attr/appTextPrimary" />
+
+                    <RadioButton
+                        android:id="@+id/rb_vs_4_3"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="16dp"
+                        android:text="4:3 Standard"
+                        android:textColor="?attr/appTextPrimary" />
+                </RadioGroup>
+
+                <Spinner
+                    android:id="@+id/sp_vs_resolution"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_autofit"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="Auto-fit bitrate to disc capacity"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/et_vs_video_kbps"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:hint="Video kbps"
+                        android:inputType="number"
+                        android:text="4500"
+                        android:textColor="?attr/appTextPrimary" />
+
+                    <Spinner
+                        android:id="@+id/sp_vs_rate_mode"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cb_vs_twopass"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="2-Pass VBR encoding"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_scan_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_deinterlace"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="Deinterlace filter (bwdif)"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_pulldown"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="23.976 fps film pulldown (NTSC)"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_pal_speedup"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="23.976 -> 25 fps 4% PAL speedup (video + audio)"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_remux"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="Remux without re-encoding if DVD compliant"
+                    android:textColor="?attr/appTextPrimary" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/grid_2">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Audio Encoding &amp; Presets" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_audio_codec"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_audio_channels"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_audio_kbps"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <CheckBox
+                    android:id="@+id/cb_vs_audio_norm"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="Loudness normalize audio"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_vs_apply"
+                        style="@style/M1ButtonPrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/btn_apply" />
+
+                    <Button
+                        android:id="@+id/btn_vs_save_preset"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Save Preset" />
+
+                    <Button
+                        android:id="@+id/btn_vs_load_preset"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Presets" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+    </LinearLayout>
+</ScrollView>

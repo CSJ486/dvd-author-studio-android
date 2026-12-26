@@ -1,5 +1,6 @@
 package com.example.domain
 
+import java.util.Locale
 import java.util.UUID
 
 enum class ProjectMode(val label: String) {
@@ -8,15 +9,47 @@ enum class ProjectMode(val label: String) {
     HYBRID("Hybrid (VIDEO_TS + AUDIO_TS)")
 }
 
-enum class TvStandard(val label: String, val width: Int, val height: Int, val fps: Double, val maxGop: Int) {
-    NTSC("NTSC (720×480, 29.97 fps)", 720, 480, 29.97, 18),
-    PAL("PAL (720×576, 25 fps)", 720, 576, 25.0, 15)
+enum class TvStandard(
+    val code: Int,
+    val label: String,
+    val width: Int,
+    val height: Int,
+    val fps: Double,
+    val maxGop: Int
+) {
+    NTSC(0, "NTSC (720×480, 29.97 fps)", 720, 480, 29.97, 18),
+    PAL(1, "PAL (720×576, 25 fps)", 720, 576, 25.0, 15)
 }
 
-enum class DiscCapacityPreset(val label: String, val sizeBytes: Long) {
-    DVD_5("DVD-5 (4.7 GB / 4482 MiB)", 4700000000L),
-    DVD_9("DVD-9 (8.5 GB / 8147 MiB)", 8540000000L),
-    CUSTOM("Custom Capacity", 4700000000L)
+enum class AspectRatioOption(val code: Int, val label: String) {
+    RATIO_16_9(0, "16:9"),
+    RATIO_4_3(1, "4:3")
+}
+
+enum class DiscCapacityPreset(val coreCode: Int, val label: String, val sizeBytes: Long) {
+    DVD_5(0, "DVD-5 (4.7 GB)", 4_707_319_808L),
+    DVD_9(1, "DVD-9 (8.5 GB)", 8_543_666_176L),
+    DISC_8CM(2, "8 cm Mini-DVD (1.4 GB)", 1_460_000_000L),
+    CUSTOM(2, "Custom Capacity", 4_707_319_808L)
+}
+
+enum class VideoAudioCodecOption(val code: Int, val label: String) {
+    AC3(0, "AC-3"),
+    MP2(1, "MP2"),
+    LPCM(2, "LPCM")
+}
+
+enum class BuildOutputMode(val label: String) {
+    DISC_FOLDER("Disc Folder Only"),
+    ISO_IMAGE("ISO Image Only"),
+    BOTH("Disc Folder + ISO")
+}
+
+enum class ResolutionProfile(val label: String, val ntscW: Int, val ntscH: Int, val palW: Int, val palH: Int) {
+    FULL_D1("Full D1 (720)", 720, 480, 720, 576),
+    D1_704("704-wide D1", 704, 480, 704, 576),
+    HALF_D1("Half D1 (352)", 352, 480, 352, 576),
+    SIF("SIF (352×240/288)", 352, 240, 352, 288)
 }
 
 enum class ValidationSeverity { INFO, WARNING, ERROR }
@@ -30,8 +63,12 @@ data class ValidationIssue(
 data class VideoConversionSettings(
     val standard: TvStandard = TvStandard.NTSC,
     val aspectRatio: String = "16:9",
+    val resolutionProfile: ResolutionProfile = ResolutionProfile.FULL_D1,
     val videoBitrateKbps: Int = 4500,
-    val maxBitrateKbps: Int = 8500,
+    val autoFitBitrate: Boolean = true,
+    val rateControlMode: String = "VBR",
+    val twoPass: Boolean = false,
+    val maxBitrateKbps: Int = 9000,
     val gopSize: Int = 15,
     val profileLevel: String = "MP@ML",
     val pixelFormat: String = "yuv420p",
@@ -39,6 +76,9 @@ data class VideoConversionSettings(
     val scanMode: String = "Progressive",
     val scalingMode: String = "Letterbox",
     val deinterlace: Boolean = false,
+    val pulldown23976: Boolean = false,
+    val palSpeedup4Pct: Boolean = false,
+    val preferRemux: Boolean = true,
     val cropEnabled: Boolean = false,
     val padEnabled: Boolean = true,
     val audioCodec: String = "AC-3",
@@ -47,14 +87,37 @@ data class VideoConversionSettings(
     val audioSampleRateHz: Int = 48000,
     val audioDelayMs: Int = 0,
     val audioNormalize: Boolean = true,
-    val audioLanguage: String = "en"
+    val audioLanguage: String = "en",
+    val presetName: String = "Standard DVD"
+) {
+    fun aspectCode(): Int = if (aspectRatio.startsWith("4:3")) 1 else 0
+    fun audioCodecCode(): Int = when {
+        audioCodec.contains("MP2", ignoreCase = true) -> 1
+        audioCodec.contains("LPCM", ignoreCase = true) -> 2
+        else -> 0
+    }
+    fun audioChannelsInt(): Int = when {
+        audioChannelLayout.contains("5.1") -> 6
+        audioChannelLayout.contains("Mono") -> 1
+        else -> 2
+    }
+}
+
+data class VideoAudioStream(
+    val id: String = UUID.randomUUID().toString(),
+    val language: String = "en",
+    val codec: String = "AC-3",
+    val channels: Int = 2,
+    val bitrateKbps: Int = 224,
+    val delayMs: Int = 0
 )
 
 data class ChapterEntry(
     val id: String = UUID.randomUUID().toString(),
     val titleId: String,
     val name: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val thumbnailPath: String = ""
 )
 
 data class SubtitleCue(
@@ -64,6 +127,13 @@ data class SubtitleCue(
     val text: String
 )
 
+data class SubtitleStyle(
+    val fontSizeSp: Float = 26f,
+    val textColorArgb: Int = 0xFFFFFFFF.toInt(),
+    val outlineColorArgb: Int = 0xFF000000.toInt(),
+    val bottomMarginPx: Int = 44
+)
+
 data class SubtitleTrack(
     val id: String = UUID.randomUUID().toString(),
     val titleId: String,
@@ -71,7 +141,8 @@ data class SubtitleTrack(
     val sourceUri: String,
     val language: String = "en",
     val cues: List<SubtitleCue> = emptyList(),
-    val verticalOffsetPx: Int = 24
+    val verticalOffsetPx: Int = 44,
+    val style: SubtitleStyle = SubtitleStyle()
 )
 
 data class VideoTitle(
@@ -80,11 +151,20 @@ data class VideoTitle(
     val titleName: String,
     val fileName: String,
     val sourceUri: String,
+    val localCachedPath: String = "",
     val durationMs: Long = 0L,
     val fileSizeBytes: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
+    val fps: Double = 29.97,
+    val sourceVideoCodec: String = "",
+    val sourceAudioCodec: String = "",
+    val sourceAudioRateHz: Int = 48000,
     val mimeType: String = "",
+    val remuxCompatible: Boolean = false,
+    val remuxEnabled: Boolean = false,
+    val isSlideshow: Boolean = false,
+    val audioStreams: List<VideoAudioStream> = listOf(VideoAudioStream()),
     val settings: VideoConversionSettings = VideoConversionSettings()
 )
 
@@ -94,11 +174,12 @@ data class AudioTrack(
     val trackNumber: Int = 1,
     val fileName: String,
     val sourceUri: String,
+    val localCachedPath: String = "",
     val title: String,
     val artist: String = "",
     val album: String = "",
     val durationMs: Long = 0L,
-    val sampleRateHz: Int = 48000,
+    val sampleRateHz: Int = 96000,
     val bitDepth: Int = 24,
     val channels: Int = 2,
     val fileSizeBytes: Long = 0L,
@@ -106,28 +187,48 @@ data class AudioTrack(
     val mlpExperimental: Boolean = false
 )
 
+data class SlideshowProjectSpec(
+    val titleName: String = "Photo Slideshow",
+    val imageUris: List<String> = emptyList(),
+    val secondsPerSlide: Double = 4.0,
+    val backgroundMusicUri: String = ""
+)
+
 data class MenuButton(
     val id: String = UUID.randomUUID().toString(),
     val label: String,
     val targetType: String = "TITLE",
     val targetIndex: Int = 1,
-    val xPercent: Int = 15,
-    val yPercent: Int = 35
+    val xPercent: Int = 12,
+    val yPercent: Int = 36
 )
 
 data class MenuConfig(
     val menuType: String = "Main Menu",
     val templateName: String = "Classic Indigo Title Menu",
     val aspectRatio: String = "16:9",
-    val backgroundTitle: String = "DVD Author Studio",
-    val backgroundSubtitle: String = "Select a title or audio group",
+    val backgroundTitle: String = "DVD Video/Audio Author",
+    val backgroundSubtitle: String = "Select a title or chapter",
     val backgroundImageUri: String = "",
+    val backgroundMusicUri: String = "",
+    val highlightColorHex: String = "#FFEB3B",
+    val selectColorHex: String = "#FF4081",
+    val includeThumbnails: Boolean = true,
     val hasMotionBackground: Boolean = false,
     val buttons: List<MenuButton> = listOf(
-        MenuButton(label = "Play All", targetType = "TITLE", targetIndex = 1, xPercent = 12, yPercent = 42),
-        MenuButton(label = "Chapters", targetType = "MENU", targetIndex = 2, xPercent = 12, yPercent = 58),
-        MenuButton(label = "Audio Groups", targetType = "AUDIO", targetIndex = 1, xPercent = 12, yPercent = 74)
+        MenuButton(label = "Play Title 1", targetType = "TITLE", targetIndex = 1, xPercent = 12, yPercent = 40),
+        MenuButton(label = "Title 2 / Extras", targetType = "TITLE", targetIndex = 2, xPercent = 12, yPercent = 56),
+        MenuButton(label = "Audio Selection", targetType = "TITLE", targetIndex = 1, xPercent = 12, yPercent = 72)
     )
+)
+
+data class BuildCheckpoint(
+    val workDirPath: String = "",
+    val completedSteps: List<String> = emptyList(),
+    val folderOutputPath: String = "",
+    val isoOutputPath: String = "",
+    val verifyAfterBuild: Boolean = true,
+    val lastUpdatedMs: Long = 0L
 )
 
 data class BuildHistoryItem(
@@ -138,7 +239,14 @@ data class BuildHistoryItem(
     val outputPath: String,
     val sizeBytes: Long,
     val success: Boolean,
-    val note: String
+    val note: String,
+    val logExcerpt: String = ""
+)
+
+data class SavedConversionPreset(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val settings: VideoConversionSettings
 )
 
 data class DvdProject(
@@ -146,12 +254,15 @@ data class DvdProject(
     val name: String = "Untitled_DVD",
     val discLabel: String = "DVD_AUTHOR_STUDIO",
     val mode: ProjectMode = ProjectMode.DVD_VIDEO,
+    val outputMode: BuildOutputMode = BuildOutputMode.BOTH,
+    val verifyAfterBuild: Boolean = true,
     val capacityPreset: DiscCapacityPreset = DiscCapacityPreset.DVD_5,
-    val customCapacityBytes: Long = 4700000000L,
+    val customCapacityBytes: Long = 4_707_319_808L,
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis(),
     val albumTitle: String = "",
     val albumArtist: String = "",
+    val hybridVideoTs: Boolean = false,
     val outputFolderUri: String = "",
     val savedFilePath: String = "",
     val videoTitles: List<VideoTitle> = emptyList(),
@@ -159,10 +270,16 @@ data class DvdProject(
     val chapters: List<ChapterEntry> = emptyList(),
     val subtitles: List<SubtitleTrack> = emptyList(),
     val menuConfig: MenuConfig = MenuConfig(),
-    val videoDefaults: VideoConversionSettings = VideoConversionSettings()
+    val slideshow: SlideshowProjectSpec = SlideshowProjectSpec(),
+    val videoDefaults: VideoConversionSettings = VideoConversionSettings(),
+    val checkpoint: BuildCheckpoint = BuildCheckpoint()
 ) {
-    fun targetCapacityBytes(): Long =
-        if (capacityPreset == DiscCapacityPreset.CUSTOM) customCapacityBytes else capacityPreset.sizeBytes
+    fun targetCapacityBytes(): Long = when (capacityPreset) {
+        DiscCapacityPreset.CUSTOM -> customCapacityBytes.coerceAtLeast(700_000_000L)
+        DiscCapacityPreset.DISC_8CM -> DiscCapacityPreset.DISC_8CM.sizeBytes
+        DiscCapacityPreset.DVD_9 -> DiscCapacityPreset.DVD_9.sizeBytes
+        DiscCapacityPreset.DVD_5 -> DiscCapacityPreset.DVD_5.sizeBytes
+    }
 }
 
 enum class JobStatus { IDLE, RUNNING, COMPLETED, CANCELLED, FAILED }
@@ -177,7 +294,10 @@ data class BuildQueueState(
     val etaMs: Long = 0L,
     val warnings: List<String> = emptyList(),
     val errors: List<String> = emptyList(),
-    val outputPath: String = ""
+    val logLines: List<String> = emptyList(),
+    val folderOutputPath: String = "",
+    val isoOutputPath: String = "",
+    val canResume: Boolean = false
 )
 
 data class NavItem(
@@ -193,12 +313,12 @@ object Formatters {
         val minutes = (safe % 3600000L) / 60000L
         val seconds = (safe % 60000L) / 1000L
         val millis = safe % 1000L
-        return String.format("%02d:%02d:%02d.%03d", hours, minutes, seconds, millis)
+        return String.format(Locale.US, "%02d:%02d:%02d.%03d", hours, minutes, seconds, millis)
     }
 
     fun parseTimestamp(raw: String): Long? {
         val trimmed = raw.trim().replace(',', '.')
-        val regex = Regex("""^(\d{1,2}):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?$""")
+        val regex = Regex("""^(\d{1,2}):([0-5]?\d):([0-5]?\d)(?:\.(\d{1,3}))?$""")
         val m = regex.matchEntire(trimmed) ?: return null
         val h = m.groupValues[1].toLong()
         val min = m.groupValues[2].toLong()
@@ -211,9 +331,9 @@ object Formatters {
     fun formatBytes(bytes: Long): String {
         val safe = bytes.coerceAtLeast(0L)
         return when {
-            safe >= 1073741824L -> String.format("%.2f GB", safe / 1073741824.0)
-            safe >= 1048576L -> String.format("%.1f MB", safe / 1048576.0)
-            safe >= 1024L -> String.format("%.1f KB", safe / 1024.0)
+            safe >= 1073741824L -> String.format(Locale.US, "%.2f GB", safe / 1073741824.0)
+            safe >= 1048576L -> String.format(Locale.US, "%.1f MB", safe / 1048576.0)
+            safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe / 1024.0)
             else -> "$safe B"
         }
     }
@@ -223,6 +343,7 @@ object Formatters {
         val h = safe / 3600L
         val m = (safe % 3600L) / 60L
         val s = safe % 60L
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        else String.format(Locale.US, "%02d:%02d", m, s)
     }
 }

@@ -1,6 +1,6 @@
 {
-  "name": "DVD Author Studio",
-  "description": "Classic Material Design 1 native Android DVD-Video, DVD-Audio, and hybrid disc authoring studio with chapters, menus, subtitles, conversion presets, ISO generation, and SAF storage.",
+  "name": "DVD Video/Audio Author",
+  "description": "Classic Material Design 1 Android DVD-Video, DVD-Audio, and hybrid disc authoring app with FFmpeg, dvdauthor, dvda-author, mkisofs ISO output, chapters, menus, subtitles, and slideshows.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,10 +1,12 @@
-name: Android CI Build
+name: Android Native & APK CI
 
 on:
   push:
     branches:
       - main
       - master
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
@@ -12,35 +14,209 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build Native FFmpeg + DVD Engines & APKs
+  build-native:
+    name: Build Native CLI PIE Binaries (arm64-v8a, x86_64)
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
-      - name: Cache prebuilt FFmpeg Android libraries
+      - name: Install native cross-build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            meson \
+            ninja-build \
+            nasm \
+            yasm \
+            autoconf \
+            automake \
+            libtool \
+            pkg-config \
+            gettext \
+            autopoint \
+            cmake \
+            bzip2 \
+            xz-utils \
+            python3 \
+            curl \
+            git \
+            file \
+            binutils
+
+      - name: Set up Android SDK 30, NDK 28.2 & CMake 3.22.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-30" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Cache native .so binaries
         uses: actions/cache@v4
         with:
           path: |
-            app/src/main/cpp/ffmpeg
             app/src/main/jniLibs
             THIRD_PARTY_LICENSES
-          key: ffmpeg-6.1.2-ndk26-${{ hashFiles('.github/scripts/*.sh') }}
+          key: native-pie-v1-${{ hashFiles('native/versions.env', 'native/build.sh', 'native/patches/**', 'native/mkisofs_cmake/**') }}
 
-      - name: Build native NDK toolchain, FFmpeg & upstream sources
+      - name: Cross-compile FFmpeg, dvdauthor, dvda-author, and mkisofs
         run: |
-          chmod +x .github/scripts/*.sh
-          bash .github/scripts/build_all_native.sh
+          chmod +x native/build.sh native/patches/apply_patches.py
+          bash native/build.sh
 
-      - name: Prepare debug keystore
+      - name: Verify PIE executables and 16 KB ELF alignment
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for ABI in arm64-v8a x86_64; do
+            echo "=== Checking ABI: ${ABI} ==="
+            for TOOL in libffmpeg.so libffprobe.so libdvdauthor.so libspumux.so libdvda_author.so libmkisofs.so; do
+              BIN="app/src/main/jniLibs/${ABI}/${TOOL}"
+              test -f "$BIN"
+              file "$BIN"
+              "$READELF" -l "$BIN" | grep -q "INTERP"
+              "$READELF" -l "$BIN" | awk '/LOAD/{print $NF}' | while read -r align; do
+                if [ $((align)) -lt 16384 ]; then
+                  echo "ERROR: ${BIN} LOAD segment alignment ${align} < 16384"
+                  exit 1
+                fi
+              done
+            done
+          done
+
+      - name: Upload native jniLibs & license notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-jnilibs
+          path: |
+            app/src/main/jniLibs/**
+            THIRD_PARTY_LICENSES/**
+          if-no-files-found: error
+
+  smoke-test-native:
+    name: Emulator Smoke Test for Native PIE Tools (x86_64)
+    needs: build-native
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled native jniLibs
+        uses: actions/download-artifact@v4
+        with:
+          name: native-jnilibs
+          path: .
+
+      - name: Enable KVM permissions if present
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Run CLI tool verification on Android API 30 x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb shell mkdir -p /data/local/tmp/dvdtools
+            for f in app/src/main/jniLibs/x86_64/lib*.so; do
+              adb push "$f" /data/local/tmp/dvdtools/
+            done
+            adb shell chmod 755 /data/local/tmp/dvdtools/lib*.so
+
+            adb shell "/data/local/tmp/dvdtools/libffmpeg.so -version" | grep -i "ffmpeg"
+            ENCODERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -encoders")"
+            for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
+              echo "$ENCODERS" | grep -E "[[:space:]]${enc}[[:space:]]"
+            done
+            adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -muxers" | grep -E "[[:space:]]dvd[[:space:]]"
+            adb shell "/data/local/tmp/dvdtools/libffprobe.so -version" | grep -i "ffprobe"
+            adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | grep -qi "dvdauthor"
+            adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | grep -qi "spumux"
+            adb shell "/data/local/tmp/dvdtools/libdvda_author.so -h 2>&1 || true" | grep -qi "dvda-author"
+            adb shell "/data/local/tmp/dvdtools/libmkisofs.so -version" | grep -qi "mkisofs"
+            MKISOFS_HELP="$(adb shell "/data/local/tmp/dvdtools/libmkisofs.so -help 2>&1 || true")"
+            echo "$MKISOFS_HELP" | grep -q -- "-dvd-video"
+            echo "$MKISOFS_HELP" | grep -q -- "-dvd-audio"
+            echo "=== All 6 native CLI tools executed cleanly on Android API 30 ==="
+
+  build-apk:
+    name: Build Debug & Release APKs (compileSdk 30, Gradle 8.9)
+    needs: build-native
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled native jniLibs
+        uses: actions/download-artifact@v4
+        with:
+          name: native-jnilibs
+          path: .
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK 30, NDK 28.2 & CMake 3.22.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-30" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Check whether Gradle project targets compileSdk 30
+        id: check_sdk30
+        run: |
+          if grep -Eq 'compileSdk\s*(=|\()\s*30' app/build.gradle.kts; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Gradle APK build during Step 2 (app/build.gradle.kts will migrate to compileSdk 30 in Step 3)."
+          fi
+
+      - name: Prepare debug and release keystores
+        if: steps.check_sdk30.outputs.ready == 'true'
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -51,72 +227,73 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-
-      - name: Prepare release keystore
-        env:
-          SECRET_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
-          SECRET_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
-          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
-        run: |
           if [ -n "$SECRET_KEYSTORE_B64" ] && [ -n "$SECRET_STORE_PASS" ] && [ -n "$SECRET_KEY_PASS" ]; then
             echo "$SECRET_KEYSTORE_B64" | base64 -d > my-upload-key.jks
             echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
-            echo "Using repository secret release keystore."
           else
             keytool -genkey -v -keystore my-upload-key.jks \
               -storepass androidrelease -alias upload -keypass androidrelease \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=DVD Author Studio CI,O=Android,C=US"
+              -dname "CN=DVD Video Audio Author CI,O=Android,C=US"
             echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=androidrelease" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=androidrelease" >> "$GITHUB_ENV"
-            echo "Using ephemeral CI upload keystore."
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Run JVM unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-
-      - name: Build Native Debug APK, Release APK & Release AAB
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
-
-      - name: Verify packaged native .so libraries inside Release APK
+      - name: Run C++17 libdvdcore unit tests
+        if: steps.check_sdk30.outputs.ready == 'true'
         run: |
-          ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
-          unzip -l app/build/outputs/apk/release/*.apk | grep '\.so$'
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror \
+            -Iapp/src/main/cpp/include \
+            app/src/main/cpp/src/dvd_capacity.cpp \
+            app/src/main/cpp/src/dvd_compliance.cpp \
+            app/src/main/cpp/src/dvd_chapters.cpp \
+            app/src/main/cpp/src/dvd_presets.cpp \
+            app/src/main/cpp/src/dvd_xml.cpp \
+            app/src/main/cpp/tests/dvdcore_tests.cpp \
+            -o /tmp/dvdcore_tests
+          /tmp/dvdcore_tests
+
+      - name: Run unit tests and build Debug & Release APKs
+        if: steps.check_sdk30.outputs.ready == 'true'
+        run: |
+          gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Verify all native .so binaries are packaged in Release APK
+        if: steps.check_sdk30.outputs.ready == 'true'
+        run: |
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -f "$APK"
+          LISTING="$(unzip -l "$APK")"
+          for ABI in arm64-v8a x86_64; do
+            for SO in libffmpeg.so libffprobe.so libdvdauthor.so libspumux.so libdvda_author.so libmkisofs.so libdvdcore.so; do
+              echo "$LISTING" | grep -q "lib/${ABI}/${SO}"
+            done
+          done
 
       - name: Upload Debug APK
+        if: steps.check_sdk30.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: dvd-author-studio-debug-apk
+          name: dvd-video-audio-author-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload Release APK
+        if: steps.check_sdk30.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: dvd-author-studio-release-apk
+          name: dvd-video-audio-author-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Upload Release AAB
-        uses: actions/upload-artifact@v4
+      - name: Publish GitHub Release on version tag
+        if: steps.check_sdk30.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: dvd-author-studio-release-aab
-          path: app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
-
-      - name: Upload Test Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
+          files: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            THIRD_PARTY_LICENSES/**

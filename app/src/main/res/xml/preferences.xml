@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Appearance">
+        <SwitchPreferenceCompat
+            app:key="pref_dark_theme"
+            app:title="Dark Theme"
+            app:summary="Switch between Classic Material Light (#FAFAFA) and Dark (#303030)"
+            app:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Default Authoring Profile">
+        <ListPreference
+            app:key="pref_default_tv_standard"
+            app:title="Default TV Standard"
+            app:entries="@array/tv_standards"
+            app:entryValues="@array/tv_standard_values"
+            app:defaultValue="NTSC"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:key="pref_default_disc_capacity"
+            app:title="Default Disc Capacity"
+            app:entries="@array/disc_capacities"
+            app:entryValues="@array/disc_capacity_values"
+            app:defaultValue="DVD_5"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:key="pref_prefer_remux"
+            app:title="Smart Remux Without Re-encoding"
+            app:summary="Automatically copy compliant MPEG-2/AC-3/MP2 streams without re-encoding"
+            app:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Storage &amp; Maintenance">
+        <Preference
+            app:key="pref_clear_temp"
+            app:title="Clean Temporary Build Cache"
+            app:summary="Remove intermediate MPEG/VOB/AOB/PNG staging files" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Legal &amp; Licensing">
+        <Preference
+            app:key="pref_open_source_licenses"
+            app:title="Open-Source Licenses (GPL-3.0)"
+            app:summary="View GPL-3.0, FFmpeg, dvdauthor, dvda-author, cdrtools/mkisofs, libxml2, libpng, FLAC, libogg, and libdav1d notices" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

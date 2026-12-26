@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_item_manager"
+            android:icon="@drawable/ic_disc"
+            android:title="@string/nav_disc_manager" />
+        <item
+            android:id="@+id/nav_item_video"
+            android:icon="@drawable/ic_movie"
+            android:title="@string/nav_dvd_video" />
+        <item
+            android:id="@+id/nav_item_audio"
+            android:icon="@drawable/ic_audiotrack"
+            android:title="@string/nav_dvd_audio" />
+        <item
+            android:id="@+id/nav_item_chapters"
+            android:icon="@drawable/ic_chapters"
+            android:title="@string/nav_chapters" />
+        <item
+            android:id="@+id/nav_item_subtitles"
+            android:icon="@drawable/ic_subtitles"
+            android:title="@string/nav_subtitles" />
+        <item
+            android:id="@+id/nav_item_slideshow"
+            android:icon="@drawable/ic_slideshow"
+            android:title="@string/nav_slideshow" />
+        <item
+            android:id="@+id/nav_item_converter"
+            android:icon="@drawable/ic_convert"
+            android:title="@string/nav_converter" />
+    </group>
+
+    <item android:title="Application">
+        <menu>
+            <item
+                android:id="@+id/nav_item_settings"
+                android:icon="@drawable/ic_settings"
+                android:title="@string/nav_settings" />
+        </menu>
+    </item>
+</menu>

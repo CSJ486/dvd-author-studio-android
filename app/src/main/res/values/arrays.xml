@@ -4,6 +4,15 @@
         <item>NTSC (720×480, 29.97 fps)</item>
         <item>PAL (720×576, 25 fps)</item>
     </string-array>
+    <string-array name="tv_standard_values">
+        <item>NTSC</item>
+        <item>PAL</item>
+    </string-array>
+    <string-array name="disc_capacity_values">
+        <item>DVD_5</item>
+        <item>DVD_9</item>
+        <item>CUSTOM</item>
+    </string-array>
     <string-array name="aspect_ratios">
         <item>16:9 Widescreen</item>
         <item>4:3 Standard</item>

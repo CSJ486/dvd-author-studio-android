@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DVD Author Studio"
+rootProject.name = "DVD Video Audio Author"
 
 include(":app")

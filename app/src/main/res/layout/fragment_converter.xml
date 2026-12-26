@@ -5,58 +5,118 @@
     android:background="?attr/appBackground"
     android:padding="@dimen/grid_2">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-        <LinearLayout
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:elevation="@dimen/elevation_card"
-            android:orientation="vertical"
-            android:padding="@dimen/grid_2">
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FFmpeg Media Converter Specification" />
-
-            <Button android:id="@+id/btn_converter_pick_file" style="@style/M1ButtonFlat" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Select Source File (SAF)" />
-            <TextView android:id="@+id/tv_converter_source" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="No source selected (enter filename or pick file)" android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
-
-            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Source Container Format" />
-            <Spinner android:id="@+id/sp_conv_input_fmt" android:layout_width="match_parent" android:layout_height="48dp" />
-
-            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Target DVD Output Profile" />
-            <Spinner android:id="@+id/sp_conv_target_codec" android:layout_width="match_parent" android:layout_height="48dp" />
-
-            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Video Standard" />
-            <Spinner android:id="@+id/sp_conv_standard" android:layout_width="match_parent" android:layout_height="48dp" />
-
-            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Target Video Bitrate (kbps)" />
-            <EditText android:id="@+id/et_conv_bitrate" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:text="4500" android:textColor="?attr/appTextPrimary" />
-
-            <CheckBox android:id="@+id/cb_conv_deinterlace" android:layout_width="match_parent" android:layout_height="48dp" android:text="Deinterlace filter (yadif)" android:textColor="?attr/appTextPrimary" />
-            <CheckBox android:id="@+id/cb_conv_normalize" android:layout_width="match_parent" android:layout_height="48dp" android:checked="true" android:text="Normalize audio (loudnorm)" android:textColor="?attr/appTextPrimary" />
-
-            <Button android:id="@+id/btn_conv_generate_cmd" style="@style/M1ButtonPrimary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Generate FFmpeg Command" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/grid_2"
-            android:background="@drawable/bg_card"
-            android:elevation="1dp"
-            android:orientation="vertical"
-            android:padding="12dp">
-
-            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Generated Native FFmpeg Command" />
-            <TextView
-                android:id="@+id/tv_conv_command_output"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:fontFamily="monospace"
-                android:text="Tap Generate FFmpeg Command above."
-                android:textColor="?attr/appTextPrimary"
-                android:textIsSelectable="true"
-                android:textSize="12sp" />
-        </LinearLayout>
+                android:orientation="vertical"
+                android:padding="@dimen/grid_2">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Standalone Media Converter (FFmpeg)" />
+
+                <Button
+                    android:id="@+id/btn_converter_pick_file"
+                    style="@style/M1ButtonFlat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Select Source File (SAF)" />
+
+                <TextView
+                    android:id="@+id/tv_converter_source"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="No source selected"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    style="@style/M1FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Target Conversion Preset" />
+
+                <Spinner
+                    android:id="@+id/sp_conv_target_codec"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <TextView
+                    style="@style/M1FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Video Standard" />
+
+                <Spinner
+                    android:id="@+id/sp_conv_standard"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_conv_run"
+                        style="@style/M1ButtonAccent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="Convert Now" />
+
+                    <Button
+                        android:id="@+id/btn_conv_cancel"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/btn_cancel" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/pb_conv_progress"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="10dp"
+                    android:max="100"
+                    android:progressTint="@color/md_primary" />
+
+                <TextView
+                    android:id="@+id/tv_conv_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Idle"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btn_conv_export"
+                    style="@style/M1ButtonPrimary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Export Converted File"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
     </LinearLayout>
 </ScrollView>

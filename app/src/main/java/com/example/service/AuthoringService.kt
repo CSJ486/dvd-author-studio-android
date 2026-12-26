@@ -9,12 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.example.DvdAuthorApplication
 import com.example.MainActivity
 import com.example.R
 
 class AuthoringService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -23,27 +26,54 @@ class AuthoringService : Service() {
         ensureChannel()
     }
 
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                releaseWakeLock()
+                stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_CANCEL -> {
                 (application as DvdAuthorApplication).container.cancelActiveBuild()
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                releaseWakeLock()
+                stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
-                val title = intent?.getStringExtra(EXTRA_TITLE) ?: "DVD Authoring"
-                val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Preparing disc job..."
+                acquireWakeLock()
+                val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
+                val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Authoring disc..."
                 val pct = intent?.getIntExtra(EXTRA_PROGRESS, 0) ?: 0
                 startForeground(NOTIF_ID, buildNotification(title, text, pct))
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        val current = wakeLock
+        if (current != null && current.isHeld) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DvdAuthor::BuildWakeLock").apply {
+            setReferenceCounted(false)
+            acquire(4L * 3600L * 1000L)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        val wl = wakeLock ?: return
+        runCatching {
+            if (wl.isHeld) wl.release()
+        }
+        wakeLock = null
     }
 
     private fun buildNotification(title: String, text: String, progress: Int): Notification {

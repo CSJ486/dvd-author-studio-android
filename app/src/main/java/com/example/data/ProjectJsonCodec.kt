@@ -8,17 +8,20 @@ object ProjectJsonCodec {
 
     fun toJson(project: DvdProject): JSONObject {
         val root = JSONObject()
-        root.put("schemaVersion", 1)
+        root.put("schemaVersion", 2)
         root.put("id", project.id)
         root.put("name", project.name)
         root.put("discLabel", project.discLabel)
         root.put("mode", project.mode.name)
+        root.put("outputMode", project.outputMode.name)
+        root.put("verifyAfterBuild", project.verifyAfterBuild)
         root.put("capacityPreset", project.capacityPreset.name)
         root.put("customCapacityBytes", project.customCapacityBytes)
         root.put("createdAtMs", project.createdAtMs)
         root.put("updatedAtMs", project.updatedAtMs)
         root.put("albumTitle", project.albumTitle)
         root.put("albumArtist", project.albumArtist)
+        root.put("hybridVideoTs", project.hybridVideoTs)
         root.put("outputFolderUri", project.outputFolderUri)
         root.put("videoDefaults", settingsToJson(project.videoDefaults))
 
@@ -30,11 +33,31 @@ object ProjectJsonCodec {
                 put("titleName", t.titleName)
                 put("fileName", t.fileName)
                 put("sourceUri", t.sourceUri)
+                put("localCachedPath", t.localCachedPath)
                 put("durationMs", t.durationMs)
                 put("fileSizeBytes", t.fileSizeBytes)
                 put("width", t.width)
                 put("height", t.height)
+                put("fps", t.fps)
+                put("sourceVideoCodec", t.sourceVideoCodec)
+                put("sourceAudioCodec", t.sourceAudioCodec)
+                put("sourceAudioRateHz", t.sourceAudioRateHz)
                 put("mimeType", t.mimeType)
+                put("remuxCompatible", t.remuxCompatible)
+                put("remuxEnabled", t.remuxEnabled)
+                put("isSlideshow", t.isSlideshow)
+                val asArr = JSONArray()
+                t.audioStreams.forEach { s ->
+                    asArr.put(JSONObject().apply {
+                        put("id", s.id)
+                        put("language", s.language)
+                        put("codec", s.codec)
+                        put("channels", s.channels)
+                        put("bitrateKbps", s.bitrateKbps)
+                        put("delayMs", s.delayMs)
+                    })
+                }
+                put("audioStreams", asArr)
                 put("settings", settingsToJson(t.settings))
             })
         }
@@ -48,6 +71,7 @@ object ProjectJsonCodec {
                 put("trackNumber", a.trackNumber)
                 put("fileName", a.fileName)
                 put("sourceUri", a.sourceUri)
+                put("localCachedPath", a.localCachedPath)
                 put("title", a.title)
                 put("artist", a.artist)
                 put("album", a.album)
@@ -69,6 +93,7 @@ object ProjectJsonCodec {
                 put("titleId", c.titleId)
                 put("name", c.name)
                 put("timestampMs", c.timestampMs)
+                put("thumbnailPath", c.thumbnailPath)
             })
         }
         root.put("chapters", chapArr)
@@ -96,13 +121,17 @@ object ProjectJsonCodec {
         }
         root.put("subtitles", subArr)
 
-        val menuObj = JSONObject().apply {
+        root.put("menuConfig", JSONObject().apply {
             put("menuType", project.menuConfig.menuType)
             put("templateName", project.menuConfig.templateName)
             put("aspectRatio", project.menuConfig.aspectRatio)
             put("backgroundTitle", project.menuConfig.backgroundTitle)
             put("backgroundSubtitle", project.menuConfig.backgroundSubtitle)
             put("backgroundImageUri", project.menuConfig.backgroundImageUri)
+            put("backgroundMusicUri", project.menuConfig.backgroundMusicUri)
+            put("highlightColorHex", project.menuConfig.highlightColorHex)
+            put("selectColorHex", project.menuConfig.selectColorHex)
+            put("includeThumbnails", project.menuConfig.includeThumbnails)
             put("hasMotionBackground", project.menuConfig.hasMotionBackground)
             val btnArr = JSONArray()
             project.menuConfig.buttons.forEach { b ->
@@ -116,8 +145,28 @@ object ProjectJsonCodec {
                 })
             }
             put("buttons", btnArr)
-        }
-        root.put("menuConfig", menuObj)
+        })
+
+        root.put("slideshow", JSONObject().apply {
+            put("titleName", project.slideshow.titleName)
+            put("secondsPerSlide", project.slideshow.secondsPerSlide)
+            put("backgroundMusicUri", project.slideshow.backgroundMusicUri)
+            val imgArr = JSONArray()
+            project.slideshow.imageUris.forEach { imgArr.put(it) }
+            put("imageUris", imgArr)
+        })
+
+        root.put("checkpoint", JSONObject().apply {
+            put("workDirPath", project.checkpoint.workDirPath)
+            put("folderOutputPath", project.checkpoint.folderOutputPath)
+            put("isoOutputPath", project.checkpoint.isoOutputPath)
+            put("verifyAfterBuild", project.checkpoint.verifyAfterBuild)
+            put("lastUpdatedMs", project.checkpoint.lastUpdatedMs)
+            val stepsArr = JSONArray()
+            project.checkpoint.completedSteps.forEach { stepsArr.put(it) }
+            put("completedSteps", stepsArr)
+        })
+
         return root
     }
 
@@ -127,6 +176,22 @@ object ProjectJsonCodec {
         json.optJSONArray("videoTitles")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val streams = mutableListOf<VideoAudioStream>()
+                o.optJSONArray("audioStreams")?.let { sa ->
+                    for (j in 0 until sa.length()) {
+                        val so = sa.getJSONObject(j)
+                        streams.add(
+                            VideoAudioStream(
+                                id = so.optString("id"),
+                                language = so.optString("language", "en"),
+                                codec = so.optString("codec", "AC-3"),
+                                channels = so.optInt("channels", 2),
+                                bitrateKbps = so.optInt("bitrateKbps", 224),
+                                delayMs = so.optInt("delayMs", 0)
+                            )
+                        )
+                    }
+                }
                 titles.add(
                     VideoTitle(
                         id = o.optString("id"),
@@ -134,16 +199,26 @@ object ProjectJsonCodec {
                         titleName = o.optString("titleName", "Title ${i + 1}"),
                         fileName = o.optString("fileName"),
                         sourceUri = o.optString("sourceUri"),
+                        localCachedPath = o.optString("localCachedPath"),
                         durationMs = o.optLong("durationMs", 0L),
                         fileSizeBytes = o.optLong("fileSizeBytes", 0L),
                         width = o.optInt("width", 0),
                         height = o.optInt("height", 0),
+                        fps = o.optDouble("fps", 29.97),
+                        sourceVideoCodec = o.optString("sourceVideoCodec"),
+                        sourceAudioCodec = o.optString("sourceAudioCodec"),
+                        sourceAudioRateHz = o.optInt("sourceAudioRateHz", 48000),
                         mimeType = o.optString("mimeType"),
+                        remuxCompatible = o.optBoolean("remuxCompatible", false),
+                        remuxEnabled = o.optBoolean("remuxEnabled", false),
+                        isSlideshow = o.optBoolean("isSlideshow", false),
+                        audioStreams = streams.ifEmpty { listOf(VideoAudioStream()) },
                         settings = o.optJSONObject("settings")?.let { settingsFromJson(it) } ?: defaults
                     )
                 )
             }
         }
+
         val audio = mutableListOf<AudioTrack>()
         json.optJSONArray("audioTracks")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -155,11 +230,12 @@ object ProjectJsonCodec {
                         trackNumber = o.optInt("trackNumber", i + 1),
                         fileName = o.optString("fileName"),
                         sourceUri = o.optString("sourceUri"),
+                        localCachedPath = o.optString("localCachedPath"),
                         title = o.optString("title", "Track ${i + 1}"),
                         artist = o.optString("artist"),
                         album = o.optString("album"),
                         durationMs = o.optLong("durationMs", 0L),
-                        sampleRateHz = o.optInt("sampleRateHz", 48000),
+                        sampleRateHz = o.optInt("sampleRateHz", 96000),
                         bitDepth = o.optInt("bitDepth", 24),
                         channels = o.optInt("channels", 2),
                         fileSizeBytes = o.optLong("fileSizeBytes", 0L),
@@ -169,6 +245,7 @@ object ProjectJsonCodec {
                 )
             }
         }
+
         val chapters = mutableListOf<ChapterEntry>()
         json.optJSONArray("chapters")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -178,11 +255,13 @@ object ProjectJsonCodec {
                         id = o.optString("id"),
                         titleId = o.optString("titleId"),
                         name = o.optString("name", "Chapter ${i + 1}"),
-                        timestampMs = o.optLong("timestampMs", 0L)
+                        timestampMs = o.optLong("timestampMs", 0L),
+                        thumbnailPath = o.optString("thumbnailPath")
                     )
                 )
             }
         }
+
         val subs = mutableListOf<SubtitleTrack>()
         json.optJSONArray("subtitles")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -209,11 +288,12 @@ object ProjectJsonCodec {
                         sourceUri = o.optString("sourceUri"),
                         language = o.optString("language", "en"),
                         cues = cues,
-                        verticalOffsetPx = o.optInt("verticalOffsetPx", 24)
+                        verticalOffsetPx = o.optInt("verticalOffsetPx", 44)
                     )
                 )
             }
         }
+
         val menuConfig = json.optJSONObject("menuConfig")?.let { m ->
             val btns = mutableListOf<MenuButton>()
             m.optJSONArray("buttons")?.let { ba ->
@@ -225,7 +305,7 @@ object ProjectJsonCodec {
                             label = b.optString("label", "Button ${i + 1}"),
                             targetType = b.optString("targetType", "TITLE"),
                             targetIndex = b.optInt("targetIndex", 1),
-                            xPercent = b.optInt("xPercent", 15),
+                            xPercent = b.optInt("xPercent", 12),
                             yPercent = b.optInt("yPercent", 40)
                         )
                     )
@@ -235,25 +315,60 @@ object ProjectJsonCodec {
                 menuType = m.optString("menuType", "Main Menu"),
                 templateName = m.optString("templateName", "Classic Indigo Title Menu"),
                 aspectRatio = m.optString("aspectRatio", "16:9"),
-                backgroundTitle = m.optString("backgroundTitle", "DVD Author Studio"),
-                backgroundSubtitle = m.optString("backgroundSubtitle", "Select a title or audio group"),
+                backgroundTitle = m.optString("backgroundTitle", "DVD Video/Audio Author"),
+                backgroundSubtitle = m.optString("backgroundSubtitle", "Select a title or chapter"),
                 backgroundImageUri = m.optString("backgroundImageUri"),
+                backgroundMusicUri = m.optString("backgroundMusicUri"),
+                highlightColorHex = m.optString("highlightColorHex", "#FFEB3B"),
+                selectColorHex = m.optString("selectColorHex", "#FF4081"),
+                includeThumbnails = m.optBoolean("includeThumbnails", true),
                 hasMotionBackground = m.optBoolean("hasMotionBackground", false),
                 buttons = btns
             )
         } ?: MenuConfig()
+
+        val slideshow = json.optJSONObject("slideshow")?.let { s ->
+            val imgs = mutableListOf<String>()
+            s.optJSONArray("imageUris")?.let { ia ->
+                for (i in 0 until ia.length()) imgs.add(ia.getString(i))
+            }
+            SlideshowProjectSpec(
+                titleName = s.optString("titleName", "Photo Slideshow"),
+                imageUris = imgs,
+                secondsPerSlide = s.optDouble("secondsPerSlide", 4.0),
+                backgroundMusicUri = s.optString("backgroundMusicUri")
+            )
+        } ?: SlideshowProjectSpec()
+
+        val checkpoint = json.optJSONObject("checkpoint")?.let { cp ->
+            val steps = mutableListOf<String>()
+            cp.optJSONArray("completedSteps")?.let { sa ->
+                for (i in 0 until sa.length()) steps.add(sa.getString(i))
+            }
+            BuildCheckpoint(
+                workDirPath = cp.optString("workDirPath"),
+                completedSteps = steps,
+                folderOutputPath = cp.optString("folderOutputPath"),
+                isoOutputPath = cp.optString("isoOutputPath"),
+                verifyAfterBuild = cp.optBoolean("verifyAfterBuild", true),
+                lastUpdatedMs = cp.optLong("lastUpdatedMs", 0L)
+            )
+        } ?: BuildCheckpoint()
 
         return DvdProject(
             id = json.optString("id"),
             name = json.optString("name", "Untitled_DVD"),
             discLabel = json.optString("discLabel", "DVD_AUTHOR_STUDIO"),
             mode = runCatching { ProjectMode.valueOf(json.optString("mode")) }.getOrDefault(ProjectMode.DVD_VIDEO),
+            outputMode = runCatching { BuildOutputMode.valueOf(json.optString("outputMode")) }.getOrDefault(BuildOutputMode.BOTH),
+            verifyAfterBuild = json.optBoolean("verifyAfterBuild", true),
             capacityPreset = runCatching { DiscCapacityPreset.valueOf(json.optString("capacityPreset")) }.getOrDefault(DiscCapacityPreset.DVD_5),
-            customCapacityBytes = json.optLong("customCapacityBytes", 4700000000L),
+            customCapacityBytes = json.optLong("customCapacityBytes", 4_707_319_808L),
             createdAtMs = json.optLong("createdAtMs", System.currentTimeMillis()),
             updatedAtMs = json.optLong("updatedAtMs", System.currentTimeMillis()),
             albumTitle = json.optString("albumTitle"),
             albumArtist = json.optString("albumArtist"),
+            hybridVideoTs = json.optBoolean("hybridVideoTs", false),
             outputFolderUri = json.optString("outputFolderUri"),
             savedFilePath = savedFilePath,
             videoTitles = titles,
@@ -261,14 +376,20 @@ object ProjectJsonCodec {
             chapters = chapters,
             subtitles = subs,
             menuConfig = menuConfig,
-            videoDefaults = defaults
+            slideshow = slideshow,
+            videoDefaults = defaults,
+            checkpoint = checkpoint
         )
     }
 
-    private fun settingsToJson(s: VideoConversionSettings): JSONObject = JSONObject().apply {
+    fun settingsToJson(s: VideoConversionSettings): JSONObject = JSONObject().apply {
         put("standard", s.standard.name)
         put("aspectRatio", s.aspectRatio)
+        put("resolutionProfile", s.resolutionProfile.name)
         put("videoBitrateKbps", s.videoBitrateKbps)
+        put("autoFitBitrate", s.autoFitBitrate)
+        put("rateControlMode", s.rateControlMode)
+        put("twoPass", s.twoPass)
         put("maxBitrateKbps", s.maxBitrateKbps)
         put("gopSize", s.gopSize)
         put("profileLevel", s.profileLevel)
@@ -277,6 +398,9 @@ object ProjectJsonCodec {
         put("scanMode", s.scanMode)
         put("scalingMode", s.scalingMode)
         put("deinterlace", s.deinterlace)
+        put("pulldown23976", s.pulldown23976)
+        put("palSpeedup4Pct", s.palSpeedup4Pct)
+        put("preferRemux", s.preferRemux)
         put("cropEnabled", s.cropEnabled)
         put("padEnabled", s.padEnabled)
         put("audioCodec", s.audioCodec)
@@ -286,13 +410,19 @@ object ProjectJsonCodec {
         put("audioDelayMs", s.audioDelayMs)
         put("audioNormalize", s.audioNormalize)
         put("audioLanguage", s.audioLanguage)
+        put("presetName", s.presetName)
     }
 
-    private fun settingsFromJson(o: JSONObject): VideoConversionSettings = VideoConversionSettings(
+    fun settingsFromJson(o: JSONObject): VideoConversionSettings = VideoConversionSettings(
         standard = runCatching { TvStandard.valueOf(o.optString("standard")) }.getOrDefault(TvStandard.NTSC),
         aspectRatio = o.optString("aspectRatio", "16:9"),
+        resolutionProfile = runCatching { ResolutionProfile.valueOf(o.optString("resolutionProfile")) }
+            .getOrDefault(ResolutionProfile.FULL_D1),
         videoBitrateKbps = o.optInt("videoBitrateKbps", 4500),
-        maxBitrateKbps = o.optInt("maxBitrateKbps", 8500),
+        autoFitBitrate = o.optBoolean("autoFitBitrate", true),
+        rateControlMode = o.optString("rateControlMode", "VBR"),
+        twoPass = o.optBoolean("twoPass", false),
+        maxBitrateKbps = o.optInt("maxBitrateKbps", 9000),
         gopSize = o.optInt("gopSize", 15),
         profileLevel = o.optString("profileLevel", "MP@ML"),
         pixelFormat = o.optString("pixelFormat", "yuv420p"),
@@ -300,6 +430,9 @@ object ProjectJsonCodec {
         scanMode = o.optString("scanMode", "Progressive"),
         scalingMode = o.optString("scalingMode", "Letterbox"),
         deinterlace = o.optBoolean("deinterlace", false),
+        pulldown23976 = o.optBoolean("pulldown23976", false),
+        palSpeedup4Pct = o.optBoolean("palSpeedup4Pct", false),
+        preferRemux = o.optBoolean("preferRemux", true),
         cropEnabled = o.optBoolean("cropEnabled", false),
         padEnabled = o.optBoolean("padEnabled", true),
         audioCodec = o.optString("audioCodec", "AC-3"),
@@ -308,6 +441,7 @@ object ProjectJsonCodec {
         audioSampleRateHz = o.optInt("audioSampleRateHz", 48000),
         audioDelayMs = o.optInt("audioDelayMs", 0),
         audioNormalize = o.optBoolean("audioNormalize", true),
-        audioLanguage = o.optString("audioLanguage", "en")
+        audioLanguage = o.optString("audioLanguage", "en"),
+        presetName = o.optString("presetName", "Standard DVD")
     )
 }

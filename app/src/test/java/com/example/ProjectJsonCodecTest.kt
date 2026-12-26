@@ -1,0 +1,50 @@
+package com.example
+
+import com.example.data.ProjectJsonCodec
+import com.example.domain.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProjectJsonCodecTest {
+
+    @Test
+    fun `round-trip preserves project metadata, titles, chapters, subtitles, and checkpoint`() {
+        val title = VideoTitle(
+            id = "t1",
+            titleNumber = 1,
+            titleName = "Feature Film",
+            fileName = "film.mp4",
+            sourceUri = "content://media/film.mp4",
+            durationMs = 5_400_000L,
+            width = 1920,
+            height = 1080,
+            remuxCompatible = false,
+            audioStreams = listOf(VideoAudioStream(language = "en"), VideoAudioStream(language = "ja"))
+        )
+        val proj = DvdProject(
+            id = "p1",
+            name = "Holiday_2026",
+            discLabel = "HOLIDAY_2026",
+            mode = ProjectMode.HYBRID,
+            outputMode = BuildOutputMode.BOTH,
+            capacityPreset = DiscCapacityPreset.DVD_9,
+            hybridVideoTs = true,
+            videoTitles = listOf(title),
+            audioTracks = listOf(AudioTrack(groupNumber = 1, trackNumber = 1, fileName = "hi.flac", sourceUri = "u", title = "Intro", sampleRateHz = 96000, bitDepth = 24, channels = 2)),
+            chapters = listOf(ChapterEntry(titleId = "t1", name = "Opening", timestampMs = 0L)),
+            checkpoint = BuildCheckpoint(workDirPath = "/tmp/w", completedSteps = listOf("video_title_t1"))
+        )
+
+        val json = ProjectJsonCodec.toJson(proj)
+        val restored = ProjectJsonCodec.fromJson(json, "/data/Holiday_2026.dvdproject")
+
+        assertEquals(proj.name, restored.name)
+        assertEquals(ProjectMode.HYBRID, restored.mode)
+        assertEquals(DiscCapacityPreset.DVD_9, restored.capacityPreset)
+        assertTrue(restored.hybridVideoTs)
+        assertEquals(1, restored.videoTitles.size)
+        assertEquals(2, restored.videoTitles.first().audioStreams.size)
+        assertEquals(1, restored.audioTracks.size)
+        assertEquals(listOf("video_title_t1"), restored.checkpoint.completedSteps)
+    }
+}

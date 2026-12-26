@@ -1,0 +1,55 @@
+DVD Video/Audio Author (Android) — Open-Source Licenses & Component Notices
+============================================================================
+
+Application License: GNU General Public License v3.0 or later (GPL-3.0-or-later)
+--------------------------------------------------------------------------------
+This application is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See https://www.gnu.org/licenses/gpl-3.0.html.
+
+Bundled Native CLI Tools & Statically Linked Libraries
+------------------------------------------------------
+
+1. FFmpeg & ffprobe (tag n8.1.2)
+   - Binary: libffmpeg.so, libffprobe.so
+   - License: GNU GPL v3.0 (--enable-gpl --enable-version3 --enable-libdav1d)
+   - Upstream: https://github.com/FFmpeg/FFmpeg
+
+2. dav1d (tag 1.5.1)
+   - Static library linked into FFmpeg
+   - License: BSD-2-Clause
+   - Upstream: https://code.videolan.org/videolan/dav1d
+
+3. dvdauthor & spumux (version 0.7.2)
+   - Binary: libdvdauthor.so, libspumux.so
+   - License: GNU GPL v2.0 or later
+   - Upstream: https://github.com/ldo/dvdauthor
+
+4. dvda-author
+   - Binary: libdvda_author.so
+   - License: GNU GPL v3.0
+   - Upstream: https://github.com/fabnicol/dvda-author
+
+5. cdrtools mkisofs (3.02)
+   - Binary: libmkisofs.so (UDF / ISO-9660 with -dvd-video, -dvd-audio, -dvd-hybrid)
+   - License: GNU GPL v2.0 / CDDL
+   - Upstream: https://sourceforge.net/projects/cdrtools/
+
+6. libxml2 (tag v2.13.9)
+   - Static library linked into dvdauthor/spumux
+   - License: MIT
+   - Upstream: https://gitlab.gnome.org/GNOME/libxml2
+
+7. libpng (tag v1.6.47) & zlib (Android NDK sysroot)
+   - Static library linked into spumux
+   - License: libpng License / Zlib License
+   - Upstream: https://github.com/pnggroup/libpng
+
+8. FLAC (tag 1.5.0) & libogg (tag v1.3.6)
+   - Static libraries linked into dvda-author
+   - License: BSD-3-Clause
+   - Upstream: https://github.com/xiph/flac, https://github.com/xiph/ogg
+
+9. AndroidX & Material Components for Android
+   - License: Apache License 2.0

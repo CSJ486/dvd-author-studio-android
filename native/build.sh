@@ -1,0 +1,555 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+source "${SCRIPT_DIR}/versions.env"
+
+SRC_DIR="${SCRIPT_DIR}/.src"
+BUILD_ROOT="${SCRIPT_DIR}/.build"
+LICENSES_DIR="${ROOT_DIR}/THIRD_PARTY_LICENSES"
+COMPAT_DIR="${SCRIPT_DIR}/patches/compat"
+MKISOFS_CMAKE_DIR="${SCRIPT_DIR}/mkisofs_cmake"
+JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
+
+mkdir -p "${SRC_DIR}" "${BUILD_ROOT}" "${LICENSES_DIR}"
+
+resolve_sdk_and_ndk() {
+    SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+    if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+        if [ -d "${SDK_ROOT}/ndk/${NDK_VERSION}" ]; then
+            ANDROID_NDK_HOME="${SDK_ROOT}/ndk/${NDK_VERSION}"
+        elif [ -d "${SDK_ROOT}/ndk" ]; then
+            ANDROID_NDK_HOME="$(find "${SDK_ROOT}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1 || true)"
+        fi
+    fi
+
+    if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "${ANDROID_NDK_HOME}" ]; then
+        echo "ERROR: ANDROID_NDK_HOME not found (expected NDK ${NDK_VERSION} under ${SDK_ROOT}/ndk)."
+        exit 1
+    fi
+
+    TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+    if [ ! -d "${TOOLCHAIN}" ]; then
+        echo "ERROR: NDK LLVM toolchain not found at ${TOOLCHAIN}"
+        exit 1
+    fi
+
+    CMAKE_BIN=""
+    if [ -x "${SDK_ROOT}/cmake/${CMAKE_VERSION}/bin/cmake" ]; then
+        CMAKE_BIN="${SDK_ROOT}/cmake/${CMAKE_VERSION}/bin/cmake"
+    else
+        CMAKE_BIN="$(command -v cmake || true)"
+    fi
+    if [ -z "${CMAKE_BIN}" ]; then
+        echo "ERROR: cmake not found."
+        exit 1
+    fi
+
+    for cmd in git meson ninja nasm autoconf automake libtoolize pkg-config python3 curl tar bzip2; do
+        if ! command -v "${cmd}" >/dev/null 2>&1; then
+            echo "ERROR: Required host tool '${cmd}' is missing."
+            exit 1
+        fi
+    done
+
+    echo "Using ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
+    echo "Using CMAKE_BIN=${CMAKE_BIN}"
+}
+
+fetch_git() {
+    local name="$1"
+    local repo="$2"
+    local ref="$3"
+    local dest="${SRC_DIR}/${name}"
+
+    if [ -d "${dest}/.git" ]; then
+        echo "=== Reusing cached ${name} (${ref}) ==="
+        return
+    fi
+
+    echo "=== Fetching ${name} @ ${ref} ==="
+    rm -rf "${dest}"
+    if git clone --depth 1 --branch "${ref}" "${repo}" "${dest}" 2>/dev/null; then
+        :
+    else
+        git clone "${repo}" "${dest}"
+        git -C "${dest}" checkout "${ref}"
+    fi
+    echo "${name} resolved commit: $(git -C "${dest}" rev-parse HEAD)"
+}
+
+prepare_cdrtools_source() {
+    local dest="${SRC_DIR}/cdrtools"
+    if [ -f "${dest}/mkisofs/mkisofs.c" ]; then
+        echo "=== Reusing cached cdrtools source ==="
+        return
+    fi
+    rm -rf "${dest}"
+    mkdir -p "${dest}"
+
+    # 1. Check if fabnicol/dvda-author bundles a cdrtools tree or tarball
+    local dvda_src="${SRC_DIR}/dvda-author"
+    local bundled_dir
+    bundled_dir="$(find "${dvda_src}" -maxdepth 3 -type f -path '*/mkisofs/mkisofs.c' | head -n 1 || true)"
+    if [ -n "${bundled_dir}" ]; then
+        local cdr_root
+        cdr_root="$(dirname "$(dirname "${bundled_dir}")")"
+        echo "=== Using cdrtools bundled inside dvda-author (${cdr_root}) ==="
+        cp -a "${cdr_root}/." "${dest}/"
+        return
+    fi
+
+    local bundled_tar
+    bundled_tar="$(find "${dvda_src}" -maxdepth 3 -type f \( -name 'cdrtools-*.tar.*' -o -name 'mkisofs-*.tar.*' \) | head -n 1 || true)"
+    if [ -n "${bundled_tar}" ]; then
+        echo "=== Extracting cdrtools tarball bundled inside dvda-author (${bundled_tar}) ==="
+        tar -xf "${bundled_tar}" --strip-components=1 -C "${dest}"
+        return
+    fi
+
+    # 2. Fetch pinned cdrtools 3.02 tarball from upstream mirror
+    local archive="${SRC_DIR}/cdrtools-${CDRTOOLS_VERSION}.tar.bz2"
+    if [ ! -f "${archive}" ]; then
+        echo "=== Downloading cdrtools ${CDRTOOLS_VERSION} ==="
+        if ! curl -fsSL -L -o "${archive}" "${CDRTOOLS_FALLBACK_URL}"; then
+            echo "Primary URL failed, trying mirror..."
+            curl -fsSL -L -o "${archive}" "${CDRTOOLS_MIRROR_URL}"
+        fi
+    fi
+    tar -xjf "${archive}" --strip-components=1 -C "${dest}"
+}
+
+prepare_all_sources() {
+    fetch_git "ffmpeg" "${FFMPEG_REPO}" "${FFMPEG_REF}"
+    fetch_git "dav1d" "${DAV1D_REPO}" "${DAV1D_REF}"
+    fetch_git "libxml2" "${LIBXML2_REPO}" "${LIBXML2_REF}"
+    fetch_git "libpng" "${LIBPNG_REPO}" "${LIBPNG_REF}"
+    fetch_git "libogg" "${LIBOGG_REPO}" "${LIBOGG_REF}"
+    fetch_git "flac" "${FLAC_REPO}" "${FLAC_REF}"
+    fetch_git "dvdauthor" "${DVDAUTHOR_REPO}" "${DVDAUTHOR_REF}"
+    fetch_git "dvda-author" "${DVDA_AUTHOR_REPO}" "${DVDA_AUTHOR_REF}"
+    prepare_cdrtools_source
+
+    # Copy upstream license files for in-app Open-Source Licenses & compliance
+    cp -f "${SRC_DIR}/ffmpeg/COPYING.GPLv3" "${LICENSES_DIR}/FFMPEG_COPYING.GPLv3.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/ffmpeg/LICENSE.md" "${LICENSES_DIR}/FFMPEG_LICENSE.md" 2>/dev/null || true
+    cp -f "${SRC_DIR}/dav1d/COPYING" "${LICENSES_DIR}/DAV1D_COPYING.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/libxml2/Copyright" "${LICENSES_DIR}/LIBXML2_Copyright.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/libpng/LICENSE" "${LICENSES_DIR}/LIBPNG_LICENSE.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/libogg/COPYING" "${LICENSES_DIR}/LIBOGG_COPYING.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/flac/COPYING.Xiph" "${LICENSES_DIR}/FLAC_COPYING.Xiph.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/dvdauthor/COPYING" "${LICENSES_DIR}/DVDAUTHOR_COPYING.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/dvda-author/COPYING" "${LICENSES_DIR}/DVDA_AUTHOR_COPYING.txt" 2>/dev/null || true
+    cp -f "${SRC_DIR}/cdrtools/COPYING" "${LICENSES_DIR}/CDRTOOLS_COPYING.txt" 2>/dev/null || true
+
+    # Apply source patches once
+    python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvdauthor --src "${SRC_DIR}/dvdauthor"
+    python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvda-author --src "${SRC_DIR}/dvda-author"
+    python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target cdrtools --src "${SRC_DIR}/cdrtools"
+
+    # Regenerate autotools scripts once for dvdauthor and dvda-author
+    if [ ! -f "${SRC_DIR}/dvdauthor/configure" ]; then
+        echo "=== Generating configure for dvdauthor ==="
+        (
+            cd "${SRC_DIR}/dvdauthor"
+            mkdir -p autotools
+            if [ -x ./bootstrap ]; then
+                NOCONFIGURE=1 ./bootstrap || autoreconf -fi
+            else
+                autoreconf -fi
+            fi
+        )
+    fi
+
+    if [ ! -f "${SRC_DIR}/dvda-author/configure" ]; then
+        echo "=== Generating configure for dvda-author ==="
+        (
+            cd "${SRC_DIR}/dvda-author"
+            autoreconf -fi
+        )
+    fi
+}
+
+build_compat() {
+    local abi="$1"
+    local sysroot="$2"
+    local obj_dir="${BUILD_ROOT}/compat/${abi}"
+    mkdir -p "${obj_dir}" "${sysroot}/lib" "${sysroot}/include/compat"
+    cp -rf "${COMPAT_DIR}/include/." "${sysroot}/include/compat/"
+    "${CC}" -fPIE -fPIC -O2 -Wall -Wextra -Werror \
+        -D__ANDROID_API__="${ANDROID_API}" \
+        -I"${sysroot}/include/compat" \
+        -c "${COMPAT_DIR}/src/android_compat.c" \
+        -o "${obj_dir}/android_compat.o"
+    "${AR}" rcs "${sysroot}/lib/libandroid_compat.a" "${obj_dir}/android_compat.o"
+    "${RANLIB}" "${sysroot}/lib/libandroid_compat.a"
+}
+
+build_dav1d() {
+    local abi="$1"
+    local sysroot="$2"
+    local meson_family="$3"
+    local meson_cpu="$4"
+    local bdir="${BUILD_ROOT}/dav1d/${abi}"
+    local cross_file="${bdir}/android-cross.txt"
+
+    if [ -f "${sysroot}/lib/libdav1d.a" ]; then
+        echo "=== Skipping dav1d (${abi}), already built ==="
+        return
+    fi
+
+    echo "=== Building dav1d (${abi}) ==="
+    rm -rf "${bdir}"
+    mkdir -p "${bdir}"
+    cat > "${cross_file}" <<EOF
+[binaries]
+c = '${CC}'
+cpp = '${CXX}'
+ar = '${AR}'
+strip = '${STRIP}'
+pkgconfig = 'pkg-config'
+
+[host_machine]
+system = 'android'
+cpu_family = '${meson_family}'
+cpu = '${meson_cpu}'
+endian = 'little'
+EOF
+
+    meson setup "${bdir}" "${SRC_DIR}/dav1d" \
+        --cross-file "${cross_file}" \
+        --prefix="${sysroot}" \
+        --libdir="lib" \
+        --default-library=static \
+        --buildtype=release \
+        -Denable_tools=false \
+        -Denable_tests=false
+    ninja -C "${bdir}" -j"${JOBS}"
+    ninja -C "${bdir}" install
+}
+
+cmake_build_static() {
+    local name="$1"
+    local abi="$2"
+    local src="$3"
+    local sysroot="$4"
+    shift 4
+    local bdir="${BUILD_ROOT}/${name}/${abi}"
+
+    echo "=== Building ${name} (${abi}) ==="
+    rm -rf "${bdir}"
+    "${CMAKE_BIN}" -S "${src}" -B "${bdir}" \
+        -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="${abi}" \
+        -DANDROID_PLATFORM="android-${ANDROID_API}" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DCMAKE_INSTALL_PREFIX="${sysroot}" \
+        -DCMAKE_INSTALL_LIBDIR="lib" \
+        -DCMAKE_PREFIX_PATH="${sysroot}" \
+        "$@"
+    "${CMAKE_BIN}" --build "${bdir}" -j"${JOBS}"
+    "${CMAKE_BIN}" --install "${bdir}"
+}
+
+build_ffmpeg() {
+    local abi="$1"
+    local triple="$2"
+    local arch="$3"
+    local cpu="$4"
+    local sysroot="$5"
+    local jnilibs="$6"
+    local bdir="${BUILD_ROOT}/ffmpeg/${abi}"
+
+    echo "=== Building FFmpeg ${FFMPEG_REF} (${abi}) ==="
+    rm -rf "${bdir}"
+    mkdir -p "${bdir}"
+    (
+        cd "${bdir}"
+        export PKG_CONFIG_LIBDIR="${sysroot}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${sysroot}/lib/pkgconfig"
+        "${SRC_DIR}/ffmpeg/configure" \
+            --prefix="${sysroot}" \
+            --target-os=android \
+            --arch="${arch}" \
+            --cpu="${cpu}" \
+            --enable-cross-compile \
+            --cross-prefix="${TOOLCHAIN}/bin/${triple}-" \
+            --cc="${CC}" \
+            --cxx="${CXX}" \
+            --ar="${AR}" \
+            --ranlib="${RANLIB}" \
+            --strip="${STRIP}" \
+            --nm="${NM}" \
+            --pkg-config=pkg-config \
+            --sysroot="${TOOLCHAIN}/sysroot" \
+            --enable-static \
+            --disable-shared \
+            --enable-pic \
+            --enable-pthreads \
+            --enable-zlib \
+            --enable-gpl \
+            --enable-version3 \
+            --enable-libdav1d \
+            --enable-ffmpeg \
+            --enable-ffprobe \
+            --disable-ffplay \
+            --disable-doc \
+            --disable-avdevice \
+            --extra-cflags="-I${sysroot}/include -fPIE -O2 -D__ANDROID_API__=${ANDROID_API}" \
+            --extra-ldflags="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
+
+        # Verify required encoders and muxer were enabled by configure
+        local enc key
+        for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
+            key="CONFIG_$(echo "${enc}" | tr '[:lower:]' '[:upper:]')_ENCODER"
+            if ! grep -q "^${key}=yes" ffbuild/config.mak; then
+                echo "ERROR: FFmpeg encoder '${enc}' (${key}) is NOT enabled!"
+                exit 1
+            fi
+        done
+        if ! grep -q "^CONFIG_DVD_MUXER=yes" ffbuild/config.mak; then
+            echo "ERROR: FFmpeg 'dvd' muxer is NOT enabled!"
+            exit 1
+        fi
+
+        make -j"${JOBS}" ffmpeg ffprobe
+        cp -f ffmpeg "${jnilibs}/libffmpeg.so"
+        cp -f ffprobe "${jnilibs}/libffprobe.so"
+        "${STRIP}" "${jnilibs}/libffmpeg.so" "${jnilibs}/libffprobe.so"
+    )
+}
+
+build_dvdauthor() {
+    local abi="$1"
+    local triple="$2"
+    local sysroot="$3"
+    local jnilibs="$4"
+    local bdir="${BUILD_ROOT}/dvdauthor/${abi}"
+
+    echo "=== Building dvdauthor ${DVDAUTHOR_REF} (${abi}) ==="
+    rm -rf "${bdir}"
+    mkdir -p "${bdir}"
+    (
+        cd "${bdir}"
+        export PKG_CONFIG_LIBDIR="${sysroot}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${sysroot}/lib/pkgconfig"
+        export CC CXX AR RANLIB STRIP NM
+        export ac_cv_func_malloc_0_nonnull=yes
+        export ac_cv_func_realloc_0_nonnull=yes
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-deprecated-non-prototype"
+        export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
+        export LIBS="-lxml2 -lpng16 -lz -lm -landroid_compat"
+
+        "${SRC_DIR}/dvdauthor/configure" \
+            --host="${triple}" \
+            --prefix="${sysroot}"
+
+        make -j"${JOBS}"
+        cp -f src/dvdauthor "${jnilibs}/libdvdauthor.so"
+        cp -f src/spumux "${jnilibs}/libspumux.so"
+        "${STRIP}" "${jnilibs}/libdvdauthor.so" "${jnilibs}/libspumux.so"
+    )
+}
+
+build_dvda_author() {
+    local abi="$1"
+    local triple="$2"
+    local sysroot="$3"
+    local jnilibs="$4"
+    local bdir="${BUILD_ROOT}/dvda-author/${abi}"
+
+    echo "=== Building dvda-author (${abi}) ==="
+    rm -rf "${bdir}"
+    cp -a "${SRC_DIR}/dvda-author" "${bdir}"
+    (
+        cd "${bdir}"
+        export PKG_CONFIG_LIBDIR="${sysroot}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${sysroot}/lib/pkgconfig"
+        export CC CXX AR RANLIB STRIP NM
+        export ac_cv_func_malloc_0_nonnull=yes
+        export ac_cv_func_realloc_0_nonnull=yes
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -DWITHOUT_SOX -D_WITHOUT_SOX -DWITHOUT_SOX_EXECUTABLE -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-unused-result -Wno-deprecated-non-prototype"
+        export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
+        export FLAC_CFLAGS="-I${sysroot}/include"
+        export FLAC_LIBS="-L${sysroot}/lib -lFLAC -logg -lm"
+        export LIBS="-lFLAC -logg -lm -landroid_compat"
+
+        # Inspect actual configure flags supported by the pinned dvda-author checkout
+        local help_text
+        help_text="$(./configure --help 2>&1 || true)"
+        local -a extra_cfg=()
+        if echo "${help_text}" | grep -q -- "--enable-minimal-build"; then
+            extra_cfg+=("--enable-minimal-build")
+        fi
+        if echo "${help_text}" | grep -q -- "--without-sox"; then
+            extra_cfg+=("--without-sox")
+        fi
+        if echo "${help_text}" | grep -q -- "--disable-sox"; then
+            extra_cfg+=("--disable-sox")
+        fi
+
+        ./configure \
+            --host="${triple}" \
+            --prefix="${sysroot}" \
+            "${extra_cfg[@]}"
+
+        make -j"${JOBS}"
+        local bin_path
+        bin_path="$(find "${bdir}/src" -maxdepth 2 -type f -name 'dvda-author*' -perm -111 | head -n 1 || true)"
+        if [ -z "${bin_path}" ]; then
+            echo "ERROR: Built dvda-author executable not found under ${bdir}/src"
+            exit 1
+        fi
+        cp -f "${bin_path}" "${jnilibs}/libdvda_author.so"
+        "${STRIP}" "${jnilibs}/libdvda_author.so"
+    )
+}
+
+build_mkisofs() {
+    local abi="$1"
+    local sysroot="$2"
+    local jnilibs="$3"
+    local bdir="${BUILD_ROOT}/mkisofs/${abi}"
+
+    echo "=== Building cdrtools mkisofs (${abi}) ==="
+    rm -rf "${bdir}"
+    "${CMAKE_BIN}" -S "${MKISOFS_CMAKE_DIR}" -B "${bdir}" \
+        -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="${abi}" \
+        -DANDROID_PLATFORM="android-${ANDROID_API}" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCDRTOOLS_SRC_DIR="${SRC_DIR}/cdrtools" \
+        -DCOMPAT_INCLUDE_DIR="${sysroot}/include/compat" \
+        -DCOMPAT_LIB="${sysroot}/lib/libandroid_compat.a"
+    "${CMAKE_BIN}" --build "${bdir}" -j"${JOBS}"
+    cp -f "${bdir}/libmkisofs.so" "${jnilibs}/libmkisofs.so"
+    "${STRIP}" "${jnilibs}/libmkisofs.so"
+}
+
+verify_abi_outputs() {
+    local abi="$1"
+    local jnilibs="$2"
+    echo "=== Verifying PIE executables & 16 KB ELF alignment for ${abi} ==="
+    for tool in libffmpeg.so libffprobe.so libdvdauthor.so libspumux.so libdvda_author.so libmkisofs.so; do
+        local f="${jnilibs}/${tool}"
+        if [ ! -f "${f}" ]; then
+            echo "ERROR: Missing output binary ${f}"
+            exit 1
+        fi
+        if ! "${READELF}" -l "${f}" | grep -q "INTERP"; then
+            echo "ERROR: ${f} is missing PT_INTERP (must be a PIE executable, not a shared library)"
+            exit 1
+        fi
+        # Check every PT_LOAD segment alignment >= 16384 (0x4000)
+        local bad_align
+        bad_align="$("${READELF}" -l "${f}" | awk '/LOAD/{print $NF}' | while read -r a; do
+            val=$((a))
+            if [ "${val}" -lt 16384 ]; then
+                echo "BAD:${a}"
+            fi
+        done)"
+        if [ -n "${bad_align}" ]; then
+            echo "ERROR: ${f} has PT_LOAD alignment < 16384: ${bad_align}"
+            exit 1
+        fi
+        ls -lh "${f}"
+    done
+}
+
+build_for_abi() {
+    local abi="$1"
+    local triple="" ffmpeg_arch="" ffmpeg_cpu="" meson_family="" meson_cpu=""
+    case "${abi}" in
+        arm64-v8a)
+            triple="aarch64-linux-android"
+            ffmpeg_arch="aarch64"
+            ffmpeg_cpu="armv8-a"
+            meson_family="aarch64"
+            meson_cpu="aarch64"
+            ;;
+        x86_64)
+            triple="x86_64-linux-android"
+            ffmpeg_arch="x86_64"
+            ffmpeg_cpu="x86-64"
+            meson_family="x86_64"
+            meson_cpu="x86_64"
+            ;;
+        *)
+            echo "ERROR: Unsupported ABI '${abi}'"
+            exit 1
+            ;;
+    esac
+
+    export CC="${TOOLCHAIN}/bin/${triple}${ANDROID_API}-clang"
+    export CXX="${TOOLCHAIN}/bin/${triple}${ANDROID_API}-clang++"
+    export AR="${TOOLCHAIN}/bin/llvm-ar"
+    export RANLIB="${TOOLCHAIN}/bin/llvm-ranlib"
+    export STRIP="${TOOLCHAIN}/bin/llvm-strip"
+    export NM="${TOOLCHAIN}/bin/llvm-nm"
+    export READELF="${TOOLCHAIN}/bin/llvm-readelf"
+
+    local sysroot="${BUILD_ROOT}/sysroot/${abi}"
+    local jnilibs="${ROOT_DIR}/app/src/main/jniLibs/${abi}"
+    mkdir -p "${sysroot}" "${jnilibs}"
+
+    build_compat "${abi}" "${sysroot}"
+    build_dav1d "${abi}" "${sysroot}" "${meson_family}" "${meson_cpu}"
+
+    if [ ! -f "${sysroot}/lib/libxml2.a" ]; then
+        cmake_build_static "libxml2" "${abi}" "${SRC_DIR}/libxml2" "${sysroot}" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLIBXML2_WITH_ICONV=OFF \
+            -DLIBXML2_WITH_PYTHON=OFF \
+            -DLIBXML2_WITH_TESTS=OFF \
+            -DLIBXML2_WITH_PROGRAMS=OFF \
+            -DLIBXML2_WITH_LZMA=OFF \
+            -DLIBXML2_WITH_ZLIB=ON
+    fi
+
+    if [ ! -f "${sysroot}/lib/libpng16.a" ]; then
+        cmake_build_static "libpng" "${abi}" "${SRC_DIR}/libpng" "${sysroot}" \
+            -DPNG_SHARED=OFF \
+            -DPNG_STATIC=ON \
+            -DPNG_TESTS=OFF \
+            -DPNG_TOOLS=OFF
+        ln -sf libpng16.a "${sysroot}/lib/libpng.a"
+    fi
+
+    if [ ! -f "${sysroot}/lib/libogg.a" ]; then
+        cmake_build_static "libogg" "${abi}" "${SRC_DIR}/libogg" "${sysroot}" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DINSTALL_DOCS=OFF \
+            -DBUILD_TESTING=OFF
+    fi
+
+    if [ ! -f "${sysroot}/lib/libFLAC.a" ]; then
+        cmake_build_static "flac" "${abi}" "${SRC_DIR}/flac" "${sysroot}" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_PROGRAMS=OFF \
+            -DBUILD_EXAMPLES=OFF \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_DOCS=OFF \
+            -DWITH_OGG=ON
+    fi
+
+    build_ffmpeg "${abi}" "${triple}" "${ffmpeg_arch}" "${ffmpeg_cpu}" "${sysroot}" "${jnilibs}"
+    build_dvdauthor "${abi}" "${triple}" "${sysroot}" "${jnilibs}"
+    build_dvda_author "${abi}" "${triple}" "${sysroot}" "${jnilibs}"
+    build_mkisofs "${abi}" "${sysroot}" "${jnilibs}"
+    verify_abi_outputs "${abi}" "${jnilibs}"
+}
+
+resolve_sdk_and_ndk
+prepare_all_sources
+
+for abi in ${TARGET_ABIS}; do
+    build_for_abi "${abi}"
+done
+
+echo "=== All native CLI PIE binaries built and verified for: ${TARGET_ABIS} ==="

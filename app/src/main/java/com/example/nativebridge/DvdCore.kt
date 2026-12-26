@@ -1,0 +1,784 @@
+package com.example.nativebridge
+
+import android.os.Build
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+data class CapacityEstimate(
+    val discBytes: Long,
+    val reservedOverheadBytes: Long,
+    val availableMediaBytes: Long,
+    val estimatedBytes: Long,
+    val recommendedVideoKbps: Int,
+    val fitsOnDisc: Boolean
+) {
+    val fillRatio: Double
+        get() = if (discBytes > 0L) estimatedBytes.toDouble() / discBytes.toDouble() else 0.0
+}
+
+data class ComplianceCheckResult(
+    val valid: Boolean,
+    val hardBlocked: Boolean,
+    val bitrateBps: Long,
+    val errors: List<String>,
+    val warnings: List<String>
+)
+
+data class XmlTitleInput(
+    val vobPath: String,
+    val chaptersCsv: String,
+    val audioLangs: List<String> = listOf("en"),
+    val subLangs: List<String> = emptyList()
+)
+
+data class XmlMenuButtonInput(
+    val name: String,
+    val targetTitle: Int,
+    val x0: Int,
+    val y0: Int,
+    val x1: Int,
+    val y1: Int
+)
+
+data class XmlSubtitleFrameInput(
+    val startMs: Long,
+    val endMs: Long,
+    val pngPath: String
+)
+
+object DvdCore {
+
+    @Volatile
+    private var nativeAvailable: Boolean = false
+
+    init {
+        nativeAvailable = try {
+            System.loadLibrary("dvdcore")
+            true
+        } catch (_: UnsatisfiedLinkError) {
+            false
+        }
+    }
+
+    val isNativeLoaded: Boolean
+        get() = nativeAvailable
+
+    fun getPrimaryAbi(): String =
+        runCatching { Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a" }.getOrDefault("jvm")
+
+    fun version(): String = if (nativeAvailable) {
+        nativeVersion()
+    } else {
+        "libdvdcore 1.0.0 (JVM fallback)"
+    }
+
+    fun calculateCapacity(
+        capacityCode: Int,
+        customBytes: Long,
+        totalVideoSeconds: Double,
+        audioKbps: Int,
+        subtitleKbps: Int,
+        extraAudioZoneBytes: Long,
+        manualVideoKbps: Int = 0
+    ): CapacityEstimate {
+        if (nativeAvailable) {
+            val raw = nativeCalculateCapacity(
+                capacityCode, customBytes, totalVideoSeconds,
+                audioKbps, subtitleKbps, extraAudioZoneBytes, manualVideoKbps
+            )
+            if (raw.size >= 6) {
+                return CapacityEstimate(
+                    discBytes = raw[0],
+                    reservedOverheadBytes = raw[1],
+                    availableMediaBytes = raw[2],
+                    estimatedBytes = raw[3],
+                    recommendedVideoKbps = raw[4].toInt(),
+                    fitsOnDisc = raw[5] != 0L
+                )
+            }
+        }
+        return jvmCalculateCapacity(
+            capacityCode, customBytes, totalVideoSeconds,
+            audioKbps, subtitleKbps, extraAudioZoneBytes, manualVideoKbps
+        )
+    }
+
+    fun checkVideoCompliance(
+        tvStdCode: Int,
+        width: Int,
+        height: Int,
+        fps: Double,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioSampleRateHz: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        titleCount: Int,
+        audioTrackCount: Int,
+        subtitleTrackCount: Int
+    ): ComplianceCheckResult {
+        val raw = if (nativeAvailable) {
+            nativeCheckVideoCompliance(
+                tvStdCode, width, height, fps, videoKbps,
+                audioCodecCode, audioSampleRateHz, audioKbps, audioChannels,
+                titleCount, audioTrackCount, subtitleTrackCount
+            )
+        } else {
+            jvmCheckVideoCompliance(
+                tvStdCode, width, height, fps, videoKbps,
+                audioCodecCode, audioSampleRateHz, audioKbps, audioChannels,
+                titleCount, audioTrackCount, subtitleTrackCount
+            )
+        }
+        return parseComplianceResponse(raw, bitrateBps = 0L)
+    }
+
+    fun checkAudioCompliance(
+        groupCount: Int,
+        maxTracksInGroup: Int,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): ComplianceCheckResult {
+        val raw = if (nativeAvailable) {
+            nativeCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels)
+        } else {
+            jvmCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels)
+        }
+        val lines = raw.lines().filter { it.isNotBlank() }
+        val header = lines.firstOrNull().orEmpty()
+        val bps = header.substringAfter('|', "0").toLongOrNull()
+            ?: (sampleRateHz.toLong() * bitsPerSample.toLong() * channels.toLong())
+        return parseComplianceResponse(raw, bitrateBps = bps)
+    }
+
+    fun generateIntervalChapters(durationMs: Long, intervalSeconds: Int): String =
+        if (nativeAvailable) nativeGenerateIntervalChapters(durationMs, intervalSeconds)
+        else jvmGenerateIntervalChapters(durationMs, intervalSeconds)
+
+    fun buildForceKeyFrames(millisArray: LongArray): String =
+        if (nativeAvailable) nativeBuildForceKeyFrames(millisArray)
+        else millisArray.filter { it > 0L }.joinToString(",") {
+            String.format(Locale.US, "%.3f", it / 1000.0)
+        }
+
+    fun buildVideoTranscodeArgs(
+        inputPath: String,
+        outputPath: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        pulldown23976: Boolean,
+        palSpeedup4Pct: Boolean,
+        remuxCopy: Boolean,
+        chaptersCsv: String
+    ): List<String> {
+        if (nativeAvailable) {
+            return nativeBuildVideoTranscodeArgs(
+                inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
+                audioCodecCode, audioKbps, audioChannels, pulldown23976,
+                palSpeedup4Pct, remuxCopy, chaptersCsv
+            ).toList()
+        }
+        return jvmBuildVideoTranscodeArgs(
+            inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
+            audioCodecCode, audioKbps, audioChannels, pulldown23976,
+            palSpeedup4Pct, remuxCopy, chaptersCsv
+        )
+    }
+
+    fun buildDvdaWavArgs(
+        inputPath: String,
+        outputWavPath: String,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): List<String> {
+        if (nativeAvailable) {
+            return nativeBuildDvdaWavArgs(inputPath, outputWavPath, sampleRateHz, bitsPerSample, channels).toList()
+        }
+        val sr = if (sampleRateHz > 0) sampleRateHz else 96000
+        val bits = if (bitsPerSample == 16) 16 else 24
+        val ch = channels.coerceIn(1, 6)
+        return listOf(
+            "-y", "-i", inputPath, "-vn",
+            "-c:a", if (bits == 16) "pcm_s16le" else "pcm_s24le",
+            "-ar", sr.toString(),
+            "-ac", ch.toString(),
+            "-f", "wav",
+            outputWavPath
+        )
+    }
+
+    fun buildStandaloneConvertArgs(
+        presetId: String,
+        inputPath: String,
+        outputPath: String,
+        tvStdCode: Int
+    ): List<String> {
+        if (nativeAvailable) {
+            return nativeBuildStandaloneConvertArgs(presetId, inputPath, outputPath, tvStdCode).toList()
+        }
+        val isPal = tvStdCode == 1
+        val target = if (isPal) "pal-dvd" else "ntsc-dvd"
+        val vf = if (isPal) {
+            "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        } else {
+            "scale=720:480:force_original_aspect_ratio=decrease,pad=720:480:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        }
+        return when (presetId) {
+            "dvd_mpeg2" -> listOf(
+                "-y", "-i", inputPath, "-target", target,
+                "-c:v", "mpeg2video", "-b:v", "6000k", "-maxrate", "9000k", "-bufsize", "1835k",
+                "-vf", vf, "-pix_fmt", "yuv420p",
+                "-c:a", "ac3", "-b:a", "224k", "-ar", "48000",
+                "-f", "dvd", outputPath
+            )
+            "mpeg2_elementary" -> listOf(
+                "-y", "-i", inputPath,
+                "-c:v", "mpeg2video", "-b:v", "6000k", "-maxrate", "9000k", "-bufsize", "1835k",
+                "-vf", vf, "-pix_fmt", "yuv420p", "-an",
+                "-f", "mpeg2video", outputPath
+            )
+            "ac3_48k" -> listOf("-y", "-i", inputPath, "-vn", "-c:a", "ac3", "-b:a", "384k", "-ar", "48000", "-f", "ac3", outputPath)
+            "lpcm_16_48" -> listOf("-y", "-i", inputPath, "-vn", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-f", "wav", outputPath)
+            "lpcm_24_96" -> listOf("-y", "-i", inputPath, "-vn", "-c:a", "pcm_s24le", "-ar", "96000", "-ac", "2", "-f", "wav", outputPath)
+            else -> listOf("-y", "-i", inputPath, "-vn", "-c:a", "flac", "-f", "flac", outputPath)
+        }
+    }
+
+    fun buildSlideshowArgs(
+        concatListPath: String,
+        audioPath: String,
+        outputMpgPath: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        videoKbps: Int,
+        totalSeconds: Double
+    ): List<String> {
+        if (nativeAvailable) {
+            return nativeBuildSlideshowArgs(
+                concatListPath, audioPath, outputMpgPath,
+                tvStdCode, aspectCode, videoKbps, totalSeconds
+            ).toList()
+        }
+        val isPal = tvStdCode == 1
+        val w = 720
+        val h = if (isPal) 576 else 480
+        val vKbps = videoKbps.coerceIn(2000, 8500)
+        val vf = "scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
+        val args = mutableListOf("-y", "-f", "concat", "-safe", "0", "-i", concatListPath)
+        if (audioPath.isNotBlank()) {
+            args.addAll(listOf("-stream_loop", "-1", "-i", audioPath, "-shortest"))
+        } else {
+            args.addAll(listOf("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"))
+            if (totalSeconds > 0.0) {
+                args.addAll(listOf("-t", totalSeconds.toString()))
+            }
+        }
+        args.addAll(
+            listOf(
+                "-target", if (isPal) "pal-dvd" else "ntsc-dvd",
+                "-c:v", "mpeg2video", "-b:v", "${vKbps}k", "-maxrate", "9000k", "-bufsize", "1835k",
+                "-aspect", if (aspectCode == 1) "4:3" else "16:9",
+                "-vf", vf,
+                "-c:a", "ac3", "-b:a", "224k", "-ar", "48000", "-ac", "2",
+                "-f", "dvd", outputMpgPath
+            )
+        )
+        return args
+    }
+
+    fun generateDvdAuthorXml(
+        destDir: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        audioCodecCode: Int,
+        menuMpgPath: String,
+        titles: List<XmlTitleInput>,
+        buttons: List<XmlMenuButtonInput>
+    ): String {
+        val vobs = titles.map { it.vobPath }.toTypedArray()
+        val chaps = titles.map { it.chaptersCsv }.toTypedArray()
+        val aud = titles.map { it.audioLangs.joinToString("|") }.toTypedArray()
+        val sub = titles.map { it.subLangs.joinToString("|") }.toTypedArray()
+        val bNames = buttons.map { it.name }.toTypedArray()
+        val bTargets = buttons.map { it.targetTitle }.toIntArray()
+        val bRects = IntArray(buttons.size * 4)
+        buttons.forEachIndexed { idx, b ->
+            bRects[idx * 4 + 0] = b.x0
+            bRects[idx * 4 + 1] = b.y0
+            bRects[idx * 4 + 2] = b.x1
+            bRects[idx * 4 + 3] = b.y1
+        }
+        return if (nativeAvailable) {
+            nativeGenerateDvdAuthorXml(
+                destDir, tvStdCode, aspectCode, audioCodecCode, menuMpgPath,
+                vobs, chaps, aud, sub, bNames, bTargets, bRects
+            )
+        } else {
+            jvmGenerateDvdAuthorXml(destDir, tvStdCode, aspectCode, audioCodecCode, menuMpgPath, titles, buttons)
+        }
+    }
+
+    fun generateMenuSpumuxXml(
+        tvStdCode: Int,
+        highlightPngPath: String,
+        selectPngPath: String,
+        buttons: List<XmlMenuButtonInput>
+    ): String {
+        val bNames = buttons.map { it.name }.toTypedArray()
+        val bRects = IntArray(buttons.size * 4)
+        buttons.forEachIndexed { idx, b ->
+            bRects[idx * 4 + 0] = b.x0
+            bRects[idx * 4 + 1] = b.y0
+            bRects[idx * 4 + 2] = b.x1
+            bRects[idx * 4 + 3] = b.y1
+        }
+        return if (nativeAvailable) {
+            nativeGenerateMenuSpumuxXml(tvStdCode, highlightPngPath, selectPngPath, bNames, bRects)
+        } else {
+            jvmGenerateMenuSpumuxXml(tvStdCode, highlightPngPath, selectPngPath, buttons)
+        }
+    }
+
+    fun generateSubtitleSpumuxXml(
+        tvStdCode: Int,
+        frames: List<XmlSubtitleFrameInput>
+    ): String {
+        val starts = frames.map { it.startMs }.toLongArray()
+        val ends = frames.map { it.endMs }.toLongArray()
+        val paths = frames.map { it.pngPath }.toTypedArray()
+        return if (nativeAvailable) {
+            nativeGenerateSubtitleSpumuxXml(tvStdCode, starts, ends, paths)
+        } else {
+            jvmGenerateSubtitleSpumuxXml(tvStdCode, frames)
+        }
+    }
+
+    fun xmlEscape(s: String): String = buildString(s.length + 16) {
+        for (c in s) {
+            when (c) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&apos;")
+                else -> append(c)
+            }
+        }
+    }
+
+    fun formatChapterTimestamp(millis: Long): String {
+        val clamped = max(0L, millis)
+        val totalSec = clamped / 1000L
+        val ms = clamped % 1000L
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d.%03d", h, m, s, ms)
+    }
+
+    private fun formatMsToSpumux(millis: Long): String {
+        val clamped = max(0L, millis)
+        val totalSec = clamped / 1000L
+        val cs = (clamped % 1000L) / 10L
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d.%02d", h, m, s, cs)
+    }
+
+    private fun parseComplianceResponse(raw: String, bitrateBps: Long): ComplianceCheckResult {
+        val lines = raw.lines().filter { it.isNotBlank() }
+        val status = lines.firstOrNull()?.substringBefore('|').orEmpty()
+        val errors = lines.drop(1).filter { it.startsWith("E:") }.map { it.removePrefix("E:") }
+        val warnings = lines.drop(1).filter { it.startsWith("W:") }.map { it.removePrefix("W:") }
+        return ComplianceCheckResult(
+            valid = status == "OK",
+            hardBlocked = status == "BLOCKED",
+            bitrateBps = bitrateBps,
+            errors = errors,
+            warnings = warnings
+        )
+    }
+
+    // --- Pure JVM fallbacks mirroring C++17 logic for host Robolectric / JVM tests ---
+
+    private fun jvmCalculateCapacity(
+        capacityCode: Int,
+        customBytes: Long,
+        totalVideoSeconds: Double,
+        audioKbps: Int,
+        subtitleKbps: Int,
+        extraAudioZoneBytes: Long,
+        manualVideoKbps: Int
+    ): CapacityEstimate {
+        val discBytes = when (capacityCode) {
+            1 -> 8543666176L
+            2 -> max(customBytes, 700000000L)
+            else -> 4707319808L
+        }
+        val pctReserve = (discBytes.toDouble() * 0.025).toLong()
+        val fixedReserve = 16L * 1024L * 1024L
+        val overhead = pctReserve + fixedReserve
+        val available = max(0L, discBytes - overhead - max(0L, extraAudioZoneBytes))
+
+        if (totalVideoSeconds <= 0.1) {
+            val rec = if (manualVideoKbps > 0) manualVideoKbps.coerceIn(1500, 9000) else 6000
+            val est = max(0L, extraAudioZoneBytes)
+            return CapacityEstimate(discBytes, overhead, available, est, rec, est <= (discBytes - overhead))
+        }
+        val totalTotalKbps = ((available.toDouble() * 8.0) / totalVideoSeconds) / 1000.0
+        val audioSub = max(0, audioKbps) + max(0, subtitleKbps)
+        val maxAllowed = max(1500, 9800 - audioSub)
+        val rec = (floor(totalTotalKbps).toInt() - audioSub).coerceIn(1500, min(9000, maxAllowed))
+        val usedV = if (manualVideoKbps > 0) manualVideoKbps.coerceIn(1500, maxAllowed) else rec
+        val mediaBytes = (((usedV + audioSub).toDouble() * 1000.0 / 8.0) * totalVideoSeconds * 1.03).roundToLong()
+        val est = mediaBytes + max(0L, extraAudioZoneBytes)
+        return CapacityEstimate(discBytes, overhead, available, est, rec, est <= (discBytes - overhead))
+    }
+
+    private fun jvmCheckVideoCompliance(
+        tvStdCode: Int,
+        width: Int,
+        height: Int,
+        fps: Double,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioSampleRateHz: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        titleCount: Int,
+        audioTrackCount: Int,
+        subtitleTrackCount: Int
+    ): String {
+        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        if (titleCount !in 1..99) errors.add("DVD-Video supports between 1 and 99 titles.")
+        if (audioTrackCount !in 1..8) errors.add("Each DVD-Video title allows 1 to 8 audio streams.")
+        if (subtitleTrackCount !in 0..32) errors.add("Each DVD-Video title allows up to 32 subtitle streams.")
+        if (tvStdCode == 0) {
+            val okRes = (width == 720 && height == 480) || (width == 704 && height == 480) ||
+                (width == 352 && height == 480) || (width == 352 && height == 240)
+            if (!okRes) warnings.add("Source resolution will be scaled to NTSC 720x480.")
+            if (abs(fps - 29.97) > 0.15 && abs(fps - 23.976) > 0.15) {
+                warnings.add("Source frame rate will be conformed to NTSC 29.97 fps.")
+            }
+        } else {
+            val okRes = (width == 720 && height == 576) || (width == 704 && height == 576) ||
+                (width == 352 && height == 576) || (width == 352 && height == 288)
+            if (!okRes) warnings.add("Source resolution will be scaled to PAL 720x576.")
+            if (abs(fps - 25.0) > 0.15) {
+                warnings.add("Source frame rate will be conformed to PAL 25 fps.")
+            }
+        }
+        if (audioSampleRateHz != 48000) warnings.add("DVD-Video audio requires 48 kHz; FFmpeg will resample automatically.")
+        if (videoKbps > 9800) errors.add("Video bitrate exceeds DVD-Video maximum of 9800 kbps.")
+        if (videoKbps + audioKbps > 10080) errors.add("Combined video + audio bitrate exceeds DVD-Video 10.08 Mbps mux limit.")
+        if (audioCodecCode == 2 && audioChannels > 2 && videoKbps > 6000) {
+            warnings.add("High-channel LPCM leaves tight headroom; consider AC-3 or lower video bitrate.")
+        }
+        return buildString {
+            appendLine(if (errors.isEmpty()) "OK" else "ERR")
+            errors.forEach { appendLine("E:$it") }
+            warnings.forEach { appendLine("W:$it") }
+        }
+    }
+
+    private fun jvmCheckAudioCompliance(
+        groupCount: Int,
+        maxTracksInGroup: Int,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): String {
+        val errors = mutableListOf<String>()
+        val validRate = sampleRateHz in listOf(44100, 48000, 88200, 96000, 176400, 192000)
+        if (groupCount !in 1..9) errors.add("DVD-Audio supports 1 to 9 audio groups.")
+        if (maxTracksInGroup !in 1..99) errors.add("Each DVD-Audio group allows 1 to 99 tracks.")
+        if (!validRate) errors.add("DVD-Audio sample rate must be 44.1, 48, 88.2, 96, 176.4, or 192 kHz.")
+        if (bitsPerSample != 16 && bitsPerSample != 24) errors.add("DVD-Audio supports 16-bit or 24-bit LPCM.")
+        if (channels !in 1..6) errors.add("DVD-Audio supports 1 to 6 LPCM channels.")
+        if ((sampleRateHz == 176400 || sampleRateHz == 192000) && channels > 2) {
+            errors.add("176.4 kHz and 192 kHz DVD-Audio tracks are limited to mono or stereo (<= 2 channels).")
+        }
+        val bps = sampleRateHz.toLong() * bitsPerSample.toLong() * channels.toLong()
+        if (bps > 9600000L) {
+            val mbps = String.format(Locale.US, "%.2f", bps / 1_000_000.0)
+            errors.add("Uncompressed LPCM stream rate ($mbps Mbps) exceeds the DVD-Audio 9.6 Mbps hardware ceiling. Downsample to 96 kHz / 24-bit stereo (4.61 Mbps) or 48 kHz / 24-bit 5.1 (6.91 Mbps).")
+        }
+        return buildString {
+            append(if (errors.isEmpty()) "OK" else "BLOCKED").append('|').appendLine(bps)
+            errors.forEach { appendLine("E:$it") }
+        }
+    }
+
+    private fun jvmGenerateIntervalChapters(durationMs: Long, intervalSeconds: Int): String {
+        val safeInterval = max(5, intervalSeconds)
+        val out = mutableListOf(formatChapterTimestamp(0L))
+        if (durationMs > 1000L) {
+            val stepMs = safeInterval * 1000L
+            var pos = stepMs
+            while (pos < durationMs - 500L) {
+                out.add(formatChapterTimestamp(pos))
+                pos += stepMs
+            }
+        }
+        return out.joinToString(",")
+    }
+
+    private fun jvmBuildVideoTranscodeArgs(
+        inputPath: String,
+        outputPath: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        pulldown23976: Boolean,
+        palSpeedup4Pct: Boolean,
+        remuxCopy: Boolean,
+        chaptersCsv: String
+    ): List<String> {
+        if (remuxCopy) return listOf("-y", "-i", inputPath, "-c", "copy", "-f", "dvd", outputPath)
+        val isPal = tvStdCode == 1
+        val targetH = if (isPal) 576 else 480
+        val vKbps = videoKbps.coerceIn(1500, 9000)
+        val ch = audioChannels.coerceIn(1, 6)
+        val args = mutableListOf(
+            "-y", "-i", inputPath,
+            "-target", if (isPal) "pal-dvd" else "ntsc-dvd",
+            "-c:v", "mpeg2video", "-b:v", "${vKbps}k", "-maxrate", "9000k", "-bufsize", "1835k",
+            "-aspect", if (aspectCode == 1) "4:3" else "16:9", "-pix_fmt", "yuv420p"
+        )
+        val vf = StringBuilder("scale=720:$targetH:force_original_aspect_ratio=decrease,pad=720:$targetH:(ow-iw)/2:(oh-ih)/2,setsar=1")
+        if (isPal && palSpeedup4Pct) vf.append(",setpts=PTS/1.0427083")
+        args.addAll(listOf("-vf", vf.toString()))
+        if (isPal && palSpeedup4Pct) {
+            args.addAll(listOf("-r", "25", "-af", "atempo=1.0427083,aresample=48000"))
+        } else if (!isPal && pulldown23976) {
+            args.addAll(listOf("-r", "24000/1001"))
+        }
+        when (audioCodecCode) {
+            1 -> args.addAll(listOf("-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(128, 384)}k", "-ar", "48000", "-ac", min(ch, 2).toString()))
+            2 -> args.addAll(listOf("-c:a", "pcm_dvd", "-ar", "48000", "-ac", min(ch, 2).toString()))
+            else -> args.addAll(listOf("-c:a", "ac3", "-b:a", "${audioKbps.coerceIn(128, 448)}k", "-ar", "48000", "-ac", ch.toString()))
+        }
+        if (chaptersCsv.isNotBlank()) args.addAll(listOf("-force_key_frames", chaptersCsv))
+        args.addAll(listOf("-f", "dvd", outputPath))
+        return args
+    }
+
+    private fun jvmGenerateDvdAuthorXml(
+        destDir: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        audioCodecCode: Int,
+        menuMpgPath: String,
+        titles: List<XmlTitleInput>,
+        buttons: List<XmlMenuButtonInput>
+    ): String {
+        val fmt = if (tvStdCode == 1) "pal" else "ntsc"
+        val aspect = if (aspectCode == 1) "4:3" else "16:9"
+        val audFmt = when (audioCodecCode) {
+            1 -> "mp2"
+            2 -> "pcm"
+            else -> "ac3"
+        }
+        return buildString {
+            append("<dvdauthor dest=\"").append(xmlEscape(destDir)).append("\">\n")
+            append("  <vmgm>\n")
+            if (menuMpgPath.isNotEmpty() && buttons.isNotEmpty()) {
+                append("    <menus>\n")
+                append("      <video format=\"").append(fmt).append("\" aspect=\"").append(aspect).append("\"/>\n")
+                append("      <pgc entry=\"title\">\n")
+                append("        <vob file=\"").append(xmlEscape(menuMpgPath)).append("\" pause=\"inf\"/>\n")
+                buttons.forEach { b ->
+                    val tgt = max(1, b.targetTitle)
+                    append("        <button name=\"").append(xmlEscape(b.name)).append("\">jump title ").append(tgt).append(";</button>\n")
+                }
+                append("      </pgc>\n")
+                append("    </menus>\n")
+            } else if (titles.isNotEmpty()) {
+                append("    <fpc>jump title 1;</fpc>\n")
+            }
+            append("  </vmgm>\n")
+            titles.forEachIndexed { idx, t ->
+                append("  <titleset>\n    <titles>\n")
+                append("      <video format=\"").append(fmt).append("\" aspect=\"").append(aspect).append("\"/>\n")
+                val langs = t.audioLangs.ifEmpty { listOf("en") }
+                langs.forEach { lang ->
+                    append("      <audio format=\"").append(audFmt).append("\" lang=\"").append(xmlEscape(lang.ifEmpty { "en" })).append("\"/>\n")
+                }
+                t.subLangs.forEach { sLang ->
+                    append("      <subpicture lang=\"").append(xmlEscape(sLang.ifEmpty { "en" })).append("\"/>\n")
+                }
+                append("      <pgc>\n        <vob file=\"").append(xmlEscape(t.vobPath)).append("\"")
+                if (t.chaptersCsv.isNotEmpty()) append(" chapters=\"").append(xmlEscape(t.chaptersCsv)).append("\"")
+                append("/>\n")
+                val post = when {
+                    idx + 1 < titles.size -> "jump title ${idx + 2};"
+                    menuMpgPath.isNotEmpty() && buttons.isNotEmpty() -> "call vmgm menu 1;"
+                    else -> "exit;"
+                }
+                append("        <post>").append(post).append("</post>\n")
+                append("      </pgc>\n    </titles>\n  </titleset>\n")
+            }
+            append("</dvdauthor>\n")
+        }
+    }
+
+    private fun jvmGenerateMenuSpumuxXml(
+        tvStdCode: Int,
+        highlightPngPath: String,
+        selectPngPath: String,
+        buttons: List<XmlMenuButtonInput>
+    ): String {
+        val fmt = if (tvStdCode == 1) "PAL" else "NTSC"
+        return buildString {
+            append("<subpictures format=\"").append(fmt).append("\">\n  <stream>\n")
+            append("    <spu start=\"00:00:00.00\" force=\"yes\" highlight=\"").append(xmlEscape(highlightPngPath))
+                .append("\" select=\"").append(xmlEscape(selectPngPath))
+                .append("\" autooutline=\"infer\" outlinewidth=\"6\">\n")
+            buttons.forEach { b ->
+                append("      <button name=\"").append(xmlEscape(b.name))
+                    .append("\" x0=\"").append(b.x0).append("\" y0=\"").append(b.y0)
+                    .append("\" x1=\"").append(b.x1).append("\" y1=\"").append(b.y1).append("\"/>\n")
+            }
+            append("    </spu>\n  </stream>\n</subpictures>\n")
+        }
+    }
+
+    private fun jvmGenerateSubtitleSpumuxXml(
+        tvStdCode: Int,
+        frames: List<XmlSubtitleFrameInput>
+    ): String {
+        val fmt = if (tvStdCode == 1) "PAL" else "NTSC"
+        return buildString {
+            append("<subpictures format=\"").append(fmt).append("\">\n  <stream>\n")
+            frames.forEach { f ->
+                append("    <spu start=\"").append(formatMsToSpumux(f.startMs))
+                    .append("\" end=\"").append(formatMsToSpumux(f.endMs))
+                    .append("\" image=\"").append(xmlEscape(f.pngPath))
+                    .append("\" xoffset=\"0\" yoffset=\"0\"/>\n")
+            }
+            append("  </stream>\n</subpictures>\n")
+        }
+    }
+
+    private external fun nativeVersion(): String
+    private external fun nativeCalculateCapacity(
+        capacityCode: Int,
+        customBytes: Long,
+        totalVideoSeconds: Double,
+        audioKbps: Int,
+        subtitleKbps: Int,
+        extraAudioZoneBytes: Long,
+        manualVideoKbps: Int
+    ): LongArray
+
+    private external fun nativeCheckVideoCompliance(
+        tvStdCode: Int,
+        width: Int,
+        height: Int,
+        fps: Double,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioSampleRateHz: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        titleCount: Int,
+        audioTrackCount: Int,
+        subtitleTrackCount: Int
+    ): String
+
+    private external fun nativeCheckAudioCompliance(
+        groupCount: Int,
+        maxTracksInGroup: Int,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): String
+
+    private external fun nativeGenerateIntervalChapters(durationMs: Long, intervalSeconds: Int): String
+    private external fun nativeBuildForceKeyFrames(millisArray: LongArray): String
+
+    private external fun nativeBuildVideoTranscodeArgs(
+        inputPath: String,
+        outputPath: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        videoKbps: Int,
+        audioCodecCode: Int,
+        audioKbps: Int,
+        audioChannels: Int,
+        pulldown23976: Boolean,
+        palSpeedup4Pct: Boolean,
+        remuxCopy: Boolean,
+        chaptersCsv: String
+    ): Array<String>
+
+    private external fun nativeBuildDvdaWavArgs(
+        inputPath: String,
+        outputWavPath: String,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): Array<String>
+
+    private external fun nativeBuildStandaloneConvertArgs(
+        presetId: String,
+        inputPath: String,
+        outputPath: String,
+        tvStdCode: Int
+    ): Array<String>
+
+    private external fun nativeBuildSlideshowArgs(
+        concatListPath: String,
+        audioPath: String,
+        outputMpgPath: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        videoKbps: Int,
+        totalSeconds: Double
+    ): Array<String>
+
+    private external fun nativeGenerateDvdAuthorXml(
+        destDir: String,
+        tvStdCode: Int,
+        aspectCode: Int,
+        audioCodecCode: Int,
+        menuMpgPath: String,
+        titleVobPaths: Array<String>,
+        titleChaptersCsv: Array<String>,
+        titleAudioLangsPipe: Array<String>,
+        titleSubLangsPipe: Array<String>,
+        buttonNames: Array<String>,
+        buttonTargets: IntArray,
+        buttonRectsFlat: IntArray
+    ): String
+
+    private external fun nativeGenerateMenuSpumuxXml(
+        tvStdCode: Int,
+        highlightPngPath: String,
+        selectPngPath: String,
+        buttonNames: Array<String>,
+        buttonRectsFlat: IntArray
+    ): String
+
+    private external fun nativeGenerateSubtitleSpumuxXml(
+        tvStdCode: Int,
+        startMsArray: LongArray,
+        endMsArray: LongArray,
+        pngPaths: Array<String>
+    ): String
+}

@@ -2,10 +2,12 @@ package com.example
 
 import android.app.Application
 import android.content.Context
-import com.example.data.IsoBuilderAndValidator
 import com.example.data.ProjectRepository
+import com.example.data.StorageHelper
 import com.example.domain.*
-import com.example.nativebridge.NativeDvdEngine
+import com.example.nativebridge.DvdCore
+import com.example.nativebridge.ToolRunner
+import com.example.service.AuthoringPipeline
 import com.example.service.AuthoringService
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +17,10 @@ import java.io.File
 
 class AppContainer(private val appContext: Context) {
     val repository = ProjectRepository(appContext)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val storage = StorageHelper(appContext)
+    val toolRunner = ToolRunner(appContext)
+    val pipeline = AuthoringPipeline(appContext, repository, storage, toolRunner)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _project = MutableStateFlow(
         repository.getLastProject() ?: DvdProject(name = "MyDVDProject")
@@ -25,98 +30,68 @@ class AppContainer(private val appContext: Context) {
     private val _queueState = MutableStateFlow(BuildQueueState())
     val queueState: StateFlow<BuildQueueState> = _queueState.asStateFlow()
 
+    private val _selectedVideoTitleId = MutableStateFlow<String?>(
+        _project.value.videoTitles.firstOrNull()?.id
+    )
+    val selectedVideoTitleId: StateFlow<String?> = _selectedVideoTitleId.asStateFlow()
+
     private var activeJob: Job? = null
 
-    fun updateProject(transform: (DvdProject) -> DvdProject) {
-        _project.value = transform(_project.value).copy(updatedAtMs = System.currentTimeMillis())
+    fun selectVideoTitle(titleId: String?) {
+        _selectedVideoTitleId.value = titleId
+    }
+
+    fun updateProject(autosave: Boolean = true, transform: (DvdProject) -> DvdProject) {
+        val next = transform(_project.value).copy(updatedAtMs = System.currentTimeMillis())
+        _project.value = next
+        if (_selectedVideoTitleId.value == null || next.videoTitles.none { it.id == _selectedVideoTitleId.value }) {
+            _selectedVideoTitleId.value = next.videoTitles.firstOrNull()?.id
+        }
+        if (autosave) {
+            scope.launch { repository.saveProjectLocal(next) }
+        }
     }
 
     fun replaceProject(newProject: DvdProject) {
         _project.value = newProject
+        _selectedVideoTitleId.value = newProject.videoTitles.firstOrNull()?.id
+        _queueState.value = BuildQueueState(
+            canResume = newProject.checkpoint.completedSteps.isNotEmpty() &&
+                newProject.checkpoint.workDirPath.isNotBlank() &&
+                File(newProject.checkpoint.workDirPath).exists()
+        )
     }
 
-    fun startBuildFoldersJob() {
-        val current = _project.value
-        val issues = ValidationEngine.validateProject(current)
-        val warnings = issues.filter { it.severity == ValidationSeverity.WARNING }.map { "${it.section}: ${it.message}" }
-        val errors = issues.filter { it.severity == ValidationSeverity.ERROR }.map { "${it.section}: ${it.message}" }
-
+    fun startBuildJob(resumeFromCheckpoint: Boolean = false) {
+        val snapshot = _project.value
         activeJob?.cancel()
-        val startMs = System.currentTimeMillis()
         activeJob = scope.launch {
             try {
-                AuthoringService.updateProgress(appContext, "Authoring ${current.name}", "Validating project...", 10)
-                _queueState.value = BuildQueueState(
-                    status = JobStatus.RUNNING,
-                    taskName = "Build Authoring Folders (${current.mode.label})",
-                    stageLabel = "Validating DVD configuration",
-                    currentFile = "${current.name}.dvdproject",
-                    progressPercent = 10,
-                    elapsedMs = System.currentTimeMillis() - startMs,
-                    warnings = warnings,
-                    errors = emptyList()
+                val finalState = pipeline.runBuild(
+                    initialProject = snapshot,
+                    resumeFromCheckpoint = resumeFromCheckpoint,
+                    onProgress = { state -> _queueState.value = state },
+                    onCheckpointSave = { cp ->
+                        val updated = _project.value.copy(checkpoint = cp)
+                        _project.value = updated
+                        repository.saveProjectLocal(updated)
+                    }
                 )
-                delay(250)
-                ensureActive()
-
-                val outFolder = File(repository.outputDir, current.name.replace(Regex("[^a-zA-Z0-9_-]"), "_"))
-                _queueState.value = _queueState.value.copy(
-                    stageLabel = "Generating VIDEO_TS / AUDIO_TS descriptors & XML specs",
-                    currentFile = "dvdauthor.xml",
-                    progressPercent = 45,
-                    elapsedMs = System.currentTimeMillis() - startMs
-                )
-                AuthoringService.updateProgress(appContext, "Authoring ${current.name}", "Generating XML & scripts...", 45)
-                delay(300)
-                ensureActive()
-
-                val (files, notes) = IsoBuilderAndValidator.writeAuthoringWorkspace(current, outFolder)
-                val nativeFolderMsg = if (NativeDvdEngine.isNativeLoaded) {
-                    val xml = com.example.data.DvdXmlGenerator.generateDvdAuthorXml(current)
-                    NativeDvdEngine.generateFoldersNative(xml, outFolder.absolutePath)
-                    NativeDvdEngine.validateDirectoryNative(outFolder.absolutePath)
-                } else {
-                    "Native C++ libraries not bundled in this build"
-                }
-                val allWarnings = warnings + notes + listOf(nativeFolderMsg) + if (errors.isNotEmpty()) errors else emptyList()
-                val totalSize = files.sumOf { it.length() }
-                delay(200)
-                ensureActive()
-
-                repository.appendBuildHistory(
-                    BuildHistoryItem(
-                        projectName = current.name,
-                        outputType = "Authoring Folder",
-                        outputPath = outFolder.absolutePath,
-                        sizeBytes = totalSize,
-                        success = true,
-                        note = if (NativeDvdEngine.isNativeLoaded) nativeFolderMsg else "XML/scripts & structure exported (${files.size} files)"
-                    )
-                )
-
-                _queueState.value = BuildQueueState(
-                    status = JobStatus.COMPLETED,
-                    taskName = "Build Authoring Folders (${current.name})",
-                    stageLabel = "Completed (${files.size} authoring files written)",
-                    currentFile = outFolder.name,
-                    progressPercent = 100,
-                    elapsedMs = System.currentTimeMillis() - startMs,
-                    warnings = allWarnings,
-                    errors = emptyList(),
-                    outputPath = outFolder.absolutePath
-                )
-            } catch (e: CancellationException) {
+                _queueState.value = finalState
+            } catch (_: CancellationException) {
+                val cp = _project.value.checkpoint
                 _queueState.value = _queueState.value.copy(
                     status = JobStatus.CANCELLED,
-                    stageLabel = "Cancelled by user",
-                    elapsedMs = System.currentTimeMillis() - startMs
+                    stageLabel = "Build cancelled. Completed steps saved for Resume.",
+                    canResume = cp.completedSteps.isNotEmpty() && File(cp.workDirPath).exists()
                 )
             } catch (t: Throwable) {
+                val cp = _project.value.checkpoint
                 _queueState.value = _queueState.value.copy(
                     status = JobStatus.FAILED,
                     stageLabel = "Build failed",
-                    errors = listOf(t.message ?: "Unknown authoring error"),
-                    elapsedMs = System.currentTimeMillis() - startMs
+                    errors = listOf(t.message ?: "Unknown authoring failure"),
+                    canResume = cp.completedSteps.isNotEmpty() && File(cp.workDirPath).exists()
                 )
             } finally {
                 AuthoringService.stop(appContext)
@@ -124,84 +99,57 @@ class AppContainer(private val appContext: Context) {
         }
     }
 
-    fun startIsoBuildJob() {
-        val current = _project.value
-        val issues = ValidationEngine.validateProject(current)
-        val warnings = issues.filter { it.severity == ValidationSeverity.WARNING }.map { "${it.section}: ${it.message}" }
-        val startMs = System.currentTimeMillis()
-
+    fun runStandaloneConvert(
+        presetId: String,
+        inputUriStr: String,
+        outputFile: File,
+        tvStandard: TvStandard,
+        durationMs: Long
+    ) {
+        toolRunner.resetCancel()
         activeJob?.cancel()
+        val startMs = System.currentTimeMillis()
         activeJob = scope.launch {
             try {
-                AuthoringService.updateProgress(appContext, "Generating ISO: ${current.name}", "Preparing workspace...", 10)
                 _queueState.value = BuildQueueState(
                     status = JobStatus.RUNNING,
-                    taskName = "Generate ISO Image (${current.discLabel})",
-                    stageLabel = "Preparing workspace",
-                    currentFile = "dvdauthor.xml",
-                    progressPercent = 10,
-                    warnings = warnings
+                    taskName = "Convert: ${outputFile.name}",
+                    stageLabel = "Preparing input media...",
+                    currentFile = outputFile.name,
+                    progressPercent = 2
                 )
-
-                val workDir = File(repository.tempDir, "iso_work_${System.currentTimeMillis()}")
-                val (files, notes) = IsoBuilderAndValidator.writeAuthoringWorkspace(current, workDir)
-                ensureActive()
-
-                val safeName = current.name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifEmpty { "DVD_Image" }
-                val isoFile = File(repository.outputDir, "$safeName.iso")
-
-                val size = IsoBuilderAndValidator.buildIso9660Archive(
-                    volumeLabelRaw = current.discLabel,
-                    sourceFiles = files,
-                    outputIso = isoFile,
-                    hasVideoTs = current.mode != ProjectMode.DVD_AUDIO,
-                    hasAudioTs = current.mode != ProjectMode.DVD_VIDEO
-                ) { pct, fileName ->
-                    val scaled = 15 + (pct * 75) / 100
+                AuthoringService.updateProgress(appContext, "Converting ${outputFile.name}", "Starting FFmpeg...", 2)
+                val workDir = File(repository.tempDir, "conv_${System.currentTimeMillis()}").apply { mkdirs() }
+                val srcFile = storage.resolveOrCopyToWorkFile(inputUriStr, workDir, "input_media")
+                val args = DvdCore.buildStandaloneConvertArgs(presetId, srcFile.absolutePath, outputFile.absolutePath, tvStandard.code)
+                val res = toolRunner.runFfmpegWithProgress(args, durationMs.coerceAtLeast(1000L), tvStandard) { pct, line ->
                     _queueState.value = _queueState.value.copy(
-                        stageLabel = "Writing ISO-9660 sectors",
-                        currentFile = fileName,
-                        progressPercent = scaled,
-                        elapsedMs = System.currentTimeMillis() - startMs
+                        stageLabel = line,
+                        progressPercent = if (pct >= 0) pct else _queueState.value.progressPercent,
+                        elapsedMs = System.currentTimeMillis() - startMs,
+                        logLines = (_queueState.value.logLines + line).takeLast(200)
                     )
                 }
-                ensureActive()
-
-                val validation = IsoBuilderAndValidator.validateIsoFile(isoFile)
-                repository.appendBuildHistory(
-                    BuildHistoryItem(
-                        projectName = current.name,
-                        outputType = "ISO-9660 Image",
-                        outputPath = isoFile.absolutePath,
-                        sizeBytes = size,
-                        success = validation.isValidVolume,
-                        note = if (validation.isValidVolume) "CD001 PVD verified (${validation.sectorCount} sectors)" else "ISO validation warning"
-                    )
-                )
-
+                if (res.cancelled) throw CancellationException("Cancelled")
+                if (res.exitCode != 0 || !outputFile.exists()) {
+                    throw IllegalStateException("FFmpeg conversion failed (exit ${res.exitCode}): ${res.stderr.takeLast(300)}")
+                }
                 _queueState.value = BuildQueueState(
-                    status = if (validation.isValidVolume) JobStatus.COMPLETED else JobStatus.FAILED,
-                    taskName = "Generate ISO Image (${isoFile.name})",
-                    stageLabel = if (validation.isValidVolume) "ISO-9660 PVD verified & ready" else "ISO validation failed",
-                    currentFile = isoFile.name,
+                    status = JobStatus.COMPLETED,
+                    taskName = "Convert: ${outputFile.name}",
+                    stageLabel = "Conversion complete (${Formatters.formatBytes(outputFile.length())})",
+                    currentFile = outputFile.name,
                     progressPercent = 100,
                     elapsedMs = System.currentTimeMillis() - startMs,
-                    warnings = warnings + notes + validation.details,
-                    errors = if (validation.isValidVolume) emptyList() else listOf("ISO structural validation failed."),
-                    outputPath = isoFile.absolutePath
+                    folderOutputPath = outputFile.absolutePath
                 )
-            } catch (e: CancellationException) {
-                _queueState.value = _queueState.value.copy(
-                    status = JobStatus.CANCELLED,
-                    stageLabel = "ISO generation cancelled",
-                    elapsedMs = System.currentTimeMillis() - startMs
-                )
+            } catch (_: CancellationException) {
+                _queueState.value = _queueState.value.copy(status = JobStatus.CANCELLED, stageLabel = "Conversion cancelled")
             } catch (t: Throwable) {
                 _queueState.value = _queueState.value.copy(
                     status = JobStatus.FAILED,
-                    stageLabel = "ISO generation error",
-                    errors = listOf(t.message ?: "Unknown ISO error"),
-                    elapsedMs = System.currentTimeMillis() - startMs
+                    stageLabel = "Conversion error",
+                    errors = listOf(t.message ?: "Unknown conversion error")
                 )
             } finally {
                 AuthoringService.stop(appContext)
@@ -210,7 +158,7 @@ class AppContainer(private val appContext: Context) {
     }
 
     fun cancelActiveBuild() {
-        NativeDvdEngine.cancelActiveOperation()
+        toolRunner.cancelActiveProcess()
         activeJob?.cancel()
     }
 }
@@ -222,6 +170,6 @@ class DvdAuthorApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        NativeDvdEngine.initialize()
+        DvdCore.version()
     }
 }

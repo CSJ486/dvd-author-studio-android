@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Menu Canvas &amp; Remote Simulator" />
+
+                <com.example.ui.views.MenuCanvasView
+                    android:id="@+id/menu_canvas_view"
+                    android:layout_width="match_parent"
+                    android:layout_height="220dp"
+                    android:layout_marginTop="8dp"
+                    android:contentDescription="@string/cd_menu_preview" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_remote_up"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Up" />
+
+                    <Button
+                        android:id="@+id/btn_remote_down"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Down" />
+
+                    <Button
+                        android:id="@+id/btn_remote_ok"
+                        style="@style/M1ButtonAccent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="OK" />
+
+                    <CheckBox
+                        android:id="@+id/cb_show_spu_overlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:checked="true"
+                        android:text="SPU"
+                        android:textColor="?attr/appTextPrimary" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_menu_spu_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="SPU overlay: <=4 colors, non-anti-aliased PNG verified"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            style="@style/M1Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/grid_2">
+
+                <TextView
+                    style="@style/M1SectionHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Template, Background &amp; Colors" />
+
+                <Spinner
+                    android:id="@+id/sp_menu_template"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <EditText
+                    android:id="@+id/et_menu_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:hint="Menu heading"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <EditText
+                    android:id="@+id/et_menu_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:hint="Menu subtitle"
+                    android:textColor="?attr/appTextPrimary" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_menu_pick_bg"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Pick Image" />
+
+                    <Button
+                        android:id="@+id/btn_menu_pick_music"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Pick Music" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_menu_apply"
+                        style="@style/M1ButtonPrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="Apply &amp; Render" />
+
+                    <Button
+                        android:id="@+id/btn_menu_add_btn"
+                        style="@style/M1ButtonAccent"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Add Button" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <TextView
+            style="@style/M1SectionHeader"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_2"
+            android:layout_marginBottom="@dimen/grid_1"
+            android:text="Menu Buttons" />
+
+        <LinearLayout
+            android:id="@+id/menu_buttons_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

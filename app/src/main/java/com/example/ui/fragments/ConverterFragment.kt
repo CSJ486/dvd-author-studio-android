@@ -1,76 +1,127 @@
 package com.example.ui.fragments
 
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.ProgressBar
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
-import com.example.data.DvdXmlGenerator
+import com.example.domain.Formatters
+import com.example.domain.JobStatus
 import com.example.domain.TvStandard
-import com.example.domain.VideoConversionSettings
-import com.example.domain.VideoTitle
 import com.example.ui.UiHelpers
+import kotlinx.coroutines.launch
+import java.io.File
 
 class ConverterFragment : Fragment() {
 
-    private var sourceName: String = "input.mp4"
+    private val app get() = (requireActivity() as MainActivity).container
+    private var selectedSourceUri: String = ""
+    private var selectedFileName: String = ""
+    private var selectedDurationMs: Long = 0L
+    private var lastConvertedFile: File? = null
 
-    private val pickSourceLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
-        val act = activity as? MainActivity ?: return@registerForActivityResult
-        val info = act.container.repository.probeMediaUri(uri)
-        sourceName = info.displayName
-        view?.findViewById<TextView>(R.id.tv_converter_source)?.text =
-            "Selected: ${info.displayName} (${info.width}×${info.height}, ${info.durationMs / 1000}s)"
-    }
+    private val presetIds = listOf(
+        "dvd_mpeg2" to ".mpg",
+        "mpeg2_elementary" to ".m2v",
+        "ac3_48k" to ".ac3",
+        "lpcm_16_48" to ".wav",
+        "lpcm_24_96" to ".wav",
+        "flac_lossless" to ".flac"
+    )
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(R.layout.fragment_converter, container, false)
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val spIn = view.findViewById<Spinner>(R.id.sp_conv_input_fmt)
-        val spTarget = view.findViewById<Spinner>(R.id.sp_conv_target_codec)
-        val spStd = view.findViewById<Spinner>(R.id.sp_conv_standard)
-        val etBr = view.findViewById<EditText>(R.id.et_conv_bitrate)
-        val cbDeint = view.findViewById<CheckBox>(R.id.cb_conv_deinterlace)
-        val cbNorm = view.findViewById<CheckBox>(R.id.cb_conv_normalize)
-        val tvOut = view.findViewById<TextView>(R.id.tv_conv_command_output)
-
-        UiHelpers.bindSpinner(spIn, R.array.converter_formats, 0)
-        UiHelpers.bindSpinner(spTarget, R.array.target_codecs, 0)
-        UiHelpers.bindSpinner(spStd, R.array.tv_standards, 0)
-
-        view.findViewById<View>(R.id.btn_converter_pick_file).setOnClickListener {
-            pickSourceLauncher.launch(arrayOf("video/*", "audio/*"))
+    private val pickSourceLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            selectedSourceUri = uri.toString()
+            selectedFileName = app.storage.getDisplayName(uri, "source_media")
+            viewLifecycleOwner.lifecycleScope.launch {
+                val dir = File(app.repository.tempDir, "conv_probe").apply { mkdirs() }
+                val staged = app.storage.resolveOrCopyToWorkFile(selectedSourceUri, dir, selectedFileName)
+                val probe = app.toolRunner.probeMediaFile(staged)
+                selectedDurationMs = probe.durationMs
+                view?.findViewById<TextView>(R.id.tv_converter_source)?.text =
+                    "$selectedFileName (${probe.width}×${probe.height} · ${Formatters.formatDurationShort(probe.durationMs)})"
+            }
         }
 
-        view.findViewById<View>(R.id.btn_conv_generate_cmd).setOnClickListener {
+    private val exportConvertedLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
+            if (destUri == null) return@registerForActivityResult
+            val out = lastConvertedFile ?: return@registerForActivityResult
+            val ok = app.storage.exportFileToUri(out, destUri)
+            Toast.makeText(requireContext(), if (ok) "Exported ${out.name}" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return inflater.inflate(R.layout.fragment_converter, container, false)
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val spCodec = view.findViewById<Spinner>(R.id.sp_conv_target_codec)
+        val spStd = view.findViewById<Spinner>(R.id.sp_conv_standard)
+        val pb = view.findViewById<ProgressBar>(R.id.pb_conv_progress)
+        val tvStatus = view.findViewById<TextView>(R.id.tv_conv_status)
+        val btnExport = view.findViewById<Button>(R.id.btn_conv_export)
+
+        UiHelpers.bindSpinner(spCodec, R.array.target_codecs, 0)
+        UiHelpers.bindSpinner(spStd, R.array.tv_standards, 0)
+
+        view.findViewById<Button>(R.id.btn_converter_pick_file).setOnClickListener {
+            pickSourceLauncher.launch(arrayOf("*/*"))
+        }
+
+        view.findViewById<Button>(R.id.btn_conv_run).setOnClickListener {
+            if (selectedSourceUri.isBlank()) {
+                Toast.makeText(requireContext(), "Select a source file first.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (app.toolRunner.inventory().ffmpeg == null) {
+                Toast.makeText(requireContext(), "libffmpeg.so missing; build native binaries first.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val (presetId, ext) = presetIds.getOrElse(spCodec.selectedItemPosition) { "dvd_mpeg2" to ".mpg" }
             val std = if (spStd.selectedItemPosition == 1) TvStandard.PAL else TvStandard.NTSC
-            val br = etBr.text.toString().toIntOrNull()?.coerceIn(1000, 9800) ?: 4500
-            val settings = VideoConversionSettings(
-                standard = std,
-                videoBitrateKbps = br,
-                maxBitrateKbps = (br + 2500).coerceAtMost(9800),
-                deinterlace = cbDeint.isChecked,
-                audioNormalize = cbNorm.isChecked
-            )
-            val dummyTitle = VideoTitle(
-                titleNumber = 1,
-                titleName = sourceName,
-                fileName = sourceName,
-                sourceUri = "",
-                settings = settings
-            )
-            val cmd = DvdXmlGenerator.generateFfmpegCommand(dummyTitle)
-            val profileNote = spTarget.selectedItem?.toString() ?: ""
-            tvOut.text = "# Profile: $profileNote\n$cmd"
+            val base = selectedFileName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "converted" }
+            val outFile = File(app.repository.outputDir, "${base}_$presetId$ext")
+            lastConvertedFile = outFile
+            app.runStandaloneConvert(presetId, selectedSourceUri, outFile, std, selectedDurationMs)
+        }
+
+        view.findViewById<Button>(R.id.btn_conv_cancel).setOnClickListener {
+            app.cancelActiveBuild()
+        }
+
+        btnExport.setOnClickListener {
+            val out = lastConvertedFile ?: return@setOnClickListener
+            exportConvertedLauncher.launch(out.name)
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.queueState.collect { q ->
+                    pb.progress = q.progressPercent
+                    tvStatus.text = q.stageLabel
+                    btnExport.visibility = if (q.status == JobStatus.COMPLETED && lastConvertedFile?.exists() == true) {
+                        View.VISIBLE
+                    } else View.GONE
+                }
+            }
         }
     }
 }

@@ -1,0 +1,562 @@
+package com.example.nativebridge
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import com.example.domain.TvStandard
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.io.RandomAccessFile
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+
+data class BinaryInventory(
+    val nativeLibDir: String,
+    val ffmpeg: File?,
+    val ffprobe: File?,
+    val dvdauthor: File?,
+    val spumux: File?,
+    val dvdaAuthor: File?,
+    val mkisofs: File?
+) {
+    fun allToolsReady(): Boolean =
+        ffmpeg != null && ffprobe != null && dvdauthor != null && spumux != null && dvdaAuthor != null && mkisofs != null
+
+    fun summaryLine(): String {
+        val items = listOf(
+            "ffmpeg" to (ffmpeg != null),
+            "ffprobe" to (ffprobe != null),
+            "dvdauthor" to (dvdauthor != null),
+            "spumux" to (spumux != null),
+            "dvda-author" to (dvdaAuthor != null),
+            "mkisofs" to (mkisofs != null)
+        )
+        return items.joinToString(" · ") { (name, ok) -> "$name:${if (ok) "OK" else "MISSING"}" }
+    }
+}
+
+data class ProbeResult(
+    val durationMs: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val fps: Double = 29.97,
+    val videoCodec: String = "",
+    val audioCodec: String = "",
+    val audioSampleRateHz: Int = 48000,
+    val audioChannels: Int = 2,
+    val bitDepth: Int = 16,
+    val bitrateKbps: Int = 0,
+    val chapterTimestampsMs: List<Long> = emptyList()
+) {
+    fun isDvdVideoRemuxCompliant(standard: TvStandard): Boolean {
+        if (!videoCodec.equals("mpeg2video", ignoreCase = true)) return false
+        val audioOk = audioCodec.equals("ac3", ignoreCase = true) ||
+            audioCodec.equals("mp2", ignoreCase = true) ||
+            audioCodec.startsWith("pcm_dvd", ignoreCase = true)
+        if (!audioOk || audioSampleRateHz != 48000) return false
+        return if (standard == TvStandard.NTSC) {
+            val resOk = (width == 720 && height == 480) || (width == 704 && height == 480) ||
+                (width == 352 && height == 480) || (width == 352 && height == 240)
+            val fpsOk = abs(fps - 29.97) < 0.25 || abs(fps - 23.976) < 0.25
+            resOk && fpsOk
+        } else {
+            val resOk = (width == 720 && height == 576) || (width == 704 && height == 576) ||
+                (width == 352 && height == 576) || (width == 352 && height == 288)
+            val fpsOk = abs(fps - 25.0) < 0.25
+            resOk && fpsOk
+        }
+    }
+}
+
+data class ProcessExecResult(
+    val exitCode: Int,
+    val cancelled: Boolean,
+    val stdout: String,
+    val stderr: String
+)
+
+data class IsoVerificationResult(
+    val valid: Boolean,
+    val volumeId: String,
+    val sectorCount: Long,
+    val fileSizeBytes: Long,
+    val hasIso9660Pvd: Boolean,
+    val hasUdfBridge: Boolean,
+    val details: List<String>
+)
+
+class ToolRunner(private val context: Context) {
+
+    private val activeProcess = AtomicReference<Process?>(null)
+    private val cancelledFlag = AtomicBoolean(false)
+
+    fun inventory(): BinaryInventory {
+        val dir = File(context.applicationInfo.nativeLibraryDir)
+        fun findBin(soName: String): File? {
+            val f = File(dir, soName)
+            return if (f.exists() && f.length() > 0L) f else null
+        }
+        return BinaryInventory(
+            nativeLibDir = dir.absolutePath,
+            ffmpeg = findBin("libffmpeg.so"),
+            ffprobe = findBin("libffprobe.so"),
+            dvdauthor = findBin("libdvdauthor.so"),
+            spumux = findBin("libspumux.so"),
+            dvdaAuthor = findBin("libdvda_author.so"),
+            mkisofs = findBin("libmkisofs.so")
+        )
+    }
+
+    fun cancelActiveProcess() {
+        cancelledFlag.set(true)
+        activeProcess.getAndSet(null)?.let { proc ->
+            runCatching { proc.destroy() }
+        }
+    }
+
+    fun resetCancel() {
+        cancelledFlag.set(false)
+    }
+
+    fun runBinary(
+        binary: File,
+        args: List<String>,
+        tvStandard: TvStandard = TvStandard.NTSC,
+        workDir: File? = null,
+        onLine: (String) -> Unit = {}
+    ): ProcessExecResult {
+        if (cancelledFlag.get()) {
+            return ProcessExecResult(-1, true, "", "Cancelled before launch")
+        }
+        if (!binary.exists()) {
+            return ProcessExecResult(
+                127,
+                false,
+                "",
+                "Native executable ${binary.name} is missing in ${binary.parentFile?.absolutePath}. Build native binaries with native/build.sh."
+            )
+        }
+        if (!binary.canExecute()) {
+            runCatching { binary.setExecutable(true, false) }
+        }
+
+        val cmd = ArrayList<String>(1 + args.size)
+        cmd.add(binary.absolutePath)
+        cmd.addAll(args)
+
+        val pb = ProcessBuilder(cmd)
+        workDir?.let {
+            it.mkdirs()
+            pb.directory(it)
+        }
+        val env = pb.environment()
+        env["TMPDIR"] = context.cacheDir.apply { mkdirs() }.absolutePath
+        env["HOME"] = context.filesDir.apply { mkdirs() }.absolutePath
+        env["VIDEO_FORMAT"] = if (tvStandard == TvStandard.PAL) "PAL" else "NTSC"
+
+        val process = pb.start()
+        activeProcess.set(process)
+
+        val stdoutBuf = StringBuilder()
+        val stderrBuf = StringBuilder()
+
+        val tOut = Thread {
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (stdoutBuf.length < 262_144) stdoutBuf.appendLine(l)
+                    onLine(l)
+                }
+            }
+        }
+        val tErr = Thread {
+            BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (stderrBuf.length < 262_144) stderrBuf.appendLine(l)
+                    onLine(l)
+                }
+            }
+        }
+
+        tOut.start()
+        tErr.start()
+
+        val exitCode = process.waitFor()
+        activeProcess.compareAndSet(process, null)
+        runCatching { tOut.join(3000) }
+        runCatching { tErr.join(3000) }
+
+        return ProcessExecResult(
+            exitCode = exitCode,
+            cancelled = cancelledFlag.get(),
+            stdout = stdoutBuf.toString(),
+            stderr = stderrBuf.toString()
+        )
+    }
+
+    fun runFfmpegWithProgress(
+        args: List<String>,
+        totalDurationMs: Long,
+        tvStandard: TvStandard = TvStandard.NTSC,
+        onProgress: (percent: Int, statusLine: String) -> Unit
+    ): ProcessExecResult {
+        val inv = inventory()
+        val bin = inv.ffmpeg
+            ?: return ProcessExecResult(127, false, "", "libffmpeg.so not installed in nativeLibraryDir")
+        val fullArgs = ArrayList<String>(args.size + 4)
+        fullArgs.addAll(args.dropLast(1))
+        fullArgs.add("-progress")
+        fullArgs.add("pipe:1")
+        fullArgs.add("-nostats")
+        fullArgs.add(args.last())
+
+        return runBinary(bin, fullArgs, tvStandard) { line ->
+            if (line.startsWith("out_time_us=")) {
+                val us = line.removePrefix("out_time_us=").trim().toLongOrNull() ?: 0L
+                val pct = if (totalDurationMs > 0L) {
+                    ((us / 1000.0) / totalDurationMs.toDouble() * 100.0).toInt().coerceIn(0, 99)
+                } else 0
+                onProgress(pct, "FFmpeg encoding ${FormattersHelper.msToClock(us / 1000L)}")
+            } else if (line.startsWith("speed=")) {
+                onProgress(-1, "FFmpeg $line")
+            } else if (line.startsWith("progress=end")) {
+                onProgress(100, "FFmpeg finished")
+            }
+        }
+    }
+
+    fun runSpumuxPipe(
+        xmlFile: File,
+        inputMpg: File,
+        outputMpg: File,
+        tvStandard: TvStandard,
+        onLine: (String) -> Unit = {}
+    ): ProcessExecResult {
+        val bin = inventory().spumux
+            ?: return ProcessExecResult(127, false, "", "libspumux.so not installed")
+        if (cancelledFlag.get()) return ProcessExecResult(-1, true, "", "Cancelled")
+        if (!bin.canExecute()) runCatching { bin.setExecutable(true, false) }
+
+        val pb = ProcessBuilder(bin.absolutePath, "-P", xmlFile.absolutePath)
+        pb.directory(xmlFile.parentFile)
+        val env = pb.environment()
+        env["TMPDIR"] = context.cacheDir.apply { mkdirs() }.absolutePath
+        env["HOME"] = context.filesDir.apply { mkdirs() }.absolutePath
+        env["VIDEO_FORMAT"] = if (tvStandard == TvStandard.PAL) "PAL" else "NTSC"
+
+        val process = pb.start()
+        activeProcess.set(process)
+
+        val stderrBuf = StringBuilder()
+        val copyError = AtomicReference<Throwable?>(null)
+
+        val tIn = Thread {
+            runCatching {
+                inputMpg.inputStream().buffered(65536).use { src ->
+                    process.outputStream.buffered(65536).use { dst ->
+                        src.copyTo(dst)
+                    }
+                }
+            }.onFailure { copyError.compareAndSet(null, it) }
+        }
+        val tOut = Thread {
+            runCatching {
+                process.inputStream.buffered(65536).use { src ->
+                    outputMpg.outputStream().buffered(65536).use { dst ->
+                        src.copyTo(dst)
+                    }
+                }
+            }.onFailure { copyError.compareAndSet(null, it) }
+        }
+        val tErr = Thread {
+            BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (stderrBuf.length < 131_072) stderrBuf.appendLine(l)
+                    onLine(l)
+                }
+            }
+        }
+
+        tIn.start()
+        tOut.start()
+        tErr.start()
+
+        val exitCode = process.waitFor()
+        activeProcess.compareAndSet(process, null)
+        runCatching { tIn.join(3000) }
+        runCatching { tOut.join(3000) }
+        runCatching { tErr.join(3000) }
+
+        val ioErr = copyError.get()
+        if (ioErr != null && exitCode == 0) {
+            return ProcessExecResult(1, cancelledFlag.get(), "", "spumux stream error: ${ioErr.message}\n$stderrBuf")
+        }
+        return ProcessExecResult(exitCode, cancelledFlag.get(), "", stderrBuf.toString())
+    }
+
+    fun probeMediaFile(file: File): ProbeResult {
+        val bin = inventory().ffprobe
+        if (bin != null && file.exists()) {
+            val res = runBinary(
+                bin,
+                listOf(
+                    "-v", "quiet",
+                    "-print_format", "json",
+                    "-show_format",
+                    "-show_streams",
+                    "-show_chapters",
+                    file.absolutePath
+                )
+            )
+            if (res.exitCode == 0 && res.stdout.trim().startsWith("{")) {
+                parseFfprobeJson(res.stdout)?.let { return it }
+            }
+        }
+        return fallbackMediaMetadataRetriever(file)
+    }
+
+    fun extractThumbnailPng(mediaFile: File, timeSeconds: Double, outPng: File): Boolean {
+        val bin = inventory().ffmpeg ?: return false
+        if (!mediaFile.exists()) return false
+        outPng.parentFile?.mkdirs()
+        val res = runBinary(
+            bin,
+            listOf(
+                "-y",
+                "-ss", String.format(Locale.US, "%.2f", timeSeconds.coerceAtLeast(0.0)),
+                "-i", mediaFile.absolutePath,
+                "-vframes", "1",
+                "-s", "160x90",
+                outPng.absolutePath
+            )
+        )
+        return res.exitCode == 0 && outPng.exists() && outPng.length() > 0L
+    }
+
+    fun detectSceneTimestampsMs(mediaFile: File, threshold: Double = 0.35): List<Long> {
+        val bin = inventory().ffmpeg ?: return emptyList()
+        if (!mediaFile.exists()) return emptyList()
+        val hits = mutableListOf(0L)
+        val regex = Regex("""pts_time:([0-9]+(?:\.[0-9]+)?)""")
+        runBinary(
+            bin,
+            listOf(
+                "-i", mediaFile.absolutePath,
+                "-vf", "select='gt(scene,$threshold)',showinfo",
+                "-an",
+                "-f", "null",
+                "-"
+            )
+        ) { line ->
+            val m = regex.find(line)
+            if (m != null) {
+                val sec = m.groupValues[1].toDoubleOrNull() ?: return@runBinary
+                val ms = (sec * 1000.0).toLong()
+                if (ms - hits.last() >= 5000L && hits.size < 99) {
+                    hits.add(ms)
+                }
+            }
+        }
+        return hits
+    }
+
+    private fun parseFfprobeJson(jsonStr: String): ProbeResult? {
+        return runCatching {
+            val root = JSONObject(jsonStr)
+            val fmt = root.optJSONObject("format")
+            val durationMs = ((fmt?.optString("duration")?.toDoubleOrNull() ?: 0.0) * 1000.0).toLong()
+            val bitrateKbps = ((fmt?.optString("bit_rate")?.toLongOrNull() ?: 0L) / 1000L).toInt()
+
+            var width = 0
+            var height = 0
+            var fps = 29.97
+            var videoCodec = ""
+            var audioCodec = ""
+            var audioSampleRate = 48000
+            var audioChannels = 2
+            var bitDepth = 16
+
+            val streams = root.optJSONArray("streams")
+            if (streams != null) {
+                for (i in 0 until streams.length()) {
+                    val s = streams.getJSONObject(i)
+                    val type = s.optString("codec_type")
+                    if (type == "video" && videoCodec.isEmpty()) {
+                        videoCodec = s.optString("codec_name")
+                        width = s.optInt("width", 0)
+                        height = s.optInt("height", 0)
+                        val rFps = s.optString("r_frame_rate")
+                        fps = parseFrameRate(rFps)
+                    } else if (type == "audio" && audioCodec.isEmpty()) {
+                        audioCodec = s.optString("codec_name")
+                        audioSampleRate = s.optString("sample_rate").toIntOrNull() ?: 48000
+                        audioChannels = s.optInt("channels", 2)
+                        val bitsRaw = s.optInt("bits_per_raw_sample", 0)
+                        val bitsSample = s.optInt("bits_per_sample", 0)
+                        bitDepth = when {
+                            bitsRaw > 0 -> bitsRaw
+                            bitsSample > 0 -> bitsSample
+                            audioCodec.contains("24") -> 24
+                            else -> 16
+                        }
+                    }
+                }
+            }
+
+            val chapters = mutableListOf<Long>()
+            val chArr = root.optJSONArray("chapters")
+            if (chArr != null) {
+                for (i in 0 until chArr.length()) {
+                    val c = chArr.getJSONObject(i)
+                    val startSec = c.optString("start_time").toDoubleOrNull() ?: continue
+                    chapters.add((startSec * 1000.0).toLong())
+                }
+            }
+
+            ProbeResult(
+                durationMs = durationMs,
+                width = width,
+                height = height,
+                fps = fps,
+                videoCodec = videoCodec,
+                audioCodec = audioCodec,
+                audioSampleRateHz = audioSampleRate,
+                audioChannels = audioChannels,
+                bitDepth = bitDepth,
+                bitrateKbps = bitrateKbps,
+                chapterTimestampsMs = chapters
+            )
+        }.getOrNull()
+    }
+
+    private fun parseFrameRate(raw: String): Double {
+        if (raw.contains('/')) {
+            val parts = raw.split('/')
+            val num = parts.getOrNull(0)?.toDoubleOrNull() ?: 0.0
+            val den = parts.getOrNull(1)?.toDoubleOrNull() ?: 1.0
+            if (den > 0.0 && num > 0.0) return num / den
+        }
+        return raw.toDoubleOrNull() ?: 29.97
+    }
+
+    private fun fallbackMediaMetadataRetriever(file: File): ProbeResult {
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(file.absolutePath)
+            val dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val br = ((mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+            val sr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 48000
+            ProbeResult(durationMs = dur, width = w, height = h, bitrateKbps = br, audioSampleRateHz = sr)
+        } catch (_: Throwable) {
+            ProbeResult()
+        } finally {
+            runCatching { mmr.release() }
+        }
+    }
+
+    companion object {
+        fun verifyIsoImage(isoFile: File): IsoVerificationResult {
+            val details = mutableListOf<String>()
+            if (!isoFile.exists() || isoFile.length() < 34_816L) {
+                return IsoVerificationResult(
+                    valid = false,
+                    volumeId = "",
+                    sectorCount = 0L,
+                    fileSizeBytes = isoFile.length(),
+                    hasIso9660Pvd = false,
+                    hasUdfBridge = false,
+                    details = listOf("ISO image is missing or smaller than LBA 17.")
+                )
+            }
+
+            val fileSize = isoFile.length()
+            var hasPvd = false
+            var hasUdf = false
+            var volumeId = ""
+            var pvdSectors = 0L
+
+            RandomAccessFile(isoFile, "r").use { raf ->
+                val pvd = ByteArray(2048)
+                raf.seek(16L * 2048L)
+                raf.readFully(pvd)
+                val typeCode = pvd[0].toInt() and 0xFF
+                val stdId = String(pvd, 1, 5, Charsets.US_ASCII)
+                hasPvd = (typeCode == 1 && stdId == "CD001")
+                if (hasPvd) {
+                    volumeId = String(pvd, 40, 32, Charsets.US_ASCII).trim()
+                    pvdSectors = ((pvd[80].toInt() and 0xFF).toLong()) or
+                        (((pvd[81].toInt() and 0xFF).toLong()) shl 8) or
+                        (((pvd[82].toInt() and 0xFF).toLong()) shl 16) or
+                        (((pvd[83].toInt() and 0xFF).toLong()) shl 24)
+                    details.add("ISO-9660 PVD (LBA 16): OK · Volume='$volumeId' · Sectors=$pvdSectors")
+                } else {
+                    details.add("ISO-9660 PVD (LBA 16): MISSING or invalid CD001 signature.")
+                }
+
+                // Check UDF VRS descriptors (BEA01/NSR02/NSR03) in LBA 17..24
+                var foundBea = false
+                var foundNsr = false
+                for (lba in 17L..24L) {
+                    if ((lba + 1L) * 2048L > fileSize) break
+                    val sec = ByteArray(2048)
+                    raf.seek(lba * 2048L)
+                    raf.readFully(sec)
+                    val id = String(sec, 1, 5, Charsets.US_ASCII)
+                    if (id == "BEA01") foundBea = true
+                    if (id == "NSR02" || id == "NSR03") foundNsr = true
+                }
+
+                // Check UDF AVDP at LBA 256 (tag identifier 2 in first 2 bytes little endian)
+                var hasAvdp = false
+                if (257L * 2048L <= fileSize) {
+                    val avdp = ByteArray(2048)
+                    raf.seek(256L * 2048L)
+                    raf.readFully(avdp)
+                    val tagId = (avdp[0].toInt() and 0xFF) or ((avdp[1].toInt() and 0xFF) shl 8)
+                    hasAvdp = (tagId == 2)
+                }
+                hasUdf = foundBea && foundNsr && hasAvdp
+                if (hasUdf) {
+                    details.add("UDF 1.02 Bridge: BEA01 + NSR02 + AVDP (LBA 256) verified.")
+                } else {
+                    details.add("UDF 1.02 Bridge: incomplete (BEA01=$foundBea, NSR=$foundNsr, AVDP256=$hasAvdp).")
+                }
+            }
+
+            if (fileSize % 2048L != 0L) {
+                details.add("Warning: ISO size ($fileSize bytes) is not aligned to 2048-byte sectors.")
+            } else {
+                details.add("Sector alignment: 2048-byte aligned (${fileSize / 2048L} sectors).")
+            }
+
+            return IsoVerificationResult(
+                valid = hasPvd && hasUdf,
+                volumeId = volumeId,
+                sectorCount = pvdSectors.takeIf { it > 0L } ?: (fileSize / 2048L),
+                fileSizeBytes = fileSize,
+                hasIso9660Pvd = hasPvd,
+                hasUdfBridge = hasUdf,
+                details = details
+            )
+        }
+    }
+}
+
+private object FormattersHelper {
+    fun msToClock(ms: Long): String {
+        val sec = (ms / 1000L).coerceAtLeast(0L)
+        val m = sec / 60L
+        val s = sec % 60L
+        return String.format(Locale.US, "%02d:%02d", m, s)
+    }
+}

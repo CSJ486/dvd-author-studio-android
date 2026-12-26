@@ -1,0 +1,203 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(mkisofs_android C)
+
+set(CMAKE_C_STANDARD 99)
+
+if(NOT DEFINED CDRTOOLS_SRC_DIR OR NOT EXISTS "${CDRTOOLS_SRC_DIR}/mkisofs/mkisofs.c")
+    message(FATAL_ERROR "Set -DCDRTOOLS_SRC_DIR to the extracted cdrtools-3.02 source directory.")
+endif()
+
+if(NOT DEFINED COMPAT_INCLUDE_DIR OR NOT EXISTS "${COMPAT_INCLUDE_DIR}/android_api23_shims.h")
+    message(FATAL_ERROR "Set -DCOMPAT_INCLUDE_DIR to native/patches/compat/include.")
+endif()
+
+if(NOT DEFINED COMPAT_LIB OR NOT EXISTS "${COMPAT_LIB}")
+    message(FATAL_ERROR "Set -DCOMPAT_LIB to the compiled libandroid_compat.a path.")
+endif()
+
+# Helper: extract CFILES (including CFILES_* / Targets) from a cdrtools module makefile
+function(collect_schily_cfiles MODULE_DIR OUT_VAR)
+    set(collected "")
+    set(candidate_files
+        "${MODULE_DIR}/Targets"
+        "${MODULE_DIR}/Targets.stdio"
+        "${MODULE_DIR}/Makefile"
+        "${MODULE_DIR}/Makefile.in"
+    )
+    foreach(mf IN LISTS candidate_files)
+        if(EXISTS "${mf}")
+            file(READ "${mf}" content)
+            # Join line continuations
+            string(REGEX REPLACE "\\\\\r?\n" " " joined "${content}")
+            string(REPLACE "\r" "" joined "${joined}")
+            string(REPLACE "\n" ";" lines "${joined}")
+            foreach(line IN LISTS lines)
+                if(line MATCHES "^[ \t]*CFILES[^=]*=[ \t]*(.*)$")
+                    set(rhs "${CMAKE_MATCH_1}")
+                    # Strip comments
+                    string(REGEX REPLACE "#.*$" "" rhs "${rhs}")
+                    separate_arguments(tokens UNIX_COMMAND "${rhs}")
+                    foreach(tok IN LISTS tokens)
+                        if(tok MATCHES "\\.c$")
+                            if(EXISTS "${MODULE_DIR}/${tok}")
+                                list(APPEND collected "${MODULE_DIR}/${tok}")
+                            elseif(EXISTS "${MODULE_DIR}/stdio/${tok}")
+                                list(APPEND collected "${MODULE_DIR}/stdio/${tok}")
+                            endif()
+                        endif()
+                    endforeach()
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+
+    # Fallback: scan direct *.c if makefile didn't expose CFILES directly
+    if(NOT collected)
+        file(GLOB direct_c "${MODULE_DIR}/*.c")
+        list(APPEND collected ${direct_c})
+    endif()
+
+    list(REMOVE_DUPLICATES collected)
+
+    # Filter out non-POSIX platform-specific files or standalone test programs
+    set(filtered "")
+    foreach(src IN LISTS collected)
+        get_filename_component(fname "${src}" NAME)
+        if(NOT fname MATCHES "^(win32|dos|os2|vms|beos|amiga|mac|atari|next|sunos)"
+           AND NOT fname MATCHES "(win32|dos|os2|vms|beos|amiga|_test|test_)\\.c$")
+            list(APPEND filtered "${src}")
+        endif()
+    endforeach()
+
+    set(${OUT_VAR} "${filtered}" PARENT_SCOPE)
+endfunction()
+
+# Collect sources from cdrtools-3.02 subdirectories
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libschily" LIBSCHILY_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libhfs_iso" LIBHFS_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libunls" LIBUNLS_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libdeflt" LIBDEFLT_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libfind" LIBFIND_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libsiconv" LIBSICONV_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/libfile" LIBFILE_SRCS)
+collect_schily_cfiles("${CDRTOOLS_SRC_DIR}/mkisofs" MKISOFS_SRCS)
+
+# Ensure libschily stdio wrappers are included if split into libschily/stdio/
+if(EXISTS "${CDRTOOLS_SRC_DIR}/libschily/stdio")
+    file(GLOB SCHILY_STDIO_SRCS "${CDRTOOLS_SRC_DIR}/libschily/stdio/*.c")
+    foreach(f IN LISTS SCHILY_STDIO_SRCS)
+        get_filename_component(fn "${f}" NAME)
+        if(NOT fn MATCHES "test")
+            list(APPEND LIBSCHILY_SRCS "${f}")
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES LIBSCHILY_SRCS)
+endif()
+
+# Exclude any duplicate diag/standalone mains from mkisofs/ if globbed
+list(FILTER MKISOFS_SRCS EXCLUDE REGEX "/(diag|mkhybrid|devdump|isodump|isoinfo|isovfy|isodebug)\\.c$")
+
+# Common include paths: Android xconfig/align/avoffset and API 23 compat headers FIRST
+include_directories(BEFORE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${COMPAT_INCLUDE_DIR}"
+    "${CDRTOOLS_SRC_DIR}/include"
+    "${CDRTOOLS_SRC_DIR}/libschily"
+    "${CDRTOOLS_SRC_DIR}/libhfs_iso"
+    "${CDRTOOLS_SRC_DIR}/libunls"
+    "${CDRTOOLS_SRC_DIR}/libdeflt"
+    "${CDRTOOLS_SRC_DIR}/libfind"
+    "${CDRTOOLS_SRC_DIR}/libsiconv"
+    "${CDRTOOLS_SRC_DIR}/mkisofs"
+)
+
+add_compile_definitions(
+    _GNU_SOURCE
+    _FILE_OFFSET_BITS=64
+    _LARGEFILE_SOURCE
+    _LARGEFILE64_SOURCE
+    PROTOTYPES
+    USE_LARGEFILES
+    USE_LIBSCHILY
+    SORTING
+    JOLIET
+    ROCK
+    UDF
+    APPLE_HYB
+    DVD_VIDEO
+    DVD_AUD_VID
+    USE_FIND
+    USE_ICONV
+    ABORT_DEEP_ISO_ONLY
+)
+
+add_compile_options(
+    -fPIE
+    -O2
+    -include "${COMPAT_INCLUDE_DIR}/android_api23_shims.h"
+    -Wno-implicit-function-declaration
+    -Wno-implicit-int
+    -Wno-int-conversion
+    -Wno-deprecated-non-prototype
+    -Wno-incompatible-pointer-types
+    -Wno-unused-parameter
+    -Wno-sign-compare
+)
+
+# Static support libraries
+add_library(schily STATIC ${LIBSCHILY_SRCS})
+
+set(SCHILY_DEPS schily)
+
+if(LIBHFS_SRCS)
+    add_library(hfs_iso STATIC ${LIBHFS_SRCS})
+    list(APPEND SCHILY_DEPS hfs_iso)
+endif()
+
+if(LIBUNLS_SRCS)
+    add_library(unls STATIC ${LIBUNLS_SRCS})
+    list(APPEND SCHILY_DEPS unls)
+endif()
+
+if(LIBDEFLT_SRCS)
+    add_library(deflt STATIC ${LIBDEFLT_SRCS})
+    list(APPEND SCHILY_DEPS deflt)
+endif()
+
+if(LIBFIND_SRCS)
+    add_library(find_schily STATIC ${LIBFIND_SRCS})
+    list(APPEND SCHILY_DEPS find_schily)
+endif()
+
+if(LIBSICONV_SRCS)
+    add_library(siconv STATIC ${LIBSICONV_SRCS})
+    list(APPEND SCHILY_DEPS siconv)
+endif()
+
+if(LIBFILE_SRCS)
+    add_library(file_magic STATIC ${LIBFILE_SRCS})
+    list(APPEND SCHILY_DEPS file_magic)
+endif()
+
+# PIE executable disguised as libmkisofs.so for ProcessBuilder execution on Android API 23+
+add_executable(mkisofs_bin ${MKISOFS_SRCS})
+set_target_properties(mkisofs_bin PROPERTIES
+    OUTPUT_NAME "mkisofs"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+
+target_link_options(mkisofs_bin PRIVATE
+    -pie
+    -Wl,-z,max-page-size=16384
+)
+
+# Link twice / wrap archives cleanly for mutual symbols between libschily and libfind/hfs
+target_link_libraries(mkisofs_bin PRIVATE
+    ${SCHILY_DEPS}
+    schily
+    "${COMPAT_LIB}"
+    m
+    z
+    c
+)

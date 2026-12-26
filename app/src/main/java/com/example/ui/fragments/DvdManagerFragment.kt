@@ -1,0 +1,233 @@
+package com.example.ui.fragments
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.MainActivity
+import com.example.R
+import com.example.domain.DvdProject
+import com.example.domain.Formatters
+import com.example.domain.ProjectMode
+import com.example.nativebridge.DvdCore
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
+
+class DvdManagerFragment : Fragment() {
+
+    private val app get() = (requireActivity() as MainActivity).container
+
+    private val importJsonLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val loaded = app.repository.loadProjectFromUri(uri)
+        if (loaded != null) {
+            app.replaceProject(loaded)
+            app.repository.saveProjectLocal(loaded)
+            refreshLists()
+            Toast.makeText(requireContext(), "Loaded ${loaded.name}", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(requireContext(), "Invalid .dvdproject JSON file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = app.repository.saveProjectToUri(app.project.value, uri)
+        Toast.makeText(requireContext(), if (ok) "Exported project JSON" else "Export failed", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return inflater.inflate(R.layout.fragment_dvd_manager, container, false)
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val tvName = view.findViewById<TextView>(R.id.mgr_active_name)
+        val tvMeta = view.findViewById<TextView>(R.id.mgr_active_meta)
+        val pbCap = view.findViewById<ProgressBar>(R.id.mgr_capacity_bar)
+        val tvCap = view.findViewById<TextView>(R.id.mgr_capacity_text)
+        val etLabel = view.findViewById<EditText>(R.id.et_mgr_disc_label)
+        val tvNative = view.findViewById<TextView>(R.id.mgr_native_status)
+
+        val inv = app.toolRunner.inventory()
+        tvNative.text = "${DvdCore.version()} (JNI=${DvdCore.isNativeLoaded})\n${inv.summaryLine()}"
+
+        view.findViewById<Button>(R.id.btn_mgr_open_workspace).setOnClickListener {
+            val cleanLabel = etLabel.text.toString().uppercase(Locale.US)
+                .replace(Regex("[^A-Z0-9_]"), "_")
+                .take(32)
+                .ifEmpty { "DVD_DISC" }
+            app.updateProject { it.copy(discLabel = cleanLabel) }
+            val target = if (app.project.value.mode == ProjectMode.DVD_AUDIO) {
+                MainActivity.SCREEN_AUDIO
+            } else {
+                MainActivity.SCREEN_VIDEO
+            }
+            (requireActivity() as MainActivity).navigateTo(target)
+        }
+
+        view.findViewById<Button>(R.id.btn_mgr_import_json).setOnClickListener {
+            importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+        }
+
+        view.findViewById<Button>(R.id.btn_mgr_export_json).setOnClickListener {
+            val clean = app.project.value.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            exportJsonLauncher.launch("$clean.dvdproject")
+        }
+
+        view.findViewById<Button>(R.id.btn_mgr_duplicate).setOnClickListener {
+            val cur = app.project.value
+            val dup = app.repository.duplicateProject(cur, "${cur.name}_copy")
+            app.replaceProject(dup)
+            refreshLists()
+            Toast.makeText(requireContext(), "Duplicated as ${dup.name}", Toast.LENGTH_SHORT).show()
+        }
+
+        view.findViewById<FloatingActionButton>(R.id.fab_new_project).setOnClickListener {
+            (requireActivity() as MainActivity).showNewProjectDialog()
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.project.collect { proj ->
+                    bindActiveProject(proj, tvName, tvMeta, pbCap, tvCap, etLabel)
+                    refreshLists()
+                }
+            }
+        }
+    }
+
+    private fun bindActiveProject(
+        proj: DvdProject,
+        tvName: TextView,
+        tvMeta: TextView,
+        pbCap: ProgressBar,
+        tvCap: TextView,
+        etLabel: EditText
+    ) {
+        tvName.text = proj.name
+        tvMeta.text = "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} audio tracks · ${proj.capacityPreset.label}"
+        if (etLabel.text.toString() != proj.discLabel && !etLabel.hasFocus()) {
+            etLabel.setText(proj.discLabel)
+        }
+
+        val totalVideoSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
+        val audioBytes = proj.audioTracks.sumOf { track ->
+            val bps = track.sampleRateHz.toLong() * (track.bitDepth / 8) * track.channels
+            (bps * (track.durationMs / 1000.0)).toLong()
+        }
+        val cap = DvdCore.calculateCapacity(
+            proj.capacityPreset.coreCode,
+            proj.customCapacityBytes,
+            totalVideoSec,
+            proj.videoDefaults.audioBitrateKbps,
+            if (proj.subtitles.isNotEmpty()) 32 else 0,
+            audioBytes,
+            if (proj.videoDefaults.autoFitBitrate) 0 else proj.videoDefaults.videoBitrateKbps
+        )
+        val pct = (cap.fillRatio * 100.0).toInt().coerceIn(0, 100)
+        pbCap.progress = pct
+        tvCap.text = "Est: ${Formatters.formatBytes(cap.estimatedBytes)} / ${Formatters.formatBytes(cap.discBytes)} ($pct%) · Auto video: ${cap.recommendedVideoKbps} kbps"
+    }
+
+    private fun refreshLists() {
+        val root = view ?: return
+        val projList = root.findViewById<LinearLayout>(R.id.mgr_projects_list)
+        val emptyTxt = root.findViewById<TextView>(R.id.mgr_projects_empty)
+        val histList = root.findViewById<LinearLayout>(R.id.mgr_history_list)
+
+        projList.removeAllViews()
+        val recent = app.repository.listRecentProjects()
+        emptyTxt.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+        recent.forEach { (file, proj) ->
+            val row = layoutInflater.inflate(R.layout.item_project_card, projList, false)
+            row.findViewById<TextView>(R.id.proj_item_name).text = proj.name
+            row.findViewById<TextView>(R.id.proj_item_sub).text =
+                "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} tracks"
+
+            row.setOnClickListener {
+                app.replaceProject(proj)
+                Toast.makeText(requireContext(), "Opened ${proj.name}", Toast.LENGTH_SHORT).show()
+            }
+            row.findViewById<Button>(R.id.btn_proj_rename).setOnClickListener {
+                promptRenameProject(file, proj)
+            }
+            row.findViewById<ImageButton>(R.id.btn_proj_delete).setOnClickListener {
+                app.repository.deleteProjectFile(file)
+                refreshLists()
+                Toast.makeText(requireContext(), "Deleted ${file.name}", Toast.LENGTH_SHORT).show()
+            }
+            projList.addView(row)
+        }
+
+        histList.removeAllViews()
+        val history = app.repository.getBuildHistory()
+        if (history.isEmpty()) {
+            val tv = TextView(requireContext()).apply {
+                text = "No completed builds recorded yet."
+                setPadding(16, 16, 16, 16)
+            }
+            histList.addView(tv)
+        } else {
+            history.take(8).forEach { h ->
+                val row = layoutInflater.inflate(R.layout.item_media_row, histList, false)
+                row.findViewById<TextView>(R.id.item_title_text).text = "${h.projectName} · ${h.outputType}"
+                row.findViewById<TextView>(R.id.item_subtitle_text).text =
+                    "${Formatters.formatBytes(h.sizeBytes)} · ${h.note}\n${h.outputPath}"
+                row.findViewById<ImageButton>(R.id.item_btn_delete).visibility = View.GONE
+                row.setOnClickListener {
+                    if (h.logExcerpt.isNotBlank()) {
+                        AlertDialog.Builder(requireContext())
+                            .setTitle("Build Log: ${h.projectName}")
+                            .setMessage(h.logExcerpt)
+                            .setPositiveButton("Share Log") { _, _ ->
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "DVD Build Log - ${h.projectName}")
+                                    putExtra(Intent.EXTRA_TEXT, h.logExcerpt)
+                                }
+                                startActivity(Intent.createChooser(send, "Share build log"))
+                            }
+                            .setNegativeButton(R.string.btn_cancel, null)
+                            .show()
+                    }
+                }
+                histList.addView(row)
+            }
+        }
+    }
+
+    private fun promptRenameProject(oldFile: File, proj: DvdProject) {
+        val input = EditText(requireContext()).apply { setText(proj.name) }
+        AlertDialog.Builder(requireContext())
+            .setTitle("Rename Project")
+            .setView(input)
+            .setPositiveButton("Rename") { _, _ ->
+                val nextName = input.text.toString().trim().ifEmpty { proj.name }
+                app.repository.deleteProjectFile(oldFile)
+                val renamed = proj.copy(name = nextName)
+                val saved = app.repository.saveProjectLocal(renamed, nextName)
+                if (app.project.value.id == proj.id) {
+                    app.replaceProject(renamed.copy(savedFilePath = saved.absolutePath))
+                }
+                refreshLists()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+}

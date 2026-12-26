@@ -1,58 +1,55 @@
 package com.example.ui.fragments
 
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Switch
-import android.widget.TextView
 import android.widget.Toast
-import androidx.fragment.app.Fragment
+import androidx.appcompat.app.AlertDialog
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.Formatters
-import com.example.nativebridge.NativeDvdEngine
 
-class SettingsFragment : Fragment() {
+class SettingsFragment : PreferenceFragmentCompat() {
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(R.layout.fragment_settings, container, false)
+    private val app get() = (requireActivity() as MainActivity).container
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val act = activity as? MainActivity ?: return
-        val repo = act.container.repository
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        setPreferencesFromResource(R.xml.preferences, rootKey)
 
-        val swDark = view.findViewById<Switch>(R.id.sw_dark_theme)
-        val tvStorage = view.findViewById<TextView>(R.id.tv_settings_storage)
-        val tvEngine = view.findViewById<TextView>(R.id.tv_settings_engine)
-        val tvFfmpeg = view.findViewById<TextView>(R.id.tv_settings_ffmpeg)
-        val tvAbi = view.findViewById<TextView>(R.id.tv_settings_abi)
-
-        swDark.isChecked = repo.isDarkTheme()
-        swDark.setOnCheckedChangeListener { _, isChecked ->
-            repo.setDarkTheme(isChecked)
-            act.recreate()
+        findPreference<SwitchPreferenceCompat>("pref_dark_theme")?.setOnPreferenceChangeListener { _, newVal ->
+            val enabled = (newVal as? Boolean) ?: false
+            app.repository.setDarkTheme(enabled)
+            requireActivity().recreate()
+            true
         }
 
-        fun refreshStorage() {
-            val tempSz = repo.getFolderSizeBytes(repo.tempDir)
-            val outSz = repo.getFolderSizeBytes(repo.outputDir)
-            val avail = repo.getAvailableBytes()
-            tvStorage.text = "Output: ${repo.outputDir.absolutePath}\n" +
-                "Temp: ${repo.tempDir.absolutePath}\n" +
-                "Output Usage: ${Formatters.formatBytes(outSz)} | Temp Usage: ${Formatters.formatBytes(tempSz)}\n" +
-                "Available Space: ${Formatters.formatBytes(avail)}"
-        }
-        refreshStorage()
-
-        view.findViewById<View>(R.id.btn_settings_cleanup).setOnClickListener {
-            val freed = repo.clearTempFiles()
-            Toast.makeText(act, "Cleaned ${Formatters.formatBytes(freed)} of temp files", Toast.LENGTH_SHORT).show()
-            refreshStorage()
+        findPreference<Preference>("pref_clear_temp")?.setOnPreferenceClickListener {
+            val freed = app.repository.clearTempFiles()
+            Toast.makeText(
+                requireContext(),
+                "Cleared ${Formatters.formatBytes(freed)} from temp build cache",
+                Toast.LENGTH_SHORT
+            ).show()
+            true
         }
 
-        tvEngine.text = NativeDvdEngine.getEngineInfo()
-        tvFfmpeg.text = "FFmpeg: ${NativeDvdEngine.getFfmpegVersionInfo()}"
-        tvAbi.text = "Primary ABI: ${NativeDvdEngine.getPrimaryAbi()}\nSupported ABIs: ${NativeDvdEngine.getSupportedAbis()}"
+        findPreference<Preference>("pref_open_source_licenses")?.setOnPreferenceClickListener {
+            showLicensesDialog()
+            true
+        }
+    }
+
+    private fun showLicensesDialog() {
+        val noticesText = runCatching {
+            requireContext().assets.open("notices.txt").bufferedReader().use { it.readText() }
+        }.getOrElse {
+            "DVD Video/Audio Author is licensed under GPL-3.0-or-later.\nSee THIRD_PARTY_NOTICES.md for full component attribution."
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.btn_licenses)
+            .setMessage(noticesText)
+            .setPositiveButton("Close", null)
+            .show()
     }
 }

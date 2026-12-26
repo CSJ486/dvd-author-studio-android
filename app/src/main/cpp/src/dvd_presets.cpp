@@ -1,0 +1,253 @@
+#include "dvdcore.hpp"
+
+#include <algorithm>
+#include <sstream>
+
+namespace dvdcore {
+
+std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& input) {
+    if (input.remuxCopy) {
+        return {
+            "-y",
+            "-i", input.inputPath,
+            "-c", "copy",
+            "-f", "dvd",
+            input.outputPath
+        };
+    }
+
+    const bool isPal = (input.standard == TvStandard::PAL);
+    const int targetW = 720;
+    const int targetH = isPal ? 576 : 480;
+    const int vKbps = std::clamp(input.videoKbps, 1500, 9000);
+    const int ch = std::clamp(input.audioChannels, 1, 6);
+
+    std::vector<std::string> args;
+    args.push_back("-y");
+    args.push_back("-i");
+    args.push_back(input.inputPath);
+    args.push_back("-target");
+    args.push_back(isPal ? "pal-dvd" : "ntsc-dvd");
+    args.push_back("-c:v");
+    args.push_back("mpeg2video");
+    args.push_back("-b:v");
+    args.push_back(std::to_string(vKbps) + "k");
+    args.push_back("-maxrate");
+    args.push_back("9000k");
+    args.push_back("-bufsize");
+    args.push_back("1835k");
+    args.push_back("-aspect");
+    args.push_back(input.aspect == AspectRatio::RATIO_16_9 ? "16:9" : "4:3");
+    args.push_back("-pix_fmt");
+    args.push_back("yuv420p");
+
+    std::ostringstream vf;
+    vf << "scale=" << targetW << ":" << targetH
+       << ":force_original_aspect_ratio=decrease,pad="
+       << targetW << ":" << targetH << ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+    if (isPal && input.palSpeedup4Pct) {
+        // Speed up 23.976 fps film PTS cleanly to 25 fps with matching audio tempo
+        vf << ",setpts=PTS/1.0427083";
+    }
+    args.push_back("-vf");
+    args.push_back(vf.str());
+
+    if (isPal && input.palSpeedup4Pct) {
+        args.push_back("-r");
+        args.push_back("25");
+        args.push_back("-af");
+        args.push_back("atempo=1.0427083,aresample=48000");
+    } else if (!isPal && input.pulldown23976) {
+        args.push_back("-r");
+        args.push_back("24000/1001");
+    }
+
+    switch (input.audioCodec) {
+        case VideoAudioCodec::AC3: {
+            const int aKbps = std::clamp(input.audioKbps, 128, 448);
+            args.push_back("-c:a");
+            args.push_back("ac3");
+            args.push_back("-b:a");
+            args.push_back(std::to_string(aKbps) + "k");
+            args.push_back("-ar");
+            args.push_back("48000");
+            args.push_back("-ac");
+            args.push_back(std::to_string(ch));
+            break;
+        }
+        case VideoAudioCodec::MP2: {
+            const int aKbps = std::clamp(input.audioKbps, 128, 384);
+            args.push_back("-c:a");
+            args.push_back("mp2");
+            args.push_back("-b:a");
+            args.push_back(std::to_string(aKbps) + "k");
+            args.push_back("-ar");
+            args.push_back("48000");
+            args.push_back("-ac");
+            args.push_back(std::to_string(std::min(ch, 2)));
+            break;
+        }
+        case VideoAudioCodec::LPCM:
+            args.push_back("-c:a");
+            args.push_back("pcm_dvd");
+            args.push_back("-ar");
+            args.push_back("48000");
+            args.push_back("-ac");
+            args.push_back(std::to_string(std::min(ch, 2)));
+            break;
+    }
+
+    if (!input.chaptersCommaSeparated.empty()) {
+        args.push_back("-force_key_frames");
+        args.push_back(input.chaptersCommaSeparated);
+    }
+
+    args.push_back("-f");
+    args.push_back("dvd");
+    args.push_back(input.outputPath);
+    return args;
+}
+
+std::vector<std::string> buildDvdaWavConvertArgs(
+    const std::string& inputPath,
+    const std::string& outputWavPath,
+    int targetSampleRateHz,
+    int targetBitsPerSample,
+    int channels
+) {
+    const int sr = (targetSampleRateHz > 0) ? targetSampleRateHz : 96000;
+    const int bits = (targetBitsPerSample == 16) ? 16 : 24;
+    const int ch = std::clamp(channels, 1, 6);
+    return {
+        "-y",
+        "-i", inputPath,
+        "-vn",
+        "-c:a", (bits == 16 ? "pcm_s16le" : "pcm_s24le"),
+        "-ar", std::to_string(sr),
+        "-ac", std::to_string(ch),
+        "-f", "wav",
+        outputWavPath
+    };
+}
+
+std::vector<std::string> buildStandaloneConvertArgs(
+    const std::string& presetId,
+    const std::string& inputPath,
+    const std::string& outputPath,
+    TvStandard standard
+) {
+    const bool isPal = (standard == TvStandard::PAL);
+    const std::string target = isPal ? "pal-dvd" : "ntsc-dvd";
+    const std::string sizeFilter = isPal
+        ? "scale=720:576:force_original_aspect_ratio=decrease,pad=720:576:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        : "scale=720:480:force_original_aspect_ratio=decrease,pad=720:480:(ow-iw)/2:(oh-ih)/2,setsar=1";
+
+    if (presetId == "dvd_mpeg2") {
+        return {
+            "-y", "-i", inputPath,
+            "-target", target,
+            "-c:v", "mpeg2video", "-b:v", "6000k", "-maxrate", "9000k", "-bufsize", "1835k",
+            "-vf", sizeFilter, "-pix_fmt", "yuv420p",
+            "-c:a", "ac3", "-b:a", "224k", "-ar", "48000",
+            "-f", "dvd", outputPath
+        };
+    }
+    if (presetId == "mpeg2_elementary") {
+        return {
+            "-y", "-i", inputPath,
+            "-c:v", "mpeg2video", "-b:v", "6000k", "-maxrate", "9000k", "-bufsize", "1835k",
+            "-vf", sizeFilter, "-pix_fmt", "yuv420p", "-an",
+            "-f", "mpeg2video", outputPath
+        };
+    }
+    if (presetId == "ac3_48k") {
+        return {
+            "-y", "-i", inputPath, "-vn",
+            "-c:a", "ac3", "-b:a", "384k", "-ar", "48000",
+            "-f", "ac3", outputPath
+        };
+    }
+    if (presetId == "lpcm_16_48") {
+        return {
+            "-y", "-i", inputPath, "-vn",
+            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+            "-f", "wav", outputPath
+        };
+    }
+    if (presetId == "lpcm_24_96") {
+        return {
+            "-y", "-i", inputPath, "-vn",
+            "-c:a", "pcm_s24le", "-ar", "96000", "-ac", "2",
+            "-f", "wav", outputPath
+        };
+    }
+    // flac_lossless
+    return {
+        "-y", "-i", inputPath, "-vn",
+        "-c:a", "flac",
+        "-f", "flac", outputPath
+    };
+}
+
+std::vector<std::string> buildSlideshowConcatArgs(
+    const std::string& concatListPath,
+    const std::string& audioPath,
+    const std::string& outputMpgPath,
+    TvStandard standard,
+    AspectRatio aspect,
+    int videoKbps,
+    double totalDurationSeconds
+) {
+    const bool isPal = (standard == TvStandard::PAL);
+    const int w = 720;
+    const int h = isPal ? 576 : 480;
+    const int vKbps = std::clamp(videoKbps, 2000, 8500);
+
+    std::ostringstream vf;
+    vf << "scale=" << w << ":" << h
+       << ":force_original_aspect_ratio=decrease,pad=" << w << ":" << h
+       << ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p";
+
+    std::vector<std::string> args = {
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", concatListPath
+    };
+
+    if (!audioPath.empty()) {
+        args.push_back("-stream_loop");
+        args.push_back("-1");
+        args.push_back("-i");
+        args.push_back(audioPath);
+        args.push_back("-shortest");
+    } else {
+        args.push_back("-f");
+        args.push_back("lavfi");
+        args.push_back("-i");
+        args.push_back("anullsrc=channel_layout=stereo:sample_rate=48000");
+        if (totalDurationSeconds > 0.0) {
+            args.push_back("-t");
+            args.push_back(std::to_string(totalDurationSeconds));
+        }
+    }
+
+    args.insert(args.end(), {
+        "-target", (isPal ? "pal-dvd" : "ntsc-dvd"),
+        "-c:v", "mpeg2video",
+        "-b:v", std::to_string(vKbps) + "k",
+        "-maxrate", "9000k",
+        "-bufsize", "1835k",
+        "-aspect", (aspect == AspectRatio::RATIO_16_9 ? "16:9" : "4:3"),
+        "-vf", vf.str(),
+        "-c:a", "ac3",
+        "-b:a", "224k",
+        "-ar", "48000",
+        "-ac", "2",
+        "-f", "dvd",
+        outputMpgPath
+    });
+    return args;
+}
+
+}  // namespace dvdcore
