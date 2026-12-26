@@ -347,7 +347,7 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals) {
         # Replace entire LDLIBS FFmpeg-archive continuation block cleanly
         mk = re.sub(
             r"LDLIBS \+= \$\(LDLIBS_append\).*?@WINLIBS@",
-            "LDLIBS += $(LDLIBS_append) -lFLAC -logg -lm -landroid_compat @WINLIBS@",
+            "LDLIBS += $(LDLIBS_append) -Wl,--start-group ../libutils/src/libc_utils.a ../libfixwav/src/libfixwav.a -Wl,--end-group -lFLAC -logg -lm -landroid_compat @WINLIBS@",
             mk,
             flags=re.DOTALL,
         )

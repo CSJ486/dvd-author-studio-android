@@ -602,8 +602,13 @@ build_dvda_author() {
             exit 1
         fi
 
-        make -j"${JOBS}" -C libfixwav/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
-        make -j"${JOBS}" -C libutils/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
+        rm -f libfixwav/src/libfixwav.a libutils/src/libc_utils.a
+        # Upstream Makefiles use archive-member rules (lib.a(obj.o)); parallel -j invokes
+        # llvm-ar concurrently on the same archive and can drop object members or race .symtab.
+        make -j1 -C libfixwav/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
+        "${RANLIB}" libfixwav/src/libfixwav.a
+        make -j1 -C libutils/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
+        "${RANLIB}" libutils/src/libc_utils.a
         make -j"${JOBS}" -C src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}" LDFLAGS="${LDFLAGS}"
 
         local bin_path="${bdir}/src/dvda-author"
