@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Classic Android Material Design 1 (Android 5.0 Lollipop - 8.0 Oreo) Palette -->
+    <color name="md_primary">#3F51B5</color>
+    <color name="md_primary_dark">#303F9F</color>
+    <color name="md_primary_light">#C5CAE9</color>
+    <color name="md_accent">#FF4081</color>
+    <color name="md_accent_pressed">#F50057</color>
+
+    <!-- Light Theme Surfaces & Text -->
+    <color name="md_background_light">#FAFAFA</color>
+    <color name="md_surface_light">#FFFFFF</color>
+    <color name="md_subtle_light">#F5F5F5</color>
+    <color name="md_text_primary_light">#212121</color>
+    <color name="md_text_secondary_light">#757575</color>
+    <color name="md_divider_light">#BDBDBD</color>
+    <color name="md_card_border_light">#E0E0E0</color>
+    <color name="md_drawer_selected_light">#E8EAF6</color>
+    <color name="md_chip_light">#ECEFF1</color>
+
+    <!-- Dark Theme Surfaces & Text (Classic Material 1 Dark) -->
+    <color name="md_background_dark">#303030</color>
+    <color name="md_surface_dark">#424242</color>
+    <color name="md_subtle_dark">#383838</color>
+    <color name="md_text_primary_dark">#FFFFFF</color>
+    <color name="md_text_secondary_dark">#B0BEC5</color>
+    <color name="md_divider_dark">#616161</color>
+    <color name="md_card_border_dark">#525252</color>
+    <color name="md_drawer_selected_dark">#3F51B5</color>
+    <color name="md_chip_dark">#546E7A</color>
+
+    <!-- Semantic Status Colors -->
+    <color name="md_error">#F44336</color>
+    <color name="md_success">#4CAF50</color>
+    <color name="md_warning">#FF9800</color>
+    <color name="md_info">#2196F3</color>
+    <color name="md_white">#FFFFFF</color>
+    <color name="md_white_70">#B3FFFFFF</color>
+    <color name="md_black_26">#42000000</color>
+</resources>

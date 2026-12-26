@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Classic Material Design 1 8dp baseline grid -->
+    <dimen name="grid_half">4dp</dimen>
+    <dimen name="grid_1">8dp</dimen>
+    <dimen name="grid_2">16dp</dimen>
+    <dimen name="grid_3">24dp</dimen>
+    <dimen name="grid_4">32dp</dimen>
+    <dimen name="toolbar_height">56dp</dimen>
+    <dimen name="tab_height">48dp</dimen>
+    <dimen name="list_item_height">48dp</dimen>
+    <dimen name="fab_size">56dp</dimen>
+    <dimen name="card_corner">2dp</dimen>
+    <dimen name="button_corner">2dp</dimen>
+    <dimen name="drawer_width">280dp</dimen>
+    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="elevation_card">2dp</dimen>
+    <dimen name="elevation_toolbar">4dp</dimen>
+    <dimen name="elevation_fab">6dp</dimen>
+</resources>

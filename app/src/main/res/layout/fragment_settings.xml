@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+
+        <!-- Appearance -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_card" android:elevation="@dimen/elevation_card" android:orientation="vertical" android:padding="@dimen/grid_2">
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Appearance (Material Design 1)" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Classic Dark Theme" android:textColor="?attr/appTextPrimary" android:textSize="14sp" />
+                <Switch android:id="@+id/sw_dark_theme" android:layout_width="wrap_content" android:layout_height="48dp" />
+            </LinearLayout>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Uses traditional Android 5.0–8.0 Material Design 1 palette (#3F51B5 Indigo / #FF4081 Pink). Dynamic colors disabled." android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Storage -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/grid_2" android:background="@drawable/bg_card" android:elevation="@dimen/elevation_card" android:orientation="vertical" android:padding="@dimen/grid_2">
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Storage &amp; Directories" />
+            <TextView android:id="@+id/tv_settings_storage" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:fontFamily="monospace" android:textColor="?attr/appTextPrimary" android:textSize="12sp" />
+            <Button android:id="@+id/btn_settings_cleanup" style="@style/M1ButtonFlat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/btn_cleanup" />
+        </LinearLayout>
+
+        <!-- Native Engines -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/grid_2" android:background="@drawable/bg_card" android:elevation="@dimen/elevation_card" android:orientation="vertical" android:padding="@dimen/grid_2">
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Native Engine &amp; CPU Info" />
+            <TextView android:id="@+id/tv_settings_engine" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textColor="?attr/appTextPrimary" android:textSize="12sp" />
+            <TextView android:id="@+id/tv_settings_ffmpeg" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+            <TextView android:id="@+id/tv_settings_abi" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:fontFamily="monospace" android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- About & Licensing -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/grid_2" android:background="@drawable/bg_card" android:elevation="1dp" android:orientation="vertical" android:padding="@dimen/grid_2">
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="About &amp; Open-Source Notices" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="DVD Author Studio v1.0.0\nPackage: com.csj486.dvdauthorstudio\n\nPlanned/Supported Native Upstreams:\n• dvda-author (GPL-3.0)\n• dvdauthor / spumux (GPL-2.0+)\n• FFmpeg (LGPL-2.1+ / optional GPL)\n\nSee THIRD_PARTY_NOTICES.md and SOURCE_BUILD_INSTRUCTIONS.md for full Android NDK build &amp; license details." android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

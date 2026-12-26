@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FFmpeg Media Converter Specification" />
+
+            <Button android:id="@+id/btn_converter_pick_file" style="@style/M1ButtonFlat" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Select Source File (SAF)" />
+            <TextView android:id="@+id/tv_converter_source" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="No source selected (enter filename or pick file)" android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Source Container Format" />
+            <Spinner android:id="@+id/sp_conv_input_fmt" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Target DVD Output Profile" />
+            <Spinner android:id="@+id/sp_conv_target_codec" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Video Standard" />
+            <Spinner android:id="@+id/sp_conv_standard" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Target Video Bitrate (kbps)" />
+            <EditText android:id="@+id/et_conv_bitrate" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:text="4500" android:textColor="?attr/appTextPrimary" />
+
+            <CheckBox android:id="@+id/cb_conv_deinterlace" android:layout_width="match_parent" android:layout_height="48dp" android:text="Deinterlace filter (yadif)" android:textColor="?attr/appTextPrimary" />
+            <CheckBox android:id="@+id/cb_conv_normalize" android:layout_width="match_parent" android:layout_height="48dp" android:checked="true" android:text="Normalize audio (loudnorm)" android:textColor="?attr/appTextPrimary" />
+
+            <Button android:id="@+id/btn_conv_generate_cmd" style="@style/M1ButtonPrimary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Generate FFmpeg Command" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_2"
+            android:background="@drawable/bg_card"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Generated Native FFmpeg Command" />
+            <TextView
+                android:id="@+id/tv_conv_command_output"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:text="Tap Generate FFmpeg Command above."
+                android:textColor="?attr/appTextPrimary"
+                android:textIsSelectable="true"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

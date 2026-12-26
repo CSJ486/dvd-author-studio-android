@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DVD Author Studio</string>
+    <string name="app_subtitle">Native DVD-Video &amp; DVD-Audio Authoring</string>
+    <string name="app_version_label">Version 1.0.0</string>
+
+    <!-- Navigation Drawer Items -->
+    <string name="nav_home">Home</string>
+    <string name="nav_dvd_video">DVD-Video</string>
+    <string name="nav_dvd_audio">DVD-Audio</string>
+    <string name="nav_chapters">Chapters</string>
+    <string name="nav_menus">Menus</string>
+    <string name="nav_subtitles">Subtitles</string>
+    <string name="nav_converter">Converter</string>
+    <string name="nav_disc_manager">DVD Manager</string>
+    <string name="nav_build_queue">Build Queue</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_open_drawer">Open navigation drawer</string>
+    <string name="cd_save_project">Save project</string>
+    <string name="cd_add_item">Add item</string>
+    <string name="cd_delete_item">Remove item</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+    <string name="cd_app_logo">DVD Author Studio disc emblem</string>
+    <string name="cd_menu_preview">DVD menu layout preview</string>
+
+    <!-- Home Actions -->
+    <string name="action_new_project">New Project</string>
+    <string name="action_open_project">Open Project</string>
+    <string name="action_save_project">Save</string>
+    <string name="action_save_as">Save As</string>
+    <string name="action_author_video">DVD-Video Authoring</string>
+    <string name="action_author_audio">DVD-Audio Authoring</string>
+    <string name="action_author_hybrid">Hybrid Disc Authoring</string>
+    <string name="action_build_queue">Build Queue</string>
+    <string name="label_recent_projects">Recent Projects</string>
+    <string name="label_active_project">Active Project</string>
+    <string name="label_engine_status">Engine Status</string>
+    <string name="empty_recent_projects">No saved projects yet. Tap New Project to create a .dvdproject file.</string>
+
+    <!-- Common Buttons -->
+    <string name="btn_add">Add</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_up">Up</string>
+    <string name="btn_down">Down</string>
+    <string name="btn_import">Import</string>
+    <string name="btn_export">Export</string>
+    <string name="btn_validate">Validate</string>
+    <string name="btn_build_folders">Build Folders</string>
+    <string name="btn_generate_iso">Generate ISO</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_apply">Apply</string>
+    <string name="btn_cleanup">Clean Temp Files</string>
+    <string name="btn_auto_chapters">Auto Chapters</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_id">dvd_author_jobs</string>
+    <string name="notif_channel_name">DVD Authoring Jobs</string>
+    <string name="notif_channel_desc">Progress notifications for DVD conversion, authoring, and ISO builds.</string>
+</resources>

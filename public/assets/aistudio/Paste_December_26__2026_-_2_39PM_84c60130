@@ -1,0 +1,1155 @@
+Project: DVD Author Studio
+
+Native Android DVD Video / DVD-Audio Authoring Application
+
+Act as a senior Android developer, C/C++ engineer, FFmpeg developer, DVD-Video/DVD-Audio authoring specialist, and Android NDK engineer.
+
+Build a complete native Android Studio application named DVD Author Studio.
+
+The application must support DVD-Video discs, DVD-Audio discs, and hybrid DVD-Audio/DVD-Video discs using "dvda-author", DVD-Video authoring utilities, and FFmpeg.
+
+Do not create a WebView application. This must be a native Android application using Kotlin, traditional Android XML layouts, Android Views, C++, JNI, Android NDK, and CMake.
+
+---
+
+1. Project configuration
+
+Application name: DVD Author Studio
+
+Package name: "com.csj486.dvdauthorstudio"
+
+Platform: Android Studio
+
+Programming languages:
+
+- Kotlin for Android application development.
+- C and C++ for native authoring engines.
+- JNI for communication between Kotlin and native libraries.
+- XML for Android layouts and resources.
+- CMake for native compilation.
+
+Android SDK requirements (MANDATORY)
+
+Use these exact SDK configurations:
+
+- Minimum SDK: 23
+- Target SDK: 26
+- Compile SDK: 30
+
+Android compatibility:
+
+- Minimum: Android 6.0 Marshmallow.
+- Target: Android 8.0 Oreo.
+- Compile: Android 11 API 30.
+
+Do not change these values.
+
+Gradle configuration
+
+Configure "app/build.gradle.kts":
+
+android {
+    namespace = "com.csj486.dvdauthorstudio"
+
+    compileSdk = 30
+
+    defaultConfig {
+        applicationId = "com.csj486.dvdauthorstudio"
+
+        minSdk = 23
+        targetSdk = 26
+
+        versionCode = 1
+        versionName = "1.0.0"
+
+        ndk {
+            abiFilters += listOf(
+                "arm64-v8a",
+                "armeabi-v7a"
+            )
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17", "-O2")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
+}
+
+Use this as the required application configuration. Additional settings are permitted without changing the three SDK values.
+
+Build compatibility
+
+- Use a Gradle and Android Gradle Plugin combination compatible with Compile SDK 30.
+- Use a compatible JDK.
+- Pin Kotlin and AndroidX dependency versions.
+- Prefer a legacy-compatible toolchain such as AGP 7.0.x with its compatible Gradle and JDK combination.
+- Use compatible CMake and Android NDK versions.
+- Check dependency manifests and AAR metadata.
+- Avoid dependencies requiring Compile SDK greater than 30.
+- Avoid APIs introduced after Android API 30.
+- Use runtime API checks when required.
+- Never silently increase the SDK versions to solve dependency conflicts.
+
+---
+
+2. User interface: Classic Android Material Design 1
+
+THIS IS A MANDATORY DESIGN REQUIREMENT.
+
+Create the application using the original Android Material Design 1 visual style, introduced with Android 5.0 Lollipop in 2014.
+
+The application should resemble traditional Android applications from the Android 5.0, 6.0, 7.0, and 8.0 era.
+
+Do not use a modern Android 12–16 interface.
+
+Do not use Material Design 2 or Material You styling.
+
+Do not use Material 3.
+
+Do not use Jetpack Compose.
+
+Do not use modern rounded-card layouts or modern oversized interface elements.
+
+A. Traditional Android UI framework
+
+Use:
+
+- Kotlin.
+- Android XML layouts.
+- Native Android Views.
+- Native Android Activities.
+- Android Fragments.
+- Traditional Toolbar.
+- Navigation Drawer.
+- TabLayout.
+- RecyclerView.
+- ScrollView.
+- LinearLayout.
+- RelativeLayout.
+- FrameLayout.
+- ProgressBar.
+- SeekBar.
+- Spinner.
+- Switch.
+- CheckBox.
+- RadioButton.
+- EditText.
+- TextView.
+- ImageButton.
+- FloatingActionButton where appropriate.
+
+Use traditional Android navigation and screen transitions.
+
+Keep layouts compatible with Android API 23 and newer.
+
+B. Classic Material Design 1 appearance
+
+Use the original Material Design 1 visual characteristics:
+
+- Roboto typography.
+- Flat color surfaces.
+- Traditional colored Android toolbars.
+- Subtle elevation and shadows.
+- Rectangular cards.
+- Standard Android buttons.
+- Traditional floating action buttons.
+- Simple dialog boxes.
+- Classic navigation drawer.
+- Traditional tabs.
+- Material ripple touch effects.
+- Standard Android checkboxes and radio buttons.
+- Traditional dropdown menus.
+- Compact application bars.
+- Simple progress indicators.
+- Classic Android list dividers.
+
+Use an 8dp spacing system.
+
+Use sensible padding and compact screen layouts.
+
+Avoid excessive rounded corners.
+
+C. Suggested color palette
+
+Use a classic Material Design 1 color scheme:
+
+UI element| Color
+Primary| #3F51B5
+Primary Dark| #303F9F
+Accent| #FF4081
+Background| #FAFAFA
+Surface| #FFFFFF
+Primary Text| #212121
+Secondary Text| #757575
+Divider| #BDBDBD
+Error| #F44336
+Success| #4CAF50
+
+Support both:
+
+- Classic Light Theme.
+- Classic Dark Theme.
+
+The dark theme should retain the same traditional Android Material 1 visual language.
+
+Do not use dynamic colors, automatic Material You palettes, or Android 12 system color extraction.
+
+D. Android theme configuration
+
+Create traditional XML theme resources.
+
+Example "res/values/styles.xml":
+
+<resources>
+
+    <style name="AppTheme"
+        parent="@android:style/Theme.Material.Light.NoActionBar">
+
+        <item name="android:colorPrimary">#3F51B5</item>
+        <item name="android:colorPrimaryDark">#303F9F</item>
+        <item name="android:colorAccent">#FF4081</item>
+
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#303F9F</item>
+
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+    </style>
+
+</resources>
+
+Create a corresponding dark theme in "res/values-night/" where practical.
+
+Customize the theme without requiring APIs above the minimum SDK.
+
+E. UI design references
+
+Use the following visual inspiration:
+
+- Android 5.0 Lollipop system applications.
+- Android 6.0 Marshmallow settings screens.
+- Android 7.0 Nougat file management applications.
+- Android 8.0 Oreo traditional application interfaces.
+- Older desktop DVD authoring applications adapted to a mobile screen.
+
+The result should look like a traditional Android application, not a website or modern tablet dashboard.
+
+---
+
+3. Main authoring engines
+
+A. DVD-Audio Author Engine
+
+Original project:
+
+https://github.com/fabnicol/dvda-author
+
+Use the original "dvda-author" source code as the foundation for DVD-Audio authoring.
+
+Required features:
+
+- DVD-Audio disc structure generation.
+- AUDIO_TS directory management.
+- Audio group creation.
+- Track creation and organization.
+- WAV support.
+- FLAC support.
+- AIFF support.
+- PCM audio processing.
+- Multichannel audio support.
+- Stereo audio support.
+- Up to 5.1-channel authoring where supported.
+- DVD-Audio metadata management.
+- Album and artist information.
+- Track titles.
+- Track ordering.
+- Audio sample-rate validation.
+- Audio bit-depth validation.
+- Disc capacity estimation.
+- DVD-Audio output validation.
+
+Investigate the upstream implementation before porting it to Android.
+
+MLP encoding and decoding must be treated as an advanced, experimental feature. Do not advertise unsupported functionality.
+
+B. DVD-Video Authoring Engine
+
+Original project:
+
+https://github.com/ldo/dvdauthor
+
+Use DVD-Video authoring tools to generate standards-compliant DVD-Video structures.
+
+Required features:
+
+- VIDEO_TS generation.
+- VIDEO_TS.IFO.
+- VIDEO_TS.BUP.
+- VTS_01_0.IFO.
+- VTS_01_0.BUP.
+- VTS_01_1.VOB and additional VOB files.
+- Title-set management.
+- Chapter management.
+- DVD menu generation.
+- Navigation management.
+- Subtitle integration.
+- Multiple audio-track support.
+- PAL and NTSC authoring.
+
+Use appropriate DVD-Video authoring utilities and dependencies, including "spumux" where required.
+
+Do not confuse DVD-Video authoring with DVD-Audio authoring.
+
+C. FFmpeg Engine
+
+Official project:
+
+https://ffmpeg.org/
+
+Integrate FFmpeg using its native libraries.
+
+Required libraries, where applicable:
+
+- libavcodec.so
+- libavformat.so
+- libavutil.so
+- libavfilter.so
+- libswscale.so
+- libswresample.so
+- libavdevice.so
+
+Use FFmpeg for:
+
+- Video conversion.
+- Audio conversion.
+- MPEG-2 video encoding.
+- AC-3 audio encoding.
+- PCM audio processing.
+- Resampling.
+- Audio channel conversion.
+- Aspect-ratio conversion.
+- Frame-rate conversion.
+- Interlacing and deinterlacing.
+- Bitrate configuration.
+- Audio normalization.
+- Video filtering.
+- Media information extraction.
+
+Build compatible Android libraries using the Android NDK.
+
+Check compatibility between the selected FFmpeg release and "dvda-author".
+
+---
+
+4. Native library architecture
+
+Create a native engine using CMake and Android NDK.
+
+Proposed native source organization:
+
+"app/src/main/cpp/"
+
+- CMakeLists.txt
+- native_bridge.cpp
+- dvd_engine.cpp
+- dvd_manager.cpp
+- dvd_video_author.cpp
+- dvd_audio_author.cpp
+- dvd_chapter_manager.cpp
+- dvd_menu_engine.cpp
+- dvd_converter.cpp
+- dvd_iso_engine.cpp
+- dvd_validation.cpp
+- dvd_metadata.cpp
+- dvd_progress.cpp
+- include/
+- ffmpeg/
+- dvdauthor/
+- dvda-author/
+- dependencies/
+
+Build the following Android native libraries:
+
+- "libdvdengine.so"
+- "libdvdvideo.so"
+- "libdvdaudio.so"
+- "libdvdmanager.so"
+- "libdvdconverter.so"
+- "libdvdmenu.so"
+- "libdvdbridge.so"
+
+Use these names as logical native module targets. Keep module boundaries clear.
+
+Provide JNI functions for:
+
+- Initialize authoring engine.
+- Read media information.
+- Add video files.
+- Add audio files.
+- Remove media files.
+- Create a DVD project.
+- Create a DVD title.
+- Create an audio group.
+- Add DVD chapters.
+- Create DVD menus.
+- Convert media.
+- Generate DVD folders.
+- Generate ISO images.
+- Validate output.
+- Report progress.
+- Cancel an operation.
+- Retrieve error messages.
+
+Implement error handling and safe cancellation.
+
+---
+
+5. Android CPU architecture support
+
+Build native binaries for:
+
+- arm64-v8a (required).
+- armeabi-v7a (required).
+- x86_64 (optional for emulator testing).
+
+Use CMake with the Android NDK toolchain.
+
+Requirements:
+
+- Android API 23 minimum.
+- Compatible NDK.
+- C++17.
+- JNI support.
+- ABI-specific native libraries.
+- Correct Android linker configuration.
+
+Do not package incompatible Linux desktop binaries.
+
+---
+
+6. DVD-Video conversion options
+
+Create a complete DVD-Video conversion interface.
+
+Video formats
+
+Input:
+
+- MP4
+- MKV
+- AVI
+- MOV
+- MPEG
+- MPG
+- WMV
+- M4V
+- TS
+
+Output:
+
+- DVD-compliant MPEG-2 video.
+
+Video standards
+
+NTSC
+
+- Resolution: 720×480.
+- Frame rate: 29.97 fps.
+- Optional 23.976 fps source handling.
+- 4:3 aspect ratio.
+- 16:9 aspect ratio.
+- Interlaced or progressive source handling.
+
+PAL
+
+- Resolution: 720×576.
+- Frame rate: 25 fps.
+- 4:3 aspect ratio.
+- 16:9 aspect ratio.
+- Interlaced or progressive source handling.
+
+Video settings
+
+Include:
+
+- Video bitrate.
+- Maximum bitrate.
+- GOP configuration.
+- MPEG-2 profile and level.
+- Pixel format.
+- Frame-rate conversion.
+- Scaling.
+- Deinterlacing.
+- Interlacing.
+- Field order.
+- Letterbox.
+- Pan and scan.
+- Crop.
+- Padding.
+- Quality presets.
+
+Make sure resulting streams meet DVD-Video specifications.
+
+Audio conversion
+
+Support:
+
+- AC-3.
+- DVD-compatible LPCM (16-bit).
+- DCA (DTS), where supported.
+- MPEG Layer II where permitted by the selected standard.
+
+Include:
+
+- Stereo.
+- Mono.
+- 5.1-channel audio where supported.
+- Audio bitrate.
+- Sample rate.
+- Channel layout.
+- Audio delay.
+- Audio normalization.
+- Language selection.
+- Multiple audio tracks.
+
+---
+
+7. DVD-Audio conversion options
+
+Create a separate DVD-Audio conversion interface.
+
+Support:
+
+- WAV.
+- FLAC.
+- AIFF.
+- PCM processing.
+- Stereo.
+- Multichannel.
+- 5.1-channel configurations where supported.
+
+Include configurable:
+
+- Sample rate.
+- Bit depth.
+- Channel layout.
+- Audio group.
+- Track order.
+- Track title.
+- Artist.
+- Album.
+- Track duration.
+- Audio metadata.
+- Output capacity estimate.
+
+Validate each configuration against DVD-Audio format restrictions.
+
+---
+
+8. DVD Chapter Manager
+
+Implement a dedicated chapter editor for DVD-Video.
+
+Features:
+
+- Add chapter.
+- Remove chapter.
+- Rename chapter.
+- Change chapter position.
+- Set chapter timestamp.
+- Import chapter timestamps.
+- Export chapter timestamps.
+- Chapter list.
+- Chapter preview.
+- Automatic chapter creation.
+- Manual chapter placement.
+- Chapter validation.
+
+Use timestamps such as:
+
+"00:00:00.000"
+
+Allow chapters to be organized by title.
+
+DVD-Audio should use its own group and track navigation model instead of applying DVD-Video chapter rules.
+
+---
+
+9. DVD Manager
+
+Build a comprehensive DVD Manager.
+
+Features:
+
+- New DVD project.
+- Open project.
+- Save project.
+- Save As.
+- Project metadata.
+- Video title management.
+- Audio group management.
+- Track management.
+- Chapter management.
+- Menu management.
+- Subtitle management.
+- File management.
+- Project size estimation.
+- DVD capacity estimation.
+- Temporary file management.
+- Build history.
+- Output folder management.
+- Project validation.
+
+Save project configuration in JSON format.
+
+Example project file:
+
+"MyDVDProject.dvdproject"
+
+Retain project information between sessions.
+
+---
+
+10. DVD Menu Editor
+
+Create an interface for designing DVD menus.
+
+Features:
+
+- Main menu.
+- Title menu.
+- Chapter selection menu.
+- Audio group selection.
+- Background image selection.
+- Background video where supported.
+- Thumbnail generation.
+- Menu button creation.
+- Button positioning.
+- Text positioning.
+- Navigation linking.
+- Menu preview.
+
+Create traditional DVD menu templates.
+
+Include support for 4:3 and 16:9 menu layouts.
+
+Use the native DVD authoring tools to generate compatible menu assets and navigation.
+
+---
+
+11. DVD Subtitle Manager
+
+Support:
+
+- SRT import.
+- Subtitle timing.
+- Subtitle editing.
+- Subtitle language selection.
+- Subtitle track management.
+- Subtitle preview.
+- DVD subpicture generation.
+
+Convert subtitles into DVD-compatible subpicture assets using an appropriate authoring workflow.
+
+Validate timing, resolution, and DVD subtitle restrictions.
+
+---
+
+12. Disc Manager and ISO Generator
+
+Create a separate Disc Manager screen.
+
+Display:
+
+- VIDEO_TS directory.
+- AUDIO_TS directory.
+- Generated files.
+- Total project size.
+- Available space.
+- DVD capacity estimate.
+- Output validation.
+- Build status.
+
+Support:
+
+- DVD-5 capacity preset.
+- DVD-9 capacity preset.
+- Custom capacity.
+- ISO output.
+- DVD folder output.
+- Temporary authoring directory.
+
+Generate standards-compatible ISO images using an appropriate UDF/ISO authoring implementation.
+
+Support hybrid DVD-Audio/DVD-Video output only when the selected authoring components and formats are compatible.
+
+Do not claim that an ISO is valid merely because a file was created. Perform structural validation.
+
+Make ISO generation and exporting the primary workflow. Treat USB DVD burning as optional hardware-dependent functionality.
+
+---
+
+13. Traditional Android application screens
+
+Create the application with XML layouts and Activities or Fragments.
+
+Main navigation:
+
+1. Home
+2. DVD-Video
+3. DVD-Audio
+4. Chapters
+5. Menus
+6. Subtitles
+7. Converter
+8. DVD Manager
+9. Build Queue
+10. Settings
+
+Home screen
+
+Use a classic Android Toolbar and traditional navigation.
+
+Display:
+
+- New Project.
+- Open Project.
+- Recent Projects.
+- DVD-Video Authoring.
+- DVD-Audio Authoring.
+- Hybrid Disc Authoring.
+- Build Queue.
+
+Use compact rectangular action cards and traditional Android list items.
+
+DVD-Video screen
+
+Use:
+
+- Traditional tabs.
+- XML form layouts.
+- Standard Spinner controls.
+- EditText fields.
+- CheckBox controls.
+- RadioButton selections.
+- Simple action buttons.
+
+Organize conversion and authoring options into clear sections.
+
+DVD-Audio screen
+
+Use a traditional Android track list with:
+
+- Track number.
+- Filename.
+- Track title.
+- Duration.
+- Channel count.
+- Sample rate.
+- Bit depth.
+
+Include classic Add, Remove, Move Up, and Move Down controls.
+
+Build Queue screen
+
+Display:
+
+- Current task.
+- Conversion progress.
+- Authoring progress.
+- Current filename.
+- Percentage completed.
+- Elapsed time.
+- Estimated remaining time when available.
+- Warnings.
+- Errors.
+- Cancel button.
+
+Use traditional Android ProgressBar widgets.
+
+Long-running operations must remain manageable when the application is in the background. Use a compatible foreground service and persistent notification where required.
+
+Settings screen
+
+Include:
+
+- Light Theme.
+- Dark Theme.
+- Output directory.
+- Temporary directory.
+- FFmpeg information.
+- Native engine information.
+- CPU architecture.
+- Storage usage.
+- Application version.
+- About.
+
+---
+
+14. Storage management
+
+Use Android Storage Access Framework.
+
+Support:
+
+- Import files.
+- Select multiple files.
+- Select project folders.
+- Export DVD folders.
+- Export ISO files.
+- Save project files.
+- Access user-selected storage locations.
+
+Avoid unnecessary storage permissions.
+
+Do not require root access.
+
+Use temporary app-private storage for intermediate files.
+
+Provide cleanup options and verify available space before large conversions.
+
+Use "content://" URIs and persistable URI permissions where appropriate.
+
+Do not assume that every SAF document has a directly accessible filesystem path.
+
+---
+
+15. Application architecture
+
+Separate the project into these layers.
+
+Presentation
+
+- Kotlin Activities.
+- Kotlin Fragments.
+- XML layouts.
+- ViewModels.
+- LiveData or StateFlow.
+- Traditional Android navigation.
+
+Domain
+
+- DVD project models.
+- Authoring use cases.
+- Validation rules.
+- Chapter management.
+- Track management.
+
+Data
+
+- Project repository.
+- JSON persistence.
+- Media metadata.
+- SAF integration.
+
+Native engine
+
+- FFmpeg.
+- DVD-Video authoring.
+- DVD-Audio authoring.
+- ISO generation.
+- Native processing.
+- JNI communication.
+
+Use Kotlin Coroutines and StateFlow for background work and progress reporting.
+
+Do not perform expensive conversion operations on the main UI thread.
+
+Do not introduce Jetpack Compose into the application.
+
+---
+
+16. Android compatibility and dependency rules
+
+The application must build with:
+
+minSdk = 23
+targetSdk = 26
+compileSdk = 30
+
+Runtime compatibility
+
+- Support Android 6.0 and newer.
+- Check runtime permissions on Android 6.0 through Android 10 where required.
+- Prefer SAF instead of broad storage access.
+- Use backward-compatible notification APIs.
+- Handle Android 8.0 background execution restrictions.
+- Use "startForegroundService()" where appropriate on Android 8.0 and newer.
+- Start foreground notifications promptly when required.
+- Avoid Android APIs introduced after API 30 unless guarded.
+- Do not rely on Android 11-only features.
+- Do not require Android 12 or newer APIs.
+
+UI dependency compatibility
+
+Use traditional native XML Views.
+
+Use compatible AndroidX dependencies where needed, such as:
+
+- AndroidX Core.
+- AndroidX Fragment.
+- AndroidX Lifecycle.
+- AndroidX RecyclerView.
+- AndroidX ConstraintLayout.
+
+Do not add Jetpack Compose dependencies.
+
+Do not add Material 3 dependencies.
+
+Do not add dynamic-color dependencies.
+
+Prefer the platform "Theme.Material" framework theme and traditional Android widget styling.
+
+If a support library is needed, pin a version compatible with the selected Android Gradle Plugin and Compile SDK 30.
+
+API verification
+
+Test the application on:
+
+- Android 6.0 (API 23).
+- Android 7.0 (API 24).
+- Android 7.1 (API 25).
+- Android 8.0 (API 26).
+- Android 8.1 (API 27).
+- Android 9 (API 28).
+- Android 10 (API 29).
+- Android 11 (API 30).
+
+Perform basic compatibility testing on newer Android releases too.
+
+---
+
+17. Build system and dependencies
+
+Provide:
+
+- "settings.gradle.kts"
+- Root "build.gradle.kts"
+- App "build.gradle.kts"
+- "gradle.properties"
+- "CMakeLists.txt"
+- AndroidManifest.xml.
+- Kotlin source files.
+- XML layout resources.
+- XML drawable resources.
+- XML theme resources.
+- XML color resources.
+- XML dimension resources.
+- C++ source files.
+- JNI integration.
+- Native dependency build scripts.
+
+Use reproducible dependency versions.
+
+Pin upstream source revisions and document all patches.
+
+Create scripts to build each native dependency in the correct order.
+
+Do not assume desktop Linux build scripts work with Android NDK.
+
+Port missing POSIX functionality and platform-specific code appropriately.
+
+Ensure all dependencies are compatible with the required API levels and old Android UI framework.
+
+---
+
+18. Testing and validation
+
+Implement automated testing for:
+
+- Android application startup.
+- XML layout loading.
+- Activity and Fragment navigation.
+- Native library loading.
+- JNI communication.
+- FFmpeg initialization.
+- Media information extraction.
+- MPEG-2 conversion.
+- AC-3 audio conversion.
+- WAV processing.
+- FLAC processing.
+- Chapter timestamps.
+- Project saving and reopening.
+- VIDEO_TS generation.
+- AUDIO_TS generation.
+- ISO generation.
+- Output validation.
+- Conversion cancellation.
+- Invalid input handling.
+
+Create small test media fixtures.
+
+Use a separate validation process to inspect generated DVD files and verify folder structure and media streams.
+
+Provide clear error messages rather than reporting success after a failed native operation.
+
+Test native libraries on both arm64-v8a and armeabi-v7a.
+
+Run Android compatibility tests against API 23 and API 26 emulators where practical.
+
+---
+
+19. GitHub Actions
+
+Create ".github/workflows/build.yml".
+
+The workflow should:
+
+1. Check out the source code.
+2. Set up the required JDK.
+3. Install Android SDK.
+4. Install Android NDK.
+5. Install CMake.
+6. Build native libraries.
+7. Build the Android application.
+8. Run unit tests.
+9. Run native tests where supported.
+10. Generate a debug APK.
+11. Generate a release APK or AAB.
+12. Upload build artifacts.
+
+Support:
+
+- arm64-v8a.
+- armeabi-v7a.
+- Optional x86_64 emulator builds.
+
+Use SDK 30 as Compile SDK.
+
+Use the exact required SDK configuration throughout CI.
+
+Make build failures visible. Do not suppress important warnings.
+
+---
+
+20. Licensing and open-source compliance
+
+Inspect the license of every upstream project and dependency.
+
+Important sources:
+
+- "dvda-author": GPL-3.0.
+- "dvdauthor": verify the exact source revision and license.
+- FFmpeg: LGPL by default, with optional GPL components.
+
+Do not assume that all components can be combined under one license without review.
+
+Provide:
+
+- LICENSE.
+- THIRD_PARTY_NOTICES.md.
+- THIRD_PARTY_LICENSES/.
+- SOURCE_BUILD_INSTRUCTIONS.md.
+- FFmpeg configuration information.
+- Source revision information.
+- Patch files.
+- Native library build instructions.
+
+Preserve all required license notices and source-distribution obligations.
+
+Do not remove copyright notices from upstream source files.
+
+---
+
+21. Important implementation rules
+
+- Build a real native Android application.
+- Use traditional Android XML layouts and Views.
+- Use classic Android Material Design 1 styling.
+- Do not use WebView.
+- Do not use Jetpack Compose.
+- Do not use Material 3.
+- Do not use Material You.
+- Do not create a modern rounded-card interface.
+- Do not use fake authoring functionality.
+- Do not generate placeholder ".so" libraries.
+- Do not use incompatible desktop Linux binaries.
+- Do not invent FFmpeg functions or DVD authoring APIs.
+- Do not treat empty VIDEO_TS or AUDIO_TS directories as completed DVDs.
+- Do not silently ignore unsupported DVD formats.
+- Do not run conversion operations on the UI thread.
+- Do not require root access.
+- Do not depend on an Internet connection after installation.
+- Implement genuine error handling.
+- Keep video and audio authoring systems separate.
+- Support hybrid authoring only when native implementations have been verified.
+- Do not increase Minimum SDK above 23.
+- Do not increase Target SDK above 26.
+- Do not increase Compile SDK above 30.
+
+When an upstream dependency cannot be built for Android, explain the technical limitation and implement a documented alternative where possible. Do not replace it with a nonfunctional stub.
+
+---
+
+22. Required final deliverables
+
+Generate a complete Android Studio project containing:
+
+1. Full Kotlin application source code.
+2. Classic Android Material Design 1 interface.
+3. Traditional XML layouts.
+4. Native Android Activities and Fragments.
+5. C++ native engine source code.
+6. JNI integration.
+7. FFmpeg Android build configuration.
+8. DVD-Video authoring integration.
+9. DVD-Audio authoring integration.
+10. DVD Manager.
+11. Chapter Manager.
+12. Menu Editor.
+13. Subtitle Manager.
+14. ISO Generator.
+15. CMake configuration.
+16. Gradle Kotlin DSL configuration.
+17. AndroidManifest.xml.
+18. XML themes and drawable resources.
+19. GitHub Actions workflow.
+20. Testing code.
+21. Documentation.
+22. Third-party license notices.
+23. README.md.
+
+The final project must be importable into Android Studio and compile into a working APK.
+
+Development approach
+
+Start by analyzing the original source repositories and identifying Android NDK compatibility issues.
+
+Then:
+
+1. Establish the Android API 23-compatible native dependency build system.
+2. Configure Minimum SDK 23, Target SDK 26, and Compile SDK 30.
+3. Create the classic Android Material Design 1 XML-based interface.
+4. Implement the JNI interface.
+5. Build the native FFmpeg engine.
+6. Port and integrate the DVD authoring engines.
+7. Build the application architecture.
+8. Implement DVD project management.
+9. Integrate each authoring feature.
+10. Perform Android compatibility testing.
+11. Generate the final APK and documentation.
+
+Work incrementally. Provide complete source files with their exact project paths. When the response limit prevents producing the entire project at once, divide implementation into numbered parts and maintain consistent filenames, interfaces, and build configuration.
+
+Prioritize a successfully compiling native engine, a traditional Android interface, and a working basic DVD-Video/DVD-Audio authoring workflow before advanced menu customization and hybrid-disc features.
+
+Do not claim that the project is complete until the application and native libraries have actually passed the specified build and validation tests.

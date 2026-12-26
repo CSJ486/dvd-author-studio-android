@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- Album & Group Metadata Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DVD-Audio Disc Metadata (dvda-author)" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Album Title" />
+            <EditText android:id="@+id/et_audio_album" android:layout_width="match_parent" android:layout_height="48dp" android:hint="Enter album title" android:textColor="?attr/appTextPrimary" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Artist" />
+            <EditText android:id="@+id/et_audio_artist" android:layout_width="match_parent" android:layout_height="48dp" android:hint="Enter artist name" android:textColor="?attr/appTextPrimary" />
+
+            <TextView
+                android:id="@+id/audio_capacity_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="0 tracks · Estimated AUDIO_TS: 0 B"
+                android:textColor="?attr/appTextSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Track Import / Config Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_2"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Default Format Validation" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sample Rate" />
+                    <Spinner android:id="@+id/sp_daudio_rate" android:layout_width="match_parent" android:layout_height="48dp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bit Depth" />
+                    <Spinner android:id="@+id/sp_daudio_bits" android:layout_width="match_parent" android:layout_height="48dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Group (1-9)" />
+                    <EditText android:id="@+id/et_daudio_group" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:text="1" android:textColor="?attr/appTextPrimary" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Channels" />
+                    <Spinner android:id="@+id/sp_daudio_channels" android:layout_width="match_parent" android:layout_height="48dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <CheckBox
+                android:id="@+id/cb_mlp_experimental"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Mark MLP encoding (Experimental / Advanced)"
+                android:textColor="?attr/appTextPrimary" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <Button android:id="@+id/btn_add_audio_saf" style="@style/M1ButtonAccent" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="Add Audio (SAF)" />
+                <Button android:id="@+id/btn_preview_dvda_cmd" style="@style/M1ButtonFlat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CLI Spec" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/grid_2" android:layout_marginBottom="@dimen/grid_1" android:text="Audio Tracks (WAV / FLAC / AIFF / PCM)" />
+
+        <LinearLayout
+            android:id="@+id/audio_tracks_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/audio_tracks_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:padding="@dimen/grid_2"
+            android:text="No DVD-Audio tracks added yet. Use Add Audio (SAF) to pick WAV, FLAC, or AIFF files."
+            android:textColor="?attr/appTextSecondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

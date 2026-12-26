@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DVD Subtitle Manager (spumux)" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Subtitle Language" />
+            <Spinner android:id="@+id/sp_sub_lang" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView android:id="@+id/tv_sub_margin_label" style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Bottom Margin: 24 px" />
+            <SeekBar android:id="@+id/sb_sub_margin" android:layout_width="match_parent" android:layout_height="48dp" android:max="96" android:progress="24" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <Button android:id="@+id/btn_import_srt" style="@style/M1ButtonPrimary" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="Import SRT (SAF)" />
+                <Button android:id="@+id/btn_add_sample_cue" style="@style/M1ButtonFlat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add Cue" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/grid_2" android:layout_marginBottom="@dimen/grid_1" android:text="Subtitle Tracks &amp; Preview" />
+        <LinearLayout android:id="@+id/subtitles_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/subtitles_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:padding="@dimen/grid_2"
+            android:text="No SRT subtitle tracks imported yet. Import a .srt file to parse cues, validate timing, and export spumux XML subpictures."
+            android:textColor="?attr/appTextSecondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

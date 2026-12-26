@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="appBackground" format="color" />
+    <attr name="appSurface" format="color" />
+    <attr name="appSubtleSurface" format="color" />
+    <attr name="appTextPrimary" format="color" />
+    <attr name="appTextSecondary" format="color" />
+    <attr name="appDivider" format="color" />
+    <attr name="appCardBorder" format="color" />
+    <attr name="appDrawerSelectedBg" format="color" />
+    <attr name="appToolbarBg" format="color" />
+    <attr name="appStatusBarBg" format="color" />
+    <attr name="appChipBg" format="color" />
+</resources>

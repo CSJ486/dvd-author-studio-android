@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/appBackground"
+    android:padding="@dimen/grid_2">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+
+        <!-- Project Identity & Mode Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Project &amp; Disc Configuration" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Project Name (.dvdproject)" />
+            <EditText android:id="@+id/et_mgr_name" android:layout_width="match_parent" android:layout_height="48dp" android:textColor="?attr/appTextPrimary" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="ISO Volume Label (max 32 chars)" />
+            <EditText android:id="@+id/et_mgr_label" android:layout_width="match_parent" android:layout_height="48dp" android:textColor="?attr/appTextPrimary" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Disc Mode" />
+            <Spinner android:id="@+id/sp_mgr_mode" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <TextView style="@style/M1FieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Target Capacity Preset" />
+            <Spinner android:id="@+id/sp_mgr_capacity" android:layout_width="match_parent" android:layout_height="48dp" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <Button android:id="@+id/btn_mgr_save" style="@style/M1ButtonPrimary" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:layout_weight="1" android:text="Save" />
+                <Button android:id="@+id/btn_mgr_save_as_saf" style="@style/M1ButtonFlat" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Export JSON" />
+                <Button android:id="@+id/btn_mgr_open_saf" style="@style/M1ButtonFlat" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Open JSON" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Disc Capacity & Directory Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_2"
+            android:background="@drawable/bg_card"
+            android:elevation="@dimen/elevation_card"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Disc Layout &amp; ISO Generator" />
+
+            <ProgressBar
+                android:id="@+id/mgr_capacity_bar"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:progress="1"
+                android:progressTint="@color/md_primary" />
+
+            <TextView android:id="@+id/tv_mgr_capacity_info" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="?attr/appTextPrimary" android:textSize="13sp" />
+            <TextView android:id="@+id/tv_mgr_space_info" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+            <TextView android:id="@+id/tv_mgr_tree" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:fontFamily="monospace" android:textColor="?attr/appTextPrimary" android:textSize="12sp" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <Button android:id="@+id/btn_mgr_validate" style="@style/M1ButtonFlat" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/btn_validate" />
+                <Button android:id="@+id/btn_mgr_build_folders" style="@style/M1ButtonPrimary" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:layout_weight="1" android:text="Build Folders" />
+                <Button android:id="@+id/btn_mgr_build_iso" style="@style/M1ButtonAccent" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Build ISO" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Validation Results Card -->
+        <LinearLayout
+            android:id="@+id/mgr_validation_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/grid_2"
+            android:background="@drawable/bg_card"
+            android:elevation="1dp"
+            android:orientation="vertical"
+            android:padding="@dimen/grid_2">
+
+            <TextView style="@style/M1SectionHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Validation Report" />
+            <TextView android:id="@+id/tv_mgr_validation_report" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Tap Validate to inspect project compliance." android:textColor="?attr/appTextSecondary" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
