@@ -209,7 +209,6 @@ build_compat() {
     mkdir -p "${obj_dir}" "${sysroot}/lib" "${sysroot}/include/compat"
     cp -rf "${COMPAT_DIR}/include/." "${sysroot}/include/compat/"
     "${CC}" -fPIE -fPIC -O2 -Wall -Wextra -Werror \
-        -D__ANDROID_API__="${ANDROID_API}" \
         -I"${sysroot}/include/compat" \
         -c "${COMPAT_DIR}/src/android_compat.c" \
         -o "${obj_dir}/android_compat.o"
@@ -329,7 +328,7 @@ build_ffmpeg() {
             --disable-ffplay \
             --disable-doc \
             --disable-avdevice \
-            --extra-cflags="-I${sysroot}/include -fPIE -O2 -D__ANDROID_API__=${ANDROID_API}" \
+            --extra-cflags="-I${sysroot}/include -fPIE -O2" \
             --extra-ldflags="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
 
         # Verify required encoders and muxer were enabled by configure
@@ -372,7 +371,7 @@ build_dvdauthor() {
         export ac_cv_func_realloc_0_nonnull=yes
         export am_cv_func_iconv=yes
         export am_cv_lib_iconv=no
-        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -include ${sysroot}/include/compat/android_api23_shims.h"
         export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
         export LIBS="-lxml2 -lpng16 -lz -lm -landroid_compat"
@@ -407,7 +406,7 @@ build_dvda_author() {
         export CC CXX AR RANLIB STRIP NM
         export ac_cv_func_malloc_0_nonnull=yes
         export ac_cv_func_realloc_0_nonnull=yes
-        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -DWITHOUT_sox -DWITHOUT_SOX -DWITHOUT_SOX_EXECUTABLE -DHAVE_core_BUILD=1 -DHAVE_OGG_FLAC=1 -D__ANDROID_API__=${ANDROID_API} -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -DWITHOUT_sox -DWITHOUT_SOX -DWITHOUT_SOX_EXECUTABLE -DHAVE_core_BUILD=1 -DHAVE_OGG_FLAC=1 -include ${sysroot}/include/compat/android_api23_shims.h"
         export CFLAGS="-fPIE -O2 -std=gnu99 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-unused-result -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
         export LIBS="-lFLAC -logg -lm -landroid_compat"
