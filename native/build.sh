@@ -617,12 +617,24 @@ build_dvda_author() {
         elif [ ! -x "${bin_path}" ]; then
             bin_path="$(find "${bdir}/src" -maxdepth 2 -type f -name 'dvda-author*' ! -name '*.o' ! -name '*.c' ! -name '*.h' -perm -111 | head -n 1 || true)"
         fi
-        if [ -z "${bin_path}" ] || [ ! -f "${bin_path}" ]; then
-            echo "ERROR: Built dvda-author executable not found under ${bdir}/src"
+        if [ -z "${bin_path}" ] || [ ! -s "${bin_path}" ] || [ ! -x "${bin_path}" ]; then
+            echo "ERROR: Built dvda-author executable missing, empty, or not executable under ${bdir}/src"
             ls -la "${bdir}/src" || true
             exit 1
         fi
-        cp -f "${bin_path}" "${jnilibs}/libdvda_author.so"
+
+        # Install the upstream CLI executable without renaming it into the ABI-specific sysroot bin dir.
+        local staged_bin="${sysroot}/bin/dvda-author"
+        install -D -m 0755 "${bin_path}" "${staged_bin}"
+        if [ ! -s "${staged_bin}" ] || [ ! -x "${staged_bin}" ]; then
+            echo "ERROR: Failed to install ${staged_bin}"
+            exit 1
+        fi
+        echo "Installed standalone dvda-author executable to ${staged_bin}"
+
+        # Android APK packaging copy: ToolRunner.kt loads `libdvda_author.so` from nativeLibraryDir
+        # because Android's jniLibs + useLegacyPackaging=true only extracts `lib*.so` with exec bits.
+        install -D -m 0755 "${bin_path}" "${jnilibs}/libdvda_author.so"
         "${STRIP}" "${jnilibs}/libdvda_author.so"
     )
 }
@@ -649,47 +661,84 @@ build_mkisofs() {
     "${STRIP}" "${jnilibs}/libmkisofs.so"
 }
 
+verify_elf_pie_binary() {
+    local abi="$1"
+    local f="$2"
+    local expected_machine=""
+    case "${abi}" in
+        arm64-v8a) expected_machine="AArch64" ;;
+        x86_64) expected_machine="Advanced Micro Devices X86-64" ;;
+        *)
+            echo "ERROR: Unsupported ABI '${abi}' in verify_elf_pie_binary"
+            exit 1
+            ;;
+    esac
+
+    if [ ! -s "${f}" ]; then
+        echo "ERROR: Missing or empty output binary ${f}"
+        exit 1
+    fi
+    local ehdr
+    ehdr="$("${READELF}" -h "${f}")"
+    if ! grep -q "Machine:[[:space:]]*${expected_machine}$" <<< "${ehdr}"; then
+        echo "ERROR: ${f} ELF machine does not match ${abi} (expected ${expected_machine})"
+        grep -E "Class:|Machine:" <<< "${ehdr}" || true
+        exit 1
+    fi
+    local phdrs
+    phdrs="$("${READELF}" -l -W "${f}")"
+    if ! grep -q "INTERP" <<< "${phdrs}"; then
+        echo "ERROR: ${f} is missing PT_INTERP (must be a PIE executable, not a shared library)"
+        exit 1
+    fi
+    # Check every PT_LOAD segment alignment >= 16384 (0x4000) using wide single-line output
+    local load_aligns load_count=0 bad_align=""
+    load_aligns="$(awk '/^[[:space:]]*LOAD[[:space:]]/{print $NF}' <<< "${phdrs}")"
+    while IFS= read -r a; do
+        [ -z "${a}" ] && continue
+        load_count=$((load_count + 1))
+        if [[ ! "${a}" =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]]; then
+            bad_align="${bad_align} INVALID:${a}"
+            continue
+        fi
+        val=$((a))
+        if [ "${val}" -lt 16384 ]; then
+            bad_align="${bad_align} BAD:${a}"
+        fi
+    done <<< "${load_aligns}"
+    if [ "${load_count}" -eq 0 ]; then
+        echo "ERROR: ${f} has no PT_LOAD segments detected"
+        exit 1
+    fi
+    if [ -n "${bad_align}" ]; then
+        echo "ERROR: ${f} has PT_LOAD alignment < 16384:${bad_align}"
+        exit 1
+    fi
+    local dyn
+    dyn="$("${READELF}" -d "${f}")"
+    if grep -qE "\(RPATH\)|\(RUNPATH\)|/usr/lib" <<< "${dyn}"; then
+        echo "ERROR: ${f} contains unexpected host library path or RPATH/RUNPATH"
+        grep -E "\(NEEDED\)|\(RPATH\)|\(RUNPATH\)" <<< "${dyn}" || true
+        exit 1
+    fi
+    ls -lh "${f}"
+}
+
 verify_abi_outputs() {
     local abi="$1"
-    local jnilibs="$2"
-    echo "=== Verifying PIE executables & 16 KB ELF alignment for ${abi} ==="
+    local sysroot="$2"
+    local jnilibs="$3"
+    echo "=== Verifying PIE executables, architecture, deps & 16 KB ELF alignment for ${abi} ==="
     for tool in libffmpeg.so libffprobe.so libdvdauthor.so libspumux.so libdvda_author.so libmkisofs.so; do
-        local f="${jnilibs}/${tool}"
-        if [ ! -f "${f}" ]; then
-            echo "ERROR: Missing output binary ${f}"
-            exit 1
-        fi
-        local phdrs
-        phdrs="$("${READELF}" -l -W "${f}")"
-        if ! grep -q "INTERP" <<< "${phdrs}"; then
-            echo "ERROR: ${f} is missing PT_INTERP (must be a PIE executable, not a shared library)"
-            exit 1
-        fi
-        # Check every PT_LOAD segment alignment >= 16384 (0x4000) using wide single-line output
-        local load_aligns load_count=0 bad_align=""
-        load_aligns="$(awk '/^[[:space:]]*LOAD[[:space:]]/{print $NF}' <<< "${phdrs}")"
-        while IFS= read -r a; do
-            [ -z "${a}" ] && continue
-            load_count=$((load_count + 1))
-            if [[ ! "${a}" =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]]; then
-                bad_align="${bad_align} INVALID:${a}"
-                continue
-            fi
-            val=$((a))
-            if [ "${val}" -lt 16384 ]; then
-                bad_align="${bad_align} BAD:${a}"
-            fi
-        done <<< "${load_aligns}"
-        if [ "${load_count}" -eq 0 ]; then
-            echo "ERROR: ${f} has no PT_LOAD segments detected"
-            exit 1
-        fi
-        if [ -n "${bad_align}" ]; then
-            echo "ERROR: ${f} has PT_LOAD alignment < 16384:${bad_align}"
-            exit 1
-        fi
-        ls -lh "${f}"
+        verify_elf_pie_binary "${abi}" "${jnilibs}/${tool}"
     done
+
+    local dvda_staged="${sysroot}/bin/dvda-author"
+    if [ ! -x "${dvda_staged}" ]; then
+        echo "ERROR: Standalone dvda-author binary missing or not executable at ${dvda_staged}"
+        exit 1
+    fi
+    verify_elf_pie_binary "${abi}" "${dvda_staged}"
 }
 
 build_for_abi() {
@@ -776,7 +825,7 @@ build_for_abi() {
     build_dvdauthor "${abi}" "${triple}" "${sysroot}" "${jnilibs}"
     build_dvda_author "${abi}" "${triple}" "${sysroot}" "${jnilibs}"
     build_mkisofs "${abi}" "${sysroot}" "${jnilibs}"
-    verify_abi_outputs "${abi}" "${jnilibs}"
+    verify_abi_outputs "${abi}" "${sysroot}" "${jnilibs}"
 }
 
 resolve_sdk_and_ndk

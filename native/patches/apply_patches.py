@@ -352,12 +352,98 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals) {
             flags=re.DOTALL,
         )
 
+        # Fix upstream post-link `mv dvda-author <var>` when destination expands to empty
+        mk, mv_fixed = _fix_dvda_makefile_mv(mk)
+        if mv_fixed:
+            print(f"Patched {mv_fixed} post-link mv rule(s) in {src_mk}")
+
         if "ANDROID_DVDA_MAKEFILE_PATCHED" not in mk:
             mk += "\n# ANDROID_DVDA_MAKEFILE_PATCHED\n"
 
         write_if_changed(src_mk, mk)
 
     print(f"Patched dvda-author at {src_dir}")
+
+
+_DVDA_MV_MARKER = "ANDROID_DVDA_MV_GUARD"
+
+
+def _fix_dvda_makefile_mv(mk: str) -> tuple[str, int]:
+    """Replace fragile `mv dvda-author <dest>` lines in src/Makefile.in safely.
+
+    If `<dest>` expands to empty, keep `src/dvda-author` in place instead of
+    failing with `mv: missing destination file operand`. If `<dest>` is
+    non-empty, create parent directories and install with mode 0755 while
+    preserving non-zero exit status on failure.
+    """
+    lines = mk.splitlines(keepends=True)
+    out: list[str] = []
+    fixed = 0
+    mv_re = re.compile(
+        r"^(?P<indent>[ \t]+)"
+        r"(?P<prefix>[@+-]*)"
+        r"mv(?:\s+-f)?\s+"
+        r"(?P<src>['\"]?(?:\./)?dvda-author(?:\$\(EXEEXT\))?['\"]?)"
+        r"(?P<rest>[^\n]*?)"
+        r"(?P<eol>\r?\n?)$"
+    )
+
+    for line in lines:
+        if _DVDA_MV_MARKER in line:
+            out.append(line)
+            continue
+        m = mv_re.match(line)
+        if not m:
+            out.append(line)
+            continue
+
+        indent = m.group("indent")
+        prefix = m.group("prefix").replace("-", "")
+        src = m.group("src")
+        rest = m.group("rest")
+        eol = m.group("eol") or "\n"
+
+        # Separate trailing chained shell command (`; ...`, `&& ...`, `|| ...`) if present
+        sep_match = re.search(r"\s*(;|&&|\|\|)\s*(.*)$", rest)
+        if sep_match:
+            dest_raw = rest[: sep_match.start()].strip()
+            tail_sep = f" {sep_match.group(1)} {sep_match.group(2)}"
+        else:
+            dest_raw = rest.strip()
+            tail_sep = ""
+
+        # Strip wrapping single/double quotes only when balanced so we can safely double-quote
+        if len(dest_raw) >= 2 and dest_raw[0] == dest_raw[-1] and dest_raw[0] in ("'", '"'):
+            dest_expr = dest_raw[1:-1]
+        else:
+            dest_expr = dest_raw
+
+        src_clean = src.strip("'\"")
+        print(f"Found dvda-author mv rule in src/Makefile.in: {line.strip()}")
+
+        # If destination is literally empty in the template, just validate the built binary.
+        if not dest_expr:
+            replacement = (
+                f"{indent}{prefix}test -s \"{src_clean}\" && test -x \"{src_clean}\""
+                f"{tail_sep} # {_DVDA_MV_MARKER}{eol}"
+            )
+        else:
+            replacement = (
+                f"{indent}{prefix}sh -c 'src=\"{src_clean}\"; dest=\"{dest_expr}\"; "
+                f"test -s \"$$src\" && test -x \"$$src\" || exit 1; "
+                f"if [ -z \"$$dest\" ]; then "
+                f"echo \"INFO: skipping optional post-link install (empty destination); keeping $$src\"; "
+                f"elif [ -d \"$$dest\" ] || [ \"$${{dest%/}}\" != \"$$dest\" ]; then "
+                f"mkdir -p \"$$dest\" && install -m 0755 \"$$src\" \"$$dest/dvda-author\"; "
+                f"else "
+                f"mkdir -p \"$$(dirname \"$$dest\")\" && install -m 0755 \"$$src\" \"$$dest\"; "
+                f"fi'{tail_sep} # {_DVDA_MV_MARKER}{eol}"
+            )
+
+        out.append(replacement)
+        fixed += 1
+
+    return "".join(out), fixed
 
 
 def _rename_schily_getline(text: str) -> tuple[str, int]:
@@ -558,6 +644,151 @@ def _guard_schily_openfd(text: str) -> str:
     )
 
 
+def _guard_struct_def(text: str, struct_name: str, guard_expr: str, marker: str) -> tuple[str, bool]:
+    """Wrap a `struct <name> { ... };` definition in `#if <guard_expr>` if not already guarded."""
+    if marker in text:
+        return text, False
+
+    pattern = re.compile(rf"(?m)^([ \t]*struct[ \t]+{re.escape(struct_name)}[ \t]*\{{)")
+    out: list[str] = []
+    pos = 0
+    changed = False
+    n = len(text)
+
+    while True:
+        m = pattern.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+
+        # Skip matches that sit inside block comments
+        prefix_text = text[: m.start()]
+        last_open = prefix_text.rfind("/*")
+        last_close = prefix_text.rfind("*/")
+        if last_open > last_close:
+            out.append(text[pos : m.end()])
+            pos = m.end()
+            continue
+
+        # Find matching closing brace for the struct body
+        brace_idx = text.find("{", m.start())
+        depth = 0
+        j = brace_idx
+        while j < n:
+            ch = text[j]
+            if ch == "/" and j + 1 < n and text[j + 1] == "*":
+                end_c = text.find("*/", j + 2)
+                j = n if end_c == -1 else end_c + 2
+                continue
+            if ch == "/" and j + 1 < n and text[j + 1] == "/":
+                end_l = text.find("\n", j + 2)
+                j = n if end_l == -1 else end_l + 1
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+
+        if depth != 0:
+            out.append(text[pos : m.end()])
+            pos = m.end()
+            continue
+
+        # Advance past optional whitespace and trailing `;`
+        k = j
+        while k < n and text[k] in " \t\r\n":
+            k += 1
+        if k < n and text[k] == ";":
+            k += 1
+            end_def = k
+            if end_def < n and text[end_def] == "\r":
+                end_def += 1
+            if end_def < n and text[end_def] == "\n":
+                end_def += 1
+            block = text[m.start() : end_def]
+            if not block.endswith("\n"):
+                block += "\n"
+            out.append(text[pos : m.start()])
+            out.append(
+                f"#if {guard_expr} /* {marker} */\n"
+                + block
+                + f"#endif /* {marker} */\n"
+            )
+            pos = end_def
+            changed = True
+        else:
+            out.append(text[pos : m.end()])
+            pos = m.end()
+
+    return "".join(out), changed
+
+
+def _guard_schily_futimens(text: str) -> str:
+    """Ensure libschily/futimens.c fallback does not collide when HAVE_FUTIMENS is defined."""
+    if "ANDROID_FUTIMENS_GUARD" in text or "HAVE_FUTIMENS" in text:
+        return text
+    if not re.search(r"\bfutimens\s*\(", text):
+        return text
+
+    lines = text.splitlines(keepends=True)
+    if_depth = 0
+    in_block_comment = False
+    last_depth0_include_idx: int | None = None
+
+    for idx, line in enumerate(lines):
+        stripped = line.lstrip()
+        if not in_block_comment and stripped.startswith("#"):
+            directive = re.match(r"#\s*([A-Za-z_]+)", stripped)
+            if directive:
+                kw = directive.group(1)
+                if kw in ("if", "ifdef", "ifndef"):
+                    if_depth += 1
+                elif kw == "endif" and if_depth > 0:
+                    if_depth -= 1
+                elif kw == "include" and if_depth == 0:
+                    last_depth0_include_idx = idx
+        pos = 0
+        while pos < len(line):
+            if in_block_comment:
+                end = line.find("*/", pos)
+                if end == -1:
+                    break
+                in_block_comment = False
+                pos = end + 2
+            else:
+                start = line.find("/*", pos)
+                line_comment = line.find("//", pos)
+                if line_comment != -1 and (start == -1 or line_comment < start):
+                    break
+                if start == -1:
+                    break
+                end = line.find("*/", start + 2)
+                if end == -1:
+                    in_block_comment = True
+                    break
+                pos = end + 2
+
+    if last_depth0_include_idx is None:
+        return text
+
+    head = "".join(lines[: last_depth0_include_idx + 1])
+    tail = "".join(lines[last_depth0_include_idx + 1 :])
+    if head and not head.endswith("\n"):
+        head += "\n"
+    if tail and not tail.endswith("\n"):
+        tail += "\n"
+    return (
+        head
+        + "#ifndef HAVE_FUTIMENS /* ANDROID_FUTIMENS_GUARD */\n"
+        + tail
+        + "#endif /* ANDROID_FUTIMENS_GUARD */\n"
+    )
+
+
 def patch_cdrtools(src_dir: Path) -> None:
     joliet = src_dir / "mkisofs" / "joliet.c"
     if joliet.exists():
@@ -581,6 +812,40 @@ def patch_cdrtools(src_dir: Path) -> None:
         if of_new != of_orig:
             write_if_changed(openfd, of_new)
             print(f"Guarded _openfd definition in {openfd}")
+
+    # Guard struct timezone and struct timespec fallback definitions in include/schily/time.h
+    # against Android Bionic (<linux/time.h> _UAPI_LINUX_TIME_H, <bits/timespec.h> _STRUCT_TIMESPEC)
+    # and desktop Linux glibc (__timespec_defined) without breaking legacy platforms.
+    schily_time = src_dir / "include" / "schily" / "time.h"
+    if schily_time.exists():
+        st_orig = schily_time.read_text(encoding="utf-8", errors="replace")
+        st_new, tz_changed = _guard_struct_def(
+            st_orig,
+            "timezone",
+            "!defined(HAVE_STRUCT_TIMEZONE) && !defined(_UAPI_LINUX_TIME_H) && !defined(__DEFINED_struct_timezone)",
+            "ANDROID_TIMEZONE_GUARD",
+        )
+        st_new, ts_changed = _guard_struct_def(
+            st_new,
+            "timespec",
+            "!defined(HAVE_STRUCT_TIMESPEC) && !defined(_STRUCT_TIMESPEC) && !defined(__timespec_defined)",
+            "ANDROID_TIMESPEC_GUARD",
+        )
+        if tz_changed or ts_changed:
+            write_if_changed(schily_time, st_new)
+            print(
+                f"Guarded struct defs in {schily_time} "
+                f"(timezone={tz_changed}, timespec={ts_changed})"
+            )
+
+    # Ensure libschily/futimens.c fallback is skipped when HAVE_FUTIMENS is defined
+    futimens_c = src_dir / "libschily" / "futimens.c"
+    if futimens_c.exists():
+        fu_orig = futimens_c.read_text(encoding="utf-8", errors="replace")
+        fu_new = _guard_schily_futimens(fu_orig)
+        if fu_new != fu_orig:
+            write_if_changed(futimens_c, fu_new)
+            print(f"Guarded fallback futimens() in {futimens_c}")
 
     # Ensure libschily/fconv.c -> cvt.c -> strtod.c always sees HUGE_VAL from <math.h>
     fconv = src_dir / "libschily" / "fconv.c"

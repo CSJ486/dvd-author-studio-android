@@ -97,6 +97,28 @@ endif()
 # Exclude any duplicate diag/standalone mains from mkisofs/ if globbed
 list(FILTER MKISOFS_SRCS EXCLUDE REGEX "/(diag|mkhybrid|devdump|isodump|isoinfo|isovfy|isodebug)\\.c$")
 
+# Feature-detect platform time APIs against the active NDK sysroot
+include(CheckSymbolExists)
+include(CheckCSourceCompiles)
+
+check_symbol_exists(futimens "sys/stat.h" PLATFORM_HAS_FUTIMENS)
+check_symbol_exists(utimensat "sys/stat.h" PLATFORM_HAS_UTIMENSAT)
+check_c_source_compiles(
+    "#include <sys/time.h>\nint main(void) { struct timezone tz = {0, 0}; return tz.tz_minuteswest; }\n"
+    PLATFORM_HAS_STRUCT_TIMEZONE
+)
+check_c_source_compiles(
+    "#include <time.h>\nint main(void) { struct timespec ts = {0, 0}; return (int)ts.tv_sec; }\n"
+    PLATFORM_HAS_STRUCT_TIMESPEC
+)
+
+message(STATUS "Platform time probes: futimens=${PLATFORM_HAS_FUTIMENS}, utimensat=${PLATFORM_HAS_UTIMENSAT}, struct_timezone=${PLATFORM_HAS_STRUCT_TIMEZONE}, struct_timespec=${PLATFORM_HAS_STRUCT_TIMESPEC}")
+
+if(PLATFORM_HAS_FUTIMENS)
+    message(STATUS "Platform provides native futimens(); skipping libschily/futimens.c fallback")
+    list(FILTER LIBSCHILY_SRCS EXCLUDE REGEX "/libschily/futimens\\.c$")
+endif()
+
 # Common include paths: Android xconfig/align/avoffset and API 23 compat headers FIRST
 # Note: Do NOT use BEFORE with multiple arguments — CMake prepends items one-by-one and reverses their order.
 include_directories(
