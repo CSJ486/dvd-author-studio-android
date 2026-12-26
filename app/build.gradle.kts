@@ -1,10 +1,16 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
+
+val hasNdkToolchain: Boolean =
+  System.getenv("ENABLE_NATIVE_BUILD") == "true" ||
+    listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
+      .any { sdkRoot -> File(sdkRoot, "ndk").exists() && File(sdkRoot, "cmake").exists() }
 
 android {
   namespace = "com.example"
@@ -18,6 +24,26 @@ android {
     versionName = "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    if (hasNdkToolchain) {
+      ndk {
+        abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      }
+      externalNativeBuild {
+        cmake {
+          cppFlags += listOf("-std=c++17", "-O2")
+          arguments += listOf("-DANDROID_STL=c++_shared")
+        }
+      }
+    }
+  }
+
+  if (hasNdkToolchain) {
+    externalNativeBuild {
+      cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

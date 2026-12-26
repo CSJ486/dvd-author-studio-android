@@ -71,7 +71,14 @@ class AppContainer(private val appContext: Context) {
                 ensureActive()
 
                 val (files, notes) = IsoBuilderAndValidator.writeAuthoringWorkspace(current, outFolder)
-                val allWarnings = warnings + notes + if (errors.isNotEmpty()) errors else emptyList()
+                val nativeFolderMsg = if (NativeDvdEngine.isNativeLoaded) {
+                    val xml = com.example.data.DvdXmlGenerator.generateDvdAuthorXml(current)
+                    NativeDvdEngine.generateFoldersNative(xml, outFolder.absolutePath)
+                    NativeDvdEngine.validateDirectoryNative(outFolder.absolutePath)
+                } else {
+                    "Native C++ libraries not bundled in this build"
+                }
+                val allWarnings = warnings + notes + listOf(nativeFolderMsg) + if (errors.isNotEmpty()) errors else emptyList()
                 val totalSize = files.sumOf { it.length() }
                 delay(200)
                 ensureActive()
@@ -83,7 +90,7 @@ class AppContainer(private val appContext: Context) {
                         outputPath = outFolder.absolutePath,
                         sizeBytes = totalSize,
                         success = true,
-                        note = if (NativeDvdEngine.isNativeLoaded) "Native engine invoked" else "XML/scripts & structure exported (${files.size} files)"
+                        note = if (NativeDvdEngine.isNativeLoaded) nativeFolderMsg else "XML/scripts & structure exported (${files.size} files)"
                     )
                 )
 

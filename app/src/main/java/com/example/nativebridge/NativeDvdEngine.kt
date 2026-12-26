@@ -3,8 +3,8 @@ package com.example.nativebridge
 import android.os.Build
 
 /**
- * JNI bridge matching app/src/main/cpp/native_bridge.cpp (libdvdbridge.so).
- * Gracefully detects whether NDK-compiled native libraries are packaged in the APK.
+ * JNI bridge matching app/src/main/cpp/native_bridge.cpp (libdvdbridge.so)
+ * plus prebuilt FFmpeg shared libraries packaged in jniLibs.
  */
 object NativeDvdEngine {
 
@@ -15,11 +15,19 @@ object NativeDvdEngine {
         var loaded = false
         var msg = ""
         try {
+            // Load FFmpeg dependencies in topological order when bundled
+            listOf("avutil", "swresample", "swscale", "avcodec", "avformat", "avfilter", "avdevice").forEach { lib ->
+                runCatching { System.loadLibrary(lib) }
+            }
+            // Load native C++ authoring engine modules
+            listOf("dvdengine", "dvdconverter", "dvdvideo", "dvdaudio", "dvdmenu", "dvdmanager").forEach { lib ->
+                runCatching { System.loadLibrary(lib) }
+            }
             System.loadLibrary("dvdbridge")
             loaded = true
-            msg = "Native libdvdbridge.so loaded successfully"
+            msg = "Native C++17 engines & FFmpeg loaded (${getPrimaryAbi()})"
         } catch (e: UnsatisfiedLinkError) {
-            msg = "Native NDK libraries not bundled in this build (compile via Android Studio NDK or GitHub Actions CI)"
+            msg = "Native NDK libraries not bundled in this build (build via GitHub Actions or Android Studio NDK)"
         } catch (t: Throwable) {
             msg = "Native bridge unavailable: ${t.message}"
         }
@@ -37,7 +45,6 @@ object NativeDvdEngine {
         } else {
             "Engine: Kotlin Authoring / Validator + SAF Mode\n" +
                 "Native C++ Libraries: Not bundled in this APK\n" +
-                "Required for full transcoding: libavcodec, libavformat, libavutil, libavfilter, libswscale, libswresample, libdvdvideo (dvdauthor), libdvdaudio (dvda-author)\n" +
                 "Device ABIs: ${getSupportedAbis()}"
         }
     }
@@ -46,7 +53,7 @@ object NativeDvdEngine {
         return if (isNativeLoaded) {
             runCatching { nativeGetFfmpegVersion() }.getOrElse { "Unknown" }
         } else {
-            "FFmpeg native libs not bundled (build with NDK script in native_scripts/build_ffmpeg_android.sh)"
+            "FFmpeg native libs not bundled (compile with .github/scripts/build_all_native.sh)"
         }
     }
 
@@ -56,6 +63,11 @@ object NativeDvdEngine {
         } else {
             true
         }
+    }
+
+    fun generateFoldersNative(dvdAuthorXml: String, outputDir: String): Boolean {
+        if (!isNativeLoaded) return false
+        return runCatching { nativeGenerateDvdFolders(dvdAuthorXml, outputDir) == 0 }.getOrDefault(false)
     }
 
     fun cancelActiveOperation() {
@@ -80,7 +92,6 @@ object NativeDvdEngine {
         }
     }
 
-    // Native declarations matching app/src/main/cpp/native_bridge.cpp
     private external fun nativeInitEngine(): Boolean
     private external fun nativeGetEngineInfo(): String
     private external fun nativeGetFfmpegVersion(): String

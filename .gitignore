@@ -16,4 +16,8 @@
 local.properties
 .env
 debug.keystore
+my-upload-key.jks
 .android-preview/
+.native_build_src/
+app/src/main/cpp/ffmpeg/
+app/src/main/jniLibs/
