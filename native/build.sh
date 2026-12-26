@@ -193,13 +193,33 @@ prepare_all_sources() {
         )
     fi
 
-    if [ ! -f "${SRC_DIR}/dvda-author/configure" ]; then
-        echo "=== Generating configure for dvda-author ==="
+    if [ ! -f "${SRC_DIR}/dvda-author/configure" ] \
+        || [ ! -f "${SRC_DIR}/dvda-author/config.h.in" ] \
+        || grep -qE '^[[:space:]]*(LT_INIT|AM_PROG_LIBTOOL|AC_PROG_LIBTOOL)\b' "${SRC_DIR}/dvda-author/configure"; then
+        echo "=== Regenerating autotools (configure + config.h.in) for dvda-author ==="
         (
             cd "${SRC_DIR}/dvda-author"
-            autoreconf -fi
+            libtoolize --force --copy
+            if [ -d m4 ]; then
+                aclocal --force -I m4
+            else
+                aclocal --force
+            fi
+            autoheader --force
+            autoconf --force
+            if [ -f Makefile.am ]; then
+                automake --add-missing --copy --force-missing
+            fi
         )
         python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvda-author --src "${SRC_DIR}/dvda-author"
+    fi
+    if [ ! -f "${SRC_DIR}/dvda-author/config.h.in" ]; then
+        echo "ERROR: dvda-author config.h.in is still missing after autotools regeneration."
+        exit 1
+    fi
+    if grep -qE '^[[:space:]]*(LT_INIT|AM_PROG_LIBTOOL|AC_PROG_LIBTOOL)\b' "${SRC_DIR}/dvda-author/configure"; then
+        echo "ERROR: dvda-author configure still contains unexpanded libtool macro."
+        exit 1
     fi
     ensure_autotools_aux_files "${SRC_DIR}/dvda-author"
 }
@@ -571,12 +591,16 @@ build_dvda_author() {
         export OGG_CFLAGS="-I${sysroot}/include"
         export OGG_LIBS="-L${sysroot}/lib -logg -lm"
 
-        ./configure \
+        if ! ./configure \
             --host="${triple}" \
             --prefix="${sysroot}" \
             --enable-core-build \
             --without-sox \
-            --without-libiberty
+            --without-libiberty; then
+            echo "=== dvda-author configure failed; tail of config.log ==="
+            tail -n 80 config.log || true
+            exit 1
+        fi
 
         make -j"${JOBS}" -C libfixwav/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
         make -j"${JOBS}" -C libutils/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
