@@ -4,34 +4,49 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if !defined(__LP64__)
+#error "native/mkisofs_cmake/include/align.h targets LP64 Android ABIs (arm64-v8a, x86_64)"
+#endif
+
 #ifndef ALIGN_SHORT
-#define ALIGN_SHORT   ((int)__alignof__(short))
-#define ALIGN_SMASK   (ALIGN_SHORT - 1)
-#define SIZE_SHORT    ((int)sizeof(short))
+/* Plain integer literals so ALIGN_* and SIZE_* work in #if preprocessor expressions */
+#define ALIGN_SHORT   2
+#define ALIGN_SMASK   1
+#define SIZE_SHORT    2
 
-#define ALIGN_INT     ((int)__alignof__(int))
-#define ALIGN_IMASK   (ALIGN_INT - 1)
-#define SIZE_INT      ((int)sizeof(int))
+#define ALIGN_INT     4
+#define ALIGN_IMASK   3
+#define SIZE_INT      4
 
-#define ALIGN_LONG    ((int)__alignof__(long))
-#define ALIGN_LMASK   (ALIGN_LONG - 1)
-#define SIZE_LONG     ((int)sizeof(long))
+#define ALIGN_LONG    8
+#define ALIGN_LMASK   7
+#define SIZE_LONG     8
 
-#define ALIGN_LLONG   ((int)__alignof__(long long))
-#define ALIGN_LLMASK  (ALIGN_LLONG - 1)
-#define SIZE_LLONG    ((int)sizeof(long long))
+#define ALIGN_LLONG   8
+#define ALIGN_LLMASK  7
+#define SIZE_LLONG    8
 
-#define ALIGN_FLOAT   ((int)__alignof__(float))
-#define ALIGN_FMASK   (ALIGN_FLOAT - 1)
-#define SIZE_FLOAT    ((int)sizeof(float))
+#define ALIGN_FLOAT   4
+#define ALIGN_FMASK   3
+#define SIZE_FLOAT    4
 
-#define ALIGN_DOUBLE  ((int)__alignof__(double))
-#define ALIGN_DMASK   (ALIGN_DOUBLE - 1)
-#define SIZE_DOUBLE   ((int)sizeof(double))
+#define ALIGN_DOUBLE  8
+#define ALIGN_DMASK   7
+#define SIZE_DOUBLE   8
 
-#define ALIGN_PTR     ((int)__alignof__(void *))
-#define ALIGN_PMASK   (ALIGN_PTR - 1)
-#define SIZE_PTR      ((int)sizeof(void *))
+#define ALIGN_PTR     8
+#define ALIGN_PMASK   7
+#define SIZE_PTR      8
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(short) == SIZE_SHORT && __alignof__(short) == ALIGN_SHORT, "short");
+_Static_assert(sizeof(int) == SIZE_INT && __alignof__(int) == ALIGN_INT, "int");
+_Static_assert(sizeof(long) == SIZE_LONG && __alignof__(long) == ALIGN_LONG, "long");
+_Static_assert(sizeof(long long) == SIZE_LLONG && __alignof__(long long) == ALIGN_LLONG, "llong");
+_Static_assert(sizeof(float) == SIZE_FLOAT && __alignof__(float) == ALIGN_FLOAT, "float");
+_Static_assert(sizeof(double) == SIZE_DOUBLE && __alignof__(double) == ALIGN_DOUBLE, "double");
+_Static_assert(sizeof(void *) == SIZE_PTR && __alignof__(void *) == ALIGN_PTR, "ptr");
+#endif
 
 #define align_short(x)  ((short *)(((uintptr_t)(x) + ALIGN_SMASK) & ~((uintptr_t)ALIGN_SMASK)))
 #define align_int(x)    ((int *)(((uintptr_t)(x) + ALIGN_IMASK) & ~((uintptr_t)ALIGN_IMASK)))

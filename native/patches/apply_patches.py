@@ -582,6 +582,23 @@ def patch_cdrtools(src_dir: Path) -> None:
             write_if_changed(openfd, of_new)
             print(f"Guarded _openfd definition in {openfd}")
 
+    # Ensure libschily/fconv.c -> cvt.c -> strtod.c always sees HUGE_VAL from <math.h>
+    fconv = src_dir / "libschily" / "fconv.c"
+    if fconv.exists():
+        fc_orig = fconv.read_text(encoding="utf-8", errors="replace")
+        if "ANDROID_MATH_H_PATCH" not in fc_orig:
+            fc_new = re.sub(
+                r'^(#\s*include\s+[<"]schily/mconfig\.h[>"].*\n)',
+                r"\1#include <math.h> /* ANDROID_MATH_H_PATCH */\n",
+                fc_orig,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            if fc_new == fc_orig:
+                fc_new = "/* ANDROID_MATH_H_PATCH */\n#include <math.h>\n" + fc_orig
+            write_if_changed(fconv, fc_new)
+            print(f"Ensured <math.h> is included in {fconv}")
+
     # Guard libport.h basename/dirname declarations against bionic <string.h> / <libgen.h>
     libport = src_dir / "include" / "schily" / "libport.h"
     if libport.exists():
