@@ -40,14 +40,6 @@
 #define HAVE_ICONV_H 1
 #define HAVE_LIBGEN_H 1
 #define HAVE_MATH_H 1
-#define HAVE_ASSERT_H 1
-#define HAVE_SETJMP_H 1
-#define HAVE_DLFCN_H 1
-#define HAVE_PTHREAD_H 1
-#define HAVE_SCHED_H 1
-#define HAVE_PATHS_H 1
-#define HAVE_NETDB_H 1
-#define HAVE_SYSLOG_H 1
 
 #define HAVE_SYS_TYPES_H 1
 #define HAVE_SYS_STAT_H 1
@@ -65,10 +57,6 @@
 #define HAVE_SYS_RESOURCE_H 1
 #define HAVE_SYS_SOCKET_H 1
 #define HAVE_SYS_SYSMACROS_H 1
-#define HAVE_SYS_FILE_H 1
-#define HAVE_SYS_UIO_H 1
-#define HAVE_SYS_UN_H 1
-#define HAVE_SYS_MTIO_H 1
 #define HAVE_NETINET_IN_H 1
 #define HAVE_ARPA_INET_H 1
 
