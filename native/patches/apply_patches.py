@@ -84,7 +84,7 @@ def patch_dvdauthor(src_dir: Path) -> None:
 
 
 def patch_dvda_author(src_dir: Path) -> None:
-    # 1. Strip host /usr/include and /usr/local/include from configure & configure.ac
+    # 1. Strip host /usr/include and /usr/local/include from configure, configure.ac and all Makefile.in
     for rel in ("configure.ac", "configure"):
         f = src_dir / rel
         if f.exists():
@@ -93,6 +93,15 @@ def patch_dvda_author(src_dir: Path) -> None:
             txt = txt.replace("-I/usr/include", "")
             txt = txt.replace("-I/usr/local/include", "")
             write_if_changed(f, txt)
+
+    for f in src_dir.rglob("Makefile.in"):
+        txt = f.read_text(encoding="utf-8", errors="replace")
+        txt = txt.replace("-I/usr/include -I/usr/local/include", "")
+        txt = txt.replace("-I/usr/include", "")
+        txt = txt.replace("-I/usr/local/include", "")
+        txt = re.sub(r"^LDFLAGS\s*:?=.*$", "LDFLAGS ?=", txt, flags=re.MULTILINE)
+        txt = re.sub(r"^CPPFLAGS\s*:=", "CPPFLAGS +=", txt, flags=re.MULTILINE)
+        write_if_changed(f, txt)
 
     # 2. Stub out legacy FFmpeg MLP headers & functions in src/include/mlp.h and src/mlp.c
     mlp_h = src_dir / "src" / "include" / "mlp.h"

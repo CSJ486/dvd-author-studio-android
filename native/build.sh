@@ -206,8 +206,33 @@ build_compat() {
     local abi="$1"
     local sysroot="$2"
     local obj_dir="${BUILD_ROOT}/compat/${abi}"
-    mkdir -p "${obj_dir}" "${sysroot}/lib" "${sysroot}/include/compat"
+    mkdir -p "${obj_dir}" "${sysroot}/lib/pkgconfig" "${sysroot}/include/compat"
     cp -rf "${COMPAT_DIR}/include/." "${sysroot}/include/compat/"
+
+    # Copy NDK zlib headers so they are discoverable in sysroot include
+    if [ -f "${TOOLCHAIN}/sysroot/usr/include/zlib.h" ]; then
+        cp -f "${TOOLCHAIN}/sysroot/usr/include/zlib.h" "${sysroot}/include/"
+    fi
+    if [ -f "${TOOLCHAIN}/sysroot/usr/include/zconf.h" ]; then
+        cp -f "${TOOLCHAIN}/sysroot/usr/include/zconf.h" "${sysroot}/include/"
+    fi
+
+    # Generate standard zlib.pc for pkg-config consumers (libpng.pc, libxml-2.0.pc)
+    cat > "${sysroot}/lib/pkgconfig/zlib.pc" <<EOF
+prefix=${sysroot}
+exec_prefix=\${prefix}
+libdir=\${prefix}/lib
+sharedlibdir=\${prefix}/lib
+includedir=${TOOLCHAIN}/sysroot/usr/include
+
+Name: zlib
+Description: zlib compression library for Android NDK
+Version: 1.3.1
+Requires:
+Libs: -lz
+Cflags: -I\${includedir}
+EOF
+
     "${CC}" -fPIE -fPIC -O2 -Wall -Wextra -Werror \
         -I"${sysroot}/include/compat" \
         -c "${COMPAT_DIR}/src/android_compat.c" \
@@ -375,20 +400,36 @@ build_dvdauthor() {
         export ac_cv_func_realloc_0_nonnull=yes
         export am_cv_func_iconv=yes
         export am_cv_lib_iconv=no
-        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -include ${sysroot}/include/compat/android_api23_shims.h"
+        export CPPFLAGS="-I${sysroot}/include/compat -I${sysroot}/include -I${sysroot}/include/libxml2 -I${sysroot}/include/libpng16 -include ${sysroot}/include/compat/android_api23_shims.h"
         export CFLAGS="-fPIE -O2 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
         export LIBS="-lxml2 -lpng16 -lz -lm -landroid_compat"
+        export LIBPNG_CFLAGS="-I${sysroot}/include/libpng16 -I${sysroot}/include"
+        export LIBPNG_LIBS="-L${sysroot}/lib -lpng16 -lz"
+        export XML_CFLAGS="-I${sysroot}/include/libxml2"
+        export XML_LIBS="-L${sysroot}/lib -lxml2 -lz"
+        export XML_CPPFLAGS="-I${sysroot}/include/libxml2"
 
         "${SRC_DIR}/dvdauthor/configure" \
             --host="${triple}" \
             --prefix="${sysroot}" \
+            --disable-shared \
+            --enable-static \
             --disable-dvdunauthor \
             --enable-default-video-format=ntsc
 
         make -j"${JOBS}" -C src dvdauthor spumux
-        cp -f src/dvdauthor "${jnilibs}/libdvdauthor.so"
-        cp -f src/spumux "${jnilibs}/libspumux.so"
+
+        local dvdauthor_bin="src/dvdauthor"
+        if [ -f "src/.libs/dvdauthor" ]; then
+            dvdauthor_bin="src/.libs/dvdauthor"
+        fi
+        local spumux_bin="src/spumux"
+        if [ -f "src/.libs/spumux" ]; then
+            spumux_bin="src/.libs/spumux"
+        fi
+        cp -f "${dvdauthor_bin}" "${jnilibs}/libdvdauthor.so"
+        cp -f "${spumux_bin}" "${jnilibs}/libspumux.so"
         "${STRIP}" "${jnilibs}/libdvdauthor.so" "${jnilibs}/libspumux.so"
     )
 }
@@ -414,6 +455,10 @@ build_dvda_author() {
         export CFLAGS="-fPIE -O2 -std=gnu99 -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-unused-result -Wno-deprecated-non-prototype"
         export LDFLAGS="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
         export LIBS="-lFLAC -logg -lm -landroid_compat"
+        export FLAC_CFLAGS="-I${sysroot}/include"
+        export FLAC_LIBS="-L${sysroot}/lib -lFLAC -logg -lm"
+        export OGG_CFLAGS="-I${sysroot}/include"
+        export OGG_LIBS="-L${sysroot}/lib -logg -lm"
 
         ./configure \
             --host="${triple}" \
@@ -422,13 +467,19 @@ build_dvda_author() {
             --without-sox \
             --without-libiberty
 
-        make -j"${JOBS}" -C libfixwav/src CC="${CC}" AR="${AR}"
-        make -j"${JOBS}" -C libutils/src CC="${CC}" AR="${AR}"
-        make -j"${JOBS}" -C src CC="${CC}" AR="${AR}" LDFLAGS="${LDFLAGS}"
-        local bin_path
-        bin_path="$(find "${bdir}/src" -maxdepth 2 -type f -name 'dvda-author*' -perm -111 | head -n 1 || true)"
-        if [ -z "${bin_path}" ]; then
+        make -j"${JOBS}" -C libfixwav/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
+        make -j"${JOBS}" -C libutils/src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}"
+        make -j"${JOBS}" -C src CC="${CC}" AR="${AR}" RANLIB="${RANLIB}" LDFLAGS="${LDFLAGS}"
+
+        local bin_path="${bdir}/src/dvda-author"
+        if [ -f "${bdir}/src/.libs/dvda-author" ]; then
+            bin_path="${bdir}/src/.libs/dvda-author"
+        elif [ ! -x "${bin_path}" ]; then
+            bin_path="$(find "${bdir}/src" -maxdepth 2 -type f -name 'dvda-author*' ! -name '*.o' ! -name '*.c' ! -name '*.h' -perm -111 | head -n 1 || true)"
+        fi
+        if [ -z "${bin_path}" ] || [ ! -f "${bin_path}" ]; then
             echo "ERROR: Built dvda-author executable not found under ${bdir}/src"
+            ls -la "${bdir}/src" || true
             exit 1
         fi
         cp -f "${bin_path}" "${jnilibs}/libdvda_author.so"

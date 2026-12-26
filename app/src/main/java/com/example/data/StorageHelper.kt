@@ -18,7 +18,10 @@ data class FreeSpaceCheck(
     val hasRecommendedSpace: Boolean,
     val hasMinimumSpace: Boolean,
     val message: String
-)
+) {
+    val hasRec: Boolean get() = hasRecommendedSpace
+    val hasMin: Boolean get() = hasMinimumSpace
+}
 
 class StorageHelper(private val context: Context) {
 

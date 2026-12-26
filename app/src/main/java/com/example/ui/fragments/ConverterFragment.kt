@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.Formatters
@@ -61,7 +60,7 @@ class ConverterFragment : Fragment() {
         }
 
     private val exportConvertedLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destUri ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument()) { destUri ->
             if (destUri == null) return@registerForActivityResult
             val out = lastConvertedFile ?: return@registerForActivityResult
             val ok = app.storage.exportFileToUri(out, destUri)
@@ -112,15 +111,13 @@ class ConverterFragment : Fragment() {
             exportConvertedLauncher.launch(out.name)
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.queueState.collect { q ->
-                    pb.progress = q.progressPercent
-                    tvStatus.text = q.stageLabel
-                    btnExport.visibility = if (q.status == JobStatus.COMPLETED && lastConvertedFile?.exists() == true) {
-                        View.VISIBLE
-                    } else View.GONE
-                }
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.queueState.collect { q ->
+                pb.progress = q.progressPercent
+                tvStatus.text = q.stageLabel
+                btnExport.visibility = if (q.status == JobStatus.COMPLETED && lastConvertedFile?.exists() == true) {
+                    View.VISIBLE
+                } else View.GONE
             }
         }
     }

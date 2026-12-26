@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.AudioTrack
@@ -181,18 +180,16 @@ class DvdAudioFragment : Fragment() {
             Toast.makeText(requireContext(), "Started DVD-Audio build in foreground service", Toast.LENGTH_SHORT).show()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    if (!etAlbum.hasFocus() && etAlbum.text.toString() != proj.albumTitle) {
-                        etAlbum.setText(proj.albumTitle)
-                    }
-                    if (!etArtist.hasFocus() && etArtist.text.toString() != proj.albumArtist) {
-                        etArtist.setText(proj.albumArtist)
-                    }
-                    cbHybrid.isChecked = proj.hybridVideoTs
-                    renderTracks(view, proj.audioTracks)
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                if (!etAlbum.hasFocus() && etAlbum.text.toString() != proj.albumTitle) {
+                    etAlbum.setText(proj.albumTitle)
                 }
+                if (!etArtist.hasFocus() && etArtist.text.toString() != proj.albumArtist) {
+                    etArtist.setText(proj.albumArtist)
+                }
+                cbHybrid.isChecked = proj.hybridVideoTs
+                renderTracks(view, proj.audioTracks)
             }
         }
         updateRateCheck()

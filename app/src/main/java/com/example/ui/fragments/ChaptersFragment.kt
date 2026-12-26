@@ -19,7 +19,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.MainActivity
@@ -62,7 +61,7 @@ class ChaptersFragment : Fragment() {
         }
 
     private val exportChaptersLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
             val tid = selectedTitleId ?: return@registerForActivityResult
             val lines = app.project.value.chapters.filter { it.titleId == tid }
@@ -168,24 +167,22 @@ class ChaptersFragment : Fragment() {
             exportChaptersLauncher.launch("chapters.txt")
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    val titles = proj.videoTitles
-                    if (titles.isEmpty()) {
-                        selectedTitleId = null
-                        UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
-                    } else {
-                        val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
-                        selectedTitleId = titles[idx].id
-                        UiHelpers.bindStringListSpinner(
-                            spTitle,
-                            titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
-                            idx
-                        )
-                    }
-                    renderChaptersList(view)
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                val titles = proj.videoTitles
+                if (titles.isEmpty()) {
+                    selectedTitleId = null
+                    UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
+                } else {
+                    val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
+                    selectedTitleId = titles[idx].id
+                    UiHelpers.bindStringListSpinner(
+                        spTitle,
+                        titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
+                        idx
+                    )
                 }
+                renderChaptersList(view)
             }
         }
     }

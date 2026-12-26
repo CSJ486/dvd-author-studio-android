@@ -17,7 +17,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.data.MenuAndSubtitleRenderer
@@ -126,18 +125,16 @@ class VideoMenuTabFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    if (!etTitle.hasFocus() && etTitle.text.toString() != proj.menuConfig.backgroundTitle) {
-                        etTitle.setText(proj.menuConfig.backgroundTitle)
-                    }
-                    if (!etSub.hasFocus() && etSub.text.toString() != proj.menuConfig.backgroundSubtitle) {
-                        etSub.setText(proj.menuConfig.backgroundSubtitle)
-                    }
-                    refreshButtonsList(proj.menuConfig.buttons)
-                    renderPreview()
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                if (!etTitle.hasFocus() && etTitle.text.toString() != proj.menuConfig.backgroundTitle) {
+                    etTitle.setText(proj.menuConfig.backgroundTitle)
                 }
+                if (!etSub.hasFocus() && etSub.text.toString() != proj.menuConfig.backgroundSubtitle) {
+                    etSub.setText(proj.menuConfig.backgroundSubtitle)
+                }
+                refreshButtonsList(proj.menuConfig.buttons)
+                renderPreview()
             }
         }
     }

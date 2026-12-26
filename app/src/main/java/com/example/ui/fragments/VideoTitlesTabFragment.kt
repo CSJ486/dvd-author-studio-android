@@ -16,7 +16,6 @@ import androidx.cardview.widget.CardView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -166,14 +165,12 @@ class VideoTitlesTabFragment : Fragment() {
             pickVideosLauncher.launch(arrayOf("video/*", "*/*"))
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    adapter.submitList(proj.videoTitles)
-                    emptyCard.visibility = if (proj.videoTitles.isEmpty()) View.VISIBLE else View.GONE
-                    val totalDur = proj.videoTitles.sumOf { it.durationMs }
-                    tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · Drag handle or swipe to delete"
-                }
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                adapter.submitList(proj.videoTitles)
+                emptyCard.visibility = if (proj.videoTitles.isEmpty()) View.VISIBLE else View.GONE
+                val totalDur = proj.videoTitles.sumOf { it.durationMs }
+                tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · Drag handle or swipe to delete"
             }
         }
     }

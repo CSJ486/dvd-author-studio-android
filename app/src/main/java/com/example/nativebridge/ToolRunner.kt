@@ -455,7 +455,11 @@ class ToolRunner(private val context: Context) {
             val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             val br = ((mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L) / 1000L).toInt()
-            val sr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 48000
+            val sr = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                mmr.extractMetadata(38)?.toIntOrNull() ?: 48000
+            } else {
+                48000
+            }
             ProbeResult(durationMs = dur, width = w, height = h, bitrateKbps = br, audioSampleRateHz = sr)
         } catch (_: Throwable) {
             ProbeResult()

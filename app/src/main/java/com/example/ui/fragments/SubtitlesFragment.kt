@@ -20,7 +20,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.data.MenuAndSubtitleRenderer
@@ -148,24 +147,22 @@ class SubtitlesFragment : Fragment() {
                 .show()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    val titles = proj.videoTitles
-                    if (titles.isEmpty()) {
-                        selectedTitleId = null
-                        UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
-                    } else {
-                        val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
-                        selectedTitleId = titles[idx].id
-                        UiHelpers.bindStringListSpinner(
-                            spTitle,
-                            titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
-                            idx
-                        )
-                    }
-                    renderTracks(view)
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                val titles = proj.videoTitles
+                if (titles.isEmpty()) {
+                    selectedTitleId = null
+                    UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
+                } else {
+                    val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
+                    selectedTitleId = titles[idx].id
+                    UiHelpers.bindStringListSpinner(
+                        spTitle,
+                        titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
+                        idx
+                    )
                 }
+                renderTracks(view)
             }
         }
     }

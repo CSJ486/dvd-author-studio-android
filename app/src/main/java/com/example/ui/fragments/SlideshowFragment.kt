@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.ChapterEntry
@@ -169,14 +168,12 @@ class SlideshowFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    val s = proj.slideshow
-                    if (!etTitle.hasFocus() && etTitle.text.toString() != s.titleName) etTitle.setText(s.titleName)
-                    val musicTxt = if (s.backgroundMusicUri.isBlank()) "No background audio" else "Background music attached"
-                    tvSummary.text = "${s.imageUris.size} photo(s) · $musicTxt"
-                }
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                val s = proj.slideshow
+                if (!etTitle.hasFocus() && etTitle.text.toString() != s.titleName) etTitle.setText(s.titleName)
+                val musicTxt = if (s.backgroundMusicUri.isBlank()) "No background audio" else "Background music attached"
+                tvSummary.text = "${s.imageUris.size} photo(s) · $musicTxt"
             }
         }
     }

@@ -76,7 +76,7 @@
                     android:id="@+id/tv_menu_spu_info"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="SPU overlay: <=4 colors, non-anti-aliased PNG verified"
+                    android:text="SPU overlay: &lt;=4 colors, non-anti-aliased PNG verified"
                     android:textColor="?attr/appTextSecondary"
                     android:textSize="11sp" />
             </LinearLayout>

@@ -18,7 +18,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.*
@@ -156,39 +155,37 @@ class VideoSettingsTabFragment : Fragment() {
                 .show()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    val d = proj.videoDefaults
-                    spCap.setSelection(proj.capacityPreset.ordinal)
-                    spOutMode.setSelection(proj.outputMode.ordinal)
-                    spStd.setSelection(d.standard.code)
-                    rgAspect.check(if (d.aspectRatio.startsWith("4:3")) R.id.rb_vs_4_3 else R.id.rb_vs_16_9)
-                    spRes.setSelection(d.resolutionProfile.ordinal)
-                    cbAutoFit.isChecked = d.autoFitBitrate
-                    if (!etVideoKbps.hasFocus()) etVideoKbps.setText(d.videoBitrateKbps.toString())
-                    cbTwoPass.isChecked = d.twoPass
-                    cbDeint.isChecked = d.deinterlace
-                    cbPulldown.isChecked = d.pulldown23976
-                    cbPalSpeedup.isChecked = d.palSpeedup4Pct
-                    cbRemux.isChecked = d.preferRemux
-                    spAudCodec.setSelection(d.audioCodecCode())
-                    cbAudNorm.isChecked = d.audioNormalize
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                val d = proj.videoDefaults
+                spCap.setSelection(proj.capacityPreset.ordinal)
+                spOutMode.setSelection(proj.outputMode.ordinal)
+                spStd.setSelection(d.standard.code)
+                rgAspect.check(if (d.aspectRatio.startsWith("4:3")) R.id.rb_vs_4_3 else R.id.rb_vs_16_9)
+                spRes.setSelection(d.resolutionProfile.ordinal)
+                cbAutoFit.isChecked = d.autoFitBitrate
+                if (!etVideoKbps.hasFocus()) etVideoKbps.setText(d.videoBitrateKbps.toString())
+                cbTwoPass.isChecked = d.twoPass
+                cbDeint.isChecked = d.deinterlace
+                cbPulldown.isChecked = d.pulldown23976
+                cbPalSpeedup.isChecked = d.palSpeedup4Pct
+                cbRemux.isChecked = d.preferRemux
+                spAudCodec.setSelection(d.audioCodecCode())
+                cbAudNorm.isChecked = d.audioNormalize
 
-                    val totalSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
-                    val est = DvdCore.calculateCapacity(
-                        proj.capacityPreset.coreCode,
-                        proj.customCapacityBytes,
-                        totalSec,
-                        d.audioBitrateKbps,
-                        if (proj.subtitles.isNotEmpty()) 32 else 0,
-                        0L,
-                        if (d.autoFitBitrate) 0 else d.videoBitrateKbps
-                    )
-                    val pct = (est.fillRatio * 100.0).toInt().coerceIn(0, 100)
-                    pbCap.progress = pct
-                    tvCap.text = "Est: ${Formatters.formatBytes(est.estimatedBytes)} / ${Formatters.formatBytes(est.discBytes)} ($pct%) · Auto bitrate: ${est.recommendedVideoKbps} kbps"
-                }
+                val totalSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
+                val est = DvdCore.calculateCapacity(
+                    proj.capacityPreset.coreCode,
+                    proj.customCapacityBytes,
+                    totalSec,
+                    d.audioBitrateKbps,
+                    if (proj.subtitles.isNotEmpty()) 32 else 0,
+                    0L,
+                    if (d.autoFitBitrate) 0 else d.videoBitrateKbps
+                )
+                val pct = (est.fillRatio * 100.0).toInt().coerceIn(0, 100)
+                pbCap.progress = pct
+                tvCap.text = "Est: ${Formatters.formatBytes(est.estimatedBytes)} / ${Formatters.formatBytes(est.discBytes)} ($pct%) · Auto bitrate: ${est.recommendedVideoKbps} kbps"
             }
         }
     }

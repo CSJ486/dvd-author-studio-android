@@ -22,7 +22,6 @@ import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.domain.DvdProject
 import com.example.domain.ProjectMode
 import com.example.nativebridge.DvdCore
@@ -116,11 +115,9 @@ class MainActivity : AppCompatActivity() {
 
         drawerFooter.text = "v1.0.0 (GPL-3.0) · ABI: ${DvdCore.getPrimaryAbi()}"
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                container.project.collect { proj ->
-                    drawerSubtitle.text = "${proj.name} · ${proj.mode.label}"
-                }
+        lifecycleScope.launchWhenStarted {
+            container.project.collect { proj ->
+                drawerSubtitle.text = "${proj.name} · ${proj.mode.label}"
             }
         }
 

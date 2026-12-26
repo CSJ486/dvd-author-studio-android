@@ -17,7 +17,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.DvdProject
@@ -46,7 +45,7 @@ class DvdManagerFragment : Fragment() {
         }
     }
 
-    private val exportJsonLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    private val exportJsonLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val ok = app.repository.saveProjectToUri(app.project.value, uri)
         Toast.makeText(requireContext(), if (ok) "Exported project JSON" else "Export failed", Toast.LENGTH_SHORT).show()
@@ -102,12 +101,10 @@ class DvdManagerFragment : Fragment() {
             (requireActivity() as MainActivity).showNewProjectDialog()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.project.collect { proj ->
-                    bindActiveProject(proj, tvName, tvMeta, pbCap, tvCap, etLabel)
-                    refreshLists()
-                }
+        viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            app.project.collect { proj ->
+                bindActiveProject(proj, tvName, tvMeta, pbCap, tvCap, etLabel)
+                refreshLists()
             }
         }
     }

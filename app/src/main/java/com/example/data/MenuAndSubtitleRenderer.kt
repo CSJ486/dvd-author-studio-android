@@ -297,7 +297,7 @@ object MenuAndSubtitleRenderer {
             textSize = fillPaint.textSize
             typeface = fillPaint.typeface
             textAlign = Paint.Align.CENTER
-            style = Paint.Style.STROKE
+            this.style = Paint.Style.STROKE
             strokeWidth = 3f
         }
 
