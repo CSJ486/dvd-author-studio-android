@@ -149,6 +149,7 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals) {
         mk = src_mk.read_text(encoding="utf-8", errors="replace")
 
         mk = re.sub(r"^LDFLAGS\s*:?=.*$", "LDFLAGS ?=", mk, flags=re.MULTILINE)
+        mk = re.sub(r"^CPPFLAGS\s*:=", "CPPFLAGS +=", mk, count=1, flags=re.MULTILINE)
         mk = re.sub(
             r'ifeq "\$\(DEBUG_FLAGS\)" ""\s*\n\s*LDFLAGS \+= -s\s*\nendif',
             "",

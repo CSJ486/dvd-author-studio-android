@@ -1,0 +1,600 @@
+﻿﻿2026-12-26T09:35:36.5909474Z ##[group]Run chmod +x native/build.sh native/patches/apply_patches.py
+chmod +x native/build.sh native/patches/apply_patches.py
+bash native/build.sh
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+Using ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/28.2.13676358
+Using CMAKE_BIN=/usr/local/lib/android/sdk/cmake/3.22.1/bin/cmake
+=== Fetching ffmpeg @ n8.1.2 ===
+ffmpeg resolved commit: 38b88335f99e76ed89ff3c93f877fdefce736c13
+=== Fetching dav1d @ 1.5.1 ===
+dav1d resolved commit: 42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa
+=== Fetching libxml2 @ v2.13.9 ===
+libxml2 resolved commit: 04af2cabb9f859c198b8a553c028a87481199410
+=== Fetching libpng @ v1.6.47 ===
+libpng resolved commit: 872555f4ba910252783af1507f9e7fe1653be252
+=== Fetching libogg @ v1.3.6 ===
+libogg resolved commit: be05b13e98b048f0b5a0f5fa8ce514d56db5f822
+=== Fetching flac @ 1.5.0 ===
+flac resolved commit: 1507800de4b70e21be71f38caa0d9079d0bc6e45
+=== Fetching dvdauthor @ 0.7.2 ===
+dvdauthor resolved commit: e0e0d410ac7617c4d54d15928e60081185b1f119
+=== Fetching dvda-author @ master ===
+dvda-author resolved commit: 1ae6b44bcfb1fe7a8c0577682702bfad726813c7
+=== Using cdrtools bundled inside dvda-author (/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvda-author/cdrtools-3.02) ===
+Patched dvdauthor at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvdauthor
+Patched dvda-author at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvda-author
+Patched cdrtools at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools
+=== Generating configure for dvdauthor ===
+libtoolize: putting auxiliary files in AC_CONFIG_AUX_DIR, 'autotools'.
+libtoolize: copying file 'autotools/ltmain.sh'
+libtoolize: Consider adding 'AC_CONFIG_MACRO_DIRS([m4])' to configure.ac,
+libtoolize: and rerunning libtoolize and aclocal.
+libtoolize: Consider adding '-I m4' to ACLOCAL_AMFLAGS in Makefile.am.
+configure.ac:130: warning: AC_OUTPUT should be used without arguments.
+configure.ac:130: You should run autoupdate.
+configure.ac:7: installing 'autotools/compile'
+configure.ac:7: installing 'autotools/config.guess'
+configure.ac:7: installing 'autotools/config.sub'
+configure.ac:6: installing 'autotools/install-sh'
+configure.ac:6: installing 'autotools/missing'
+src/Makefile.am: installing 'autotools/depcomp'
+=== Building dav1d (arm64-v8a) ===
+DEPRECATION: "pkgconfig" entry is deprecated and should be replaced by "pkg-config"
+The Meson build system
+Version: 1.10.1
+Source dir: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d
+Build dir: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a
+Build type: cross build
+Project name: dav1d
+Project version: 1.5.1
+C compiler for the host machine: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang (clang 19.0.1 "Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)")
+C linker for the host machine: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang ld.lld 19.0.1
+C compiler for the build machine: cc (gcc 15.2.0 "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0")
+C linker for the build machine: cc ld.bfd 2.46
+Build machine cpu family: x86_64
+Build machine cpu: x86_64
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Target machine cpu family: aarch64
+Target machine cpu: aarch64
+Fetching value of define "DAV1D_API_VERSION_MAJOR" : 7 
+Fetching value of define "DAV1D_API_VERSION_MINOR" : 0 
+Fetching value of define "DAV1D_API_VERSION_PATCH" : 0 
+Run-time dependency threads found: YES
+Checking for function "clock_gettime" : YES 
+Checking for function "posix_memalign" : YES 
+Checking for function "memalign" : YES 
+Checking for function "aligned_alloc" : NO 
+Checking for function "fseeko" : YES 
+Library m found: YES
+Check usable header "stdatomic.h" : YES 
+Check usable header "sys/types.h" : YES 
+Check usable header "unistd.h" : YES 
+Check usable header "io.h" : NO 
+Check usable header "pthread_np.h" : NO 
+Checking for function "getopt_long" : YES 
+Checking for function "getauxval" : YES 
+Checking for function "elf_aux_info" : NO 
+Checking for function "pthread_getaffinity_np" with dependency threads: NO 
+Checking for function "pthread_setaffinity_np" with dependency threads: NO 
+Checking for function "pthread_setname_np" with dependency threads: YES 
+Checking for function "pthread_set_name_np" with dependency threads: NO 
+Checking if "_Generic" compiles: YES 
+Compiler for C supports arguments -fvisibility=hidden: YES 
+Compiler for C supports arguments -Wundef: YES 
+Compiler for C supports arguments -Werror=vla: YES 
+Compiler for C supports arguments -Wno-maybe-uninitialized: NO 
+Compiler for C supports arguments -Wno-missing-field-initializers: YES 
+Compiler for C supports arguments -Wno-unused-parameter: YES 
+Compiler for C supports arguments -Wstrict-prototypes: YES 
+Compiler for C supports arguments -Werror=missing-prototypes: YES 
+Compiler for C supports arguments -Wshorten-64-to-32: YES 
+Compiler for C supports arguments -fomit-frame-pointer: YES 
+Compiler for C supports arguments -ffast-math: YES 
+Compiler for C supports arguments -fno-align-functions: YES 
+Checking if "DOTPROD" compiles: YES 
+Checking if "I8MM" compiles: YES 
+Checking if "SVE" compiles: YES 
+Checking if "SVE2" compiles: YES 
+Configuring config.h using configuration
+Found pkg-config: YES (/usr/bin/pkg-config) 2.5.1
+Header "xxhash.h" has symbol "XXH3_createState" : NO 
+Build targets in project: 6
+
+dav1d 1.5.1
+
+  User defined options
+    Cross files    : /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a/android-cross.txt
+    buildtype      : release
+    default_library: static
+    enable_tests   : false
+    enable_tools   : false
+    libdir         : lib
+    prefix         : /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a
+
+Found ninja-1.13.2 at /usr/local/bin/ninja
+ninja: Entering directory `/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a'
+[1/73] Generating include/vcs_version.h with a custom command
+[2/73] Compiling C object src/libdav1d_bitdepth_8.a.p/fg_apply_tmpl.c.o
+[3/73] Compiling C object src/libdav1d_bitdepth_8.a.p/cdef_tmpl.c.o
+[4/73] Compiling C object src/libdav1d_bitdepth_8.a.p/cdef_apply_tmpl.c.o
+[5/73] Compiling C object src/libdav1d_bitdepth_8.a.p/ipred_prepare_tmpl.c.o
+[6/73] Compiling C object src/libdav1d_bitdepth_8.a.p/filmgrain_tmpl.c.o
+[7/73] Compiling C object src/libdav1d_bitdepth_8.a.p/ipred_tmpl.c.o
+[8/73] Compiling C object src/libdav1d_bitdepth_8.a.p/loopfilter_tmpl.c.o
+[9/73] Compiling C object src/libdav1d_bitdepth_8.a.p/itx_tmpl.c.o
+[10/73] Compiling C object src/libdav1d_bitdepth_8.a.p/lf_apply_tmpl.c.o
+[11/73] Compiling C object src/libdav1d_bitdepth_8.a.p/lr_apply_tmpl.c.o
+[12/73] Compiling C object src/libdav1d_bitdepth_8.a.p/looprestoration_tmpl.c.o
+[13/73] Compiling C object src/libdav1d_bitdepth_16.a.p/cdef_apply_tmpl.c.o
+[14/73] Compiling C object src/libdav1d_bitdepth_16.a.p/fg_apply_tmpl.c.o
+[15/73] Compiling C object src/libdav1d_bitdepth_16.a.p/cdef_tmpl.c.o
+[16/73] Compiling C object src/libdav1d_bitdepth_8.a.p/mc_tmpl.c.o
+[17/73] Compiling C object src/libdav1d_bitdepth_16.a.p/ipred_prepare_tmpl.c.o
+[18/73] Compiling C object src/libdav1d_bitdepth_16.a.p/filmgrain_tmpl.c.o
+[19/73] Compiling C object src/libdav1d_bitdepth_16.a.p/ipred_tmpl.c.o
+[20/73] Compiling C object src/libdav1d_bitdepth_16.a.p/loopfilter_tmpl.c.o
+[21/73] Compiling C object src/libdav1d_bitdepth_16.a.p/itx_tmpl.c.o
+[22/73] Compiling C object src/libdav1d_bitdepth_16.a.p/lf_apply_tmpl.c.o
+[23/73] Compiling C object src/libdav1d_bitdepth_16.a.p/lr_apply_tmpl.c.o
+[24/73] Compiling C object src/libdav1d_bitdepth_8.a.p/recon_tmpl.c.o
+[25/73] Compiling C object src/libdav1d_bitdepth_16.a.p/looprestoration_tmpl.c.o
+[26/73] Compiling C object src/libdav1d.a.p/cpu.c.o
+[27/73] Compiling C object src/libdav1d_bitdepth_16.a.p/mc_tmpl.c.o
+[28/73] Compiling C object src/libdav1d.a.p/ctx.c.o
+[29/73] Compiling C object src/libdav1d.a.p/data.c.o
+[30/73] Compiling C object src/libdav1d.a.p/dequant_tables.c.o
+[31/73] Compiling C object src/libdav1d.a.p/getbits.c.o
+[32/73] Compiling C object src/libdav1d.a.p/intra_edge.c.o
+[33/73] Compiling C object src/libdav1d_bitdepth_16.a.p/recon_tmpl.c.o
+[34/73] Compiling C object src/libdav1d.a.p/lf_mask.c.o
+[35/73] Compiling C object src/libdav1d.a.p/itx_1d.c.o
+[36/73] Compiling C object src/libdav1d.a.p/cdf.c.o
+[37/73] Compiling C object src/libdav1d.a.p/log.c.o
+[38/73] Compiling C object src/libdav1d.a.p/lib.c.o
+[39/73] Compiling C object src/libdav1d.a.p/mem.c.o
+[40/73] Compiling C object src/libdav1d.a.p/msac.c.o
+[41/73] Compiling C object src/libdav1d.a.p/pal.c.o
+[42/73] Compiling C object src/libdav1d.a.p/picture.c.o
+[43/73] Compiling C object src/libdav1d.a.p/ref.c.o
+[44/73] Compiling C object src/libdav1d.a.p/qm.c.o
+[45/73] Compiling C object src/libdav1d.a.p/scan.c.o
+[46/73] Compiling C object src/libdav1d.a.p/tables.c.o
+[47/73] Compiling C object src/libdav1d.a.p/refmvs.c.o
+[48/73] Compiling C object src/libdav1d.a.p/obu.c.o
+[49/73] Compiling C object src/libdav1d.a.p/warpmv.c.o
+[50/73] Compiling C object src/libdav1d.a.p/decode.c.o
+[51/73] Compiling C object src/libdav1d.a.p/wedge.c.o
+[52/73] Compiling C object src/libdav1d.a.p/arm_cpu.c.o
+[53/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration_common.S.o
+[54/73] Compiling C object src/libdav1d.a.p/arm_64_msac.S.o
+[55/73] Compiling C object src/libdav1d.a.p/arm_64_refmvs.S.o
+[56/73] Compiling C object src/libdav1d.a.p/arm_64_itx.S.o
+[57/73] Compiling C object src/libdav1d.a.p/arm_64_cdef.S.o
+[58/73] Compiling C object src/libdav1d.a.p/thread_task.c.o
+[59/73] Compiling C object src/libdav1d.a.p/arm_64_filmgrain.S.o
+[60/73] Compiling C object src/libdav1d.a.p/arm_64_loopfilter.S.o
+[61/73] Compiling C object src/libdav1d.a.p/arm_64_ipred.S.o
+[62/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration.S.o
+[63/73] Compiling C object src/libdav1d.a.p/arm_64_cdef16.S.o
+[64/73] Compiling C object src/libdav1d.a.p/arm_64_mc_dotprod.S.o
+[65/73] Compiling C object src/libdav1d.a.p/arm_64_filmgrain16.S.o
+[66/73] Compiling C object src/libdav1d.a.p/arm_64_mc.S.o
+[67/73] Compiling C object src/libdav1d.a.p/arm_64_ipred16.S.o
+[68/73] Compiling C object src/libdav1d.a.p/arm_64_loopfilter16.S.o
+[69/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration16.S.o
+[70/73] Compiling C object src/libdav1d.a.p/arm_64_itx16.S.o
+[71/73] Compiling C object src/libdav1d.a.p/arm_64_mc16_sve.S.o
+[72/73] Compiling C object src/libdav1d.a.p/arm_64_mc16.S.o
+[73/73] Linking static target src/libdav1d.a
+ninja: Entering directory `/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a'
+[1/4] Generating include/vcs_version.h with a custom command
+[1/2] Installing files
+Installing src/libdav1d.a to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/common.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/data.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/dav1d.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/headers.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/picture.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/version.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a/meson-private/dav1d.pc to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig
+=== Building libxml2 (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1") 
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - yes
+-- Found Threads: TRUE  
+-- Found ZLIB: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/23/libz.so (found version "1.3.0.1") 
+-- Performing Test HAVE_ATTRIBUTE_DESTRUCTOR
+-- Performing Test HAVE_ATTRIBUTE_DESTRUCTOR - Success
+-- Looking for include file arpa/inet.h
+-- Looking for include file arpa/inet.h - found
+-- Looking for class
+-- Looking for class - not found
+-- Looking for include file dlfcn.h
+-- Looking for include file dlfcn.h - found
+-- Looking for dlopen in dl
+-- Looking for dlopen in dl - found
+-- Looking for include file dl.h
+-- Looking for include file dl.h - not found
+-- Looking for include file fcntl.h
+-- Looking for include file fcntl.h - found
+-- Looking for fpclass
+-- Looking for fpclass - not found
+-- Looking for ftime
+-- Looking for ftime - not found
+-- Looking for getentropy
+-- Looking for getentropy - not found
+-- Looking for gettimeofday
+-- Looking for gettimeofday - found
+-- Looking for append_history in history
+-- Looking for append_history in history - not found
+-- Looking for readline in readline
+-- Looking for readline in readline - not found
+-- Looking for mmap
+-- Looking for mmap - found
+-- Looking for munmap
+-- Looking for munmap - found
+-- Looking for include file netdb.h
+-- Looking for include file netdb.h - found
+-- Looking for include file netinet/in.h
+-- Looking for include file netinet/in.h - found
+-- Looking for include file poll.h
+-- Looking for include file poll.h - found
+-- Looking for shl_load in dld
+-- Looking for shl_load in dld - not found
+-- Looking for stat
+-- Looking for stat - found
+-- Looking for include file stdint.h
+-- Looking for include file stdint.h - found
+-- Looking for include file sys/mman.h
+-- Looking for include file sys/mman.h - found
+-- Looking for include file sys/random.h
+-- Looking for include file sys/random.h - found
+-- Looking for include file sys/select.h
+-- Looking for include file sys/select.h - found
+-- Looking for include file sys/socket.h
+-- Looking for include file sys/socket.h - found
+-- Looking for include file sys/stat.h
+-- Looking for include file sys/stat.h - found
+-- Looking for include file sys/timeb.h
+-- Looking for include file sys/timeb.h - not found
+-- Looking for include file sys/time.h
+-- Looking for include file sys/time.h - found
+-- Looking for include file unistd.h
+-- Looking for include file unistd.h - found
+-- Performing Test XML_SOCKLEN_T_SOCKLEN_T
+-- Performing Test XML_SOCKLEN_T_SOCKLEN_T - Success
+-- Looking for include file pthread.h
+-- Looking for include file pthread.h - found
+-- Checking for module 'zlib'
+--   Found zlib, version 1.3.1
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libxml2/arm64-v8a
+[1/45] Building C object CMakeFiles/LibXml2.dir/chvalid.c.o
+[2/45] Building C object CMakeFiles/LibXml2.dir/buf.c.o
+[3/45] Building C object CMakeFiles/LibXml2.dir/c14n.c.o
+[4/45] Building C object CMakeFiles/LibXml2.dir/dict.c.o
+[5/45] Building C object CMakeFiles/LibXml2.dir/entities.c.o
+[6/45] Building C object CMakeFiles/LibXml2.dir/catalog.c.o
+[7/45] Building C object CMakeFiles/LibXml2.dir/debugXML.c.o
+[8/45] Building C object CMakeFiles/LibXml2.dir/globals.c.o
+[9/45] Building C object CMakeFiles/LibXml2.dir/error.c.o
+[10/45] Building C object CMakeFiles/LibXml2.dir/encoding.c.o
+[11/45] Building C object CMakeFiles/LibXml2.dir/legacy.c.o
+[12/45] Building C object CMakeFiles/LibXml2.dir/hash.c.o
+[13/45] Building C object CMakeFiles/LibXml2.dir/nanoftp.c.o
+[14/45] Building C object CMakeFiles/LibXml2.dir/nanohttp.c.o
+[15/45] Building C object CMakeFiles/LibXml2.dir/HTMLtree.c.o
+[16/45] Building C object CMakeFiles/LibXml2.dir/list.c.o
+[17/45] Building C object CMakeFiles/LibXml2.dir/parserInternals.c.o
+[18/45] Building C object CMakeFiles/LibXml2.dir/pattern.c.o
+[19/45] Building C object CMakeFiles/LibXml2.dir/SAX.c.o
+[20/45] Building C object CMakeFiles/LibXml2.dir/SAX2.c.o
+[21/45] Building C object CMakeFiles/LibXml2.dir/HTMLparser.c.o
+[22/45] Building C object CMakeFiles/LibXml2.dir/threads.c.o
+[23/45] Building C object CMakeFiles/LibXml2.dir/schematron.c.o
+[24/45] Building C object CMakeFiles/LibXml2.dir/uri.c.o
+[25/45] Building C object CMakeFiles/LibXml2.dir/relaxng.c.o
+[26/45] Building C object CMakeFiles/LibXml2.dir/xinclude.c.o
+[27/45] Building C object CMakeFiles/LibXml2.dir/xlink.c.o
+[28/45] Building C object CMakeFiles/LibXml2.dir/tree.c.o
+[29/45] Building C object CMakeFiles/LibXml2.dir/parser.c.o
+[30/45] Building C object CMakeFiles/LibXml2.dir/xmlmodule.c.o
+[31/45] Building C object CMakeFiles/LibXml2.dir/valid.c.o
+[32/45] Building C object CMakeFiles/LibXml2.dir/xmlmemory.c.o
+[33/45] Building C object CMakeFiles/LibXml2.dir/xmlIO.c.o
+[34/45] Building C object CMakeFiles/LibXml2.dir/xmlsave.c.o
+[35/45] Building C object CMakeFiles/LibXml2.dir/xmlreader.c.o
+[36/45] Building C object CMakeFiles/LibXml2.dir/xmlstring.c.o
+[37/45] Building C object CMakeFiles/LibXml2.dir/xmlregexp.c.o
+[38/45] Building C object CMakeFiles/LibXml2.dir/xmlunicode.c.o
+[39/45] Building C object CMakeFiles/LibXml2.dir/xmlschemastypes.c.o
+[40/45] Building C object CMakeFiles/LibXml2.dir/xpointer.c.o
+[41/45] Building C object CMakeFiles/LibXml2.dir/xzlib.c.o
+[42/45] Building C object CMakeFiles/LibXml2.dir/xmlwriter.c.o
+[43/45] Building C object CMakeFiles/LibXml2.dir/xpath.c.o
+[44/45] Building C object CMakeFiles/LibXml2.dir/xmlschemas.c.o
+[45/45] Linking C static library libxml2.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/c14n.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/catalog.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/chvalid.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/debugXML.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/dict.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/encoding.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/entities.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/globals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/hash.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/HTMLparser.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/HTMLtree.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/list.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/nanoftp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/nanohttp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/parser.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/parserInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/pattern.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/relaxng.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/SAX.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/SAX2.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/schemasInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/schematron.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/threads.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/tree.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/uri.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/valid.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xinclude.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xlink.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlIO.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlautomata.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlerror.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlexports.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlmemory.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlmodule.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlreader.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlregexp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlsave.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlschemas.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlschemastypes.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlstring.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlunicode.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlwriter.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpath.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpathInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpointer.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libxml2.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xml2-config.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xmlcatalog.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xmllint.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/xmllint.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/xmlcatalog.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/meson.build
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlregexp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlmemory.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlautomata.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-hash.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-list.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xlink.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlsave.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-nanohttp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/index.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-HTMLtree.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-catalog.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-pattern.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-tree.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-threads.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpathInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/up.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xinclude.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/style.css
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-c14n.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlschemas.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlIO.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-SAX.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-encoding.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpointer.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlexports.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-entities.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-debugXML.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlunicode.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-relaxng.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-valid.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-schematron.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/meson.build
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlreader.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-globals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xzlib.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpath.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlstring.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-schemasInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlerror.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-SAX2.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/general.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlschemastypes.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/left.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2.devhelp2
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-nanoftp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-parser.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-uri.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlwriter.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/home.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-dict.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/right.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlmodule.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-chvalid.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlversion.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-HTMLparser.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-parserInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-config.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-config-version.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-export.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-export-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlversion.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libxml-2.0.pc
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/xml2-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/aclocal/libxml.m4
+=== Building libpng (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- The ASM compiler identification is Clang with GNU-like command-line
+-- Found assembler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Building for target architecture: aarch64
+-- Found ZLIB: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/23/libz.so (found version "1.3.0.1") 
+-- Found AWK program: /usr/bin/gawk
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libpng/arm64-v8a
+[1/19] Building C object CMakeFiles/png_static.dir/pngmem.c.o
+[2/19] Building C object CMakeFiles/png_static.dir/pngerror.c.o
+[3/19] Building C object CMakeFiles/png_static.dir/pngget.c.o
+[4/19] Building C object CMakeFiles/png_static.dir/pngrio.c.o
+[5/19] Building C object CMakeFiles/png_static.dir/pngpread.c.o
+[6/19] Building C object CMakeFiles/png_static.dir/png.c.o
+[7/19] Building C object CMakeFiles/png_static.dir/pngread.c.o
+[8/19] Building C object CMakeFiles/png_static.dir/pngset.c.o
+[9/19] Building C object CMakeFiles/png_static.dir/pngwio.c.o
+[10/19] Building C object CMakeFiles/png_static.dir/pngtrans.c.o
+[11/19] Building C object CMakeFiles/png_static.dir/pngrutil.c.o
+[12/19] Building C object CMakeFiles/png_static.dir/pngwtran.c.o
+[13/19] Building C object CMakeFiles/png_static.dir/arm/arm_init.c.o
+[14/19] Building C object CMakeFiles/png_static.dir/pngwrite.c.o
+[15/19] Building C object CMakeFiles/png_static.dir/pngrtran.c.o
+[16/19] Building C object CMakeFiles/png_static.dir/arm/filter_neon_intrinsics.c.o
+[17/19] Building C object CMakeFiles/png_static.dir/arm/palette_neon_intrinsics.c.o
+[18/19] Building C object CMakeFiles/png_static.dir/pngwutil.c.o
+[19/19] Linking C static library libpng16.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng16.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/png.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/pngconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/pnglibconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/png.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/pngconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/pnglibconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng16-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man3/libpng.3
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man3/libpngpf.3
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man5/png.5
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libpng.pc
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libpng16.pc
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng16-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng/libpng16.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng/libpng16-release.cmake
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng16.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGTargets.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGTargets-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGConfig.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGConfigVersion.cmake
+=== Building libogg (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Configuring ogg 1.3.6
+-- Looking for include file inttypes.h
+-- Looking for include file inttypes.h - found
+-- Looking for include file stdint.h
+-- Looking for include file stdint.h - found
+-- Looking for include file sys/types.h
+-- Looking for include file sys/types.h - found
+-- Looking for sys/types.h
+-- Looking for sys/types.h - found
+-- Looking for stdint.h
+-- Looking for stdint.h - found
+-- Looking for stddef.h
+-- Looking for stddef.h - found
+-- Check size of int16_t
+-- Check size of int16_t - done
+-- Check size of uint16_t
+-- Check size of uint16_t - done
+-- Check size of u_int16_t
+-- Check size of u_int16_t - done
+-- Check size of int32_t
+-- Check size of int32_t - done
+-- Check size of uint32_t
+-- Check size of uint32_t - done
+-- Check size of u_int32_t
+-- Check size of u_int32_t - done
+-- Check size of int64_t
+-- Check size of int64_t - done
+-- Check size of short
+-- Check size of short - done
+-- Check size of int
+-- Check size of int - done
+-- Check size of long
+-- Check size of long - done
+-- Check size of long long
+-- Check size of long long - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libogg/arm64-v8a
+[1/3] Building C object CMakeFiles/ogg.dir/src/bitwise.c.o
+[2/3] Building C object CMakeFiles/ogg.dir/src/framing.c.o
+[3/3] Linking C static library libogg.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libogg.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/config_types.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/ogg.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/os_types.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggTargets.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggTargets-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggConfig.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggConfigVersion.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/ogg.pc
+=== Building flac (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- The CXX compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1") 
+CMake Error at /usr/local/lib/android/sdk/cmake/3.22.1/share/cmake-3.22/Modules/FindPackageHandleStandardArgs.cmake:230 (message):
+  Could NOT find Ogg (missing: OGG_INCLUDE_DIR OGG_LIBRARY) (found version
+  "1.3.6")
+Call Stack (most recent call first):
+  /usr/local/lib/android/sdk/cmake/3.22.1/share/cmake-3.22/Modules/FindPackageHandleStandardArgs.cmake:594 (_FPHSA_FAILURE_MESSAGE)
+  cmake/FindOgg.cmake:17 (find_package_handle_standard_args)
+  CMakeLists.txt:43 (find_package)
+
+
+-- Configuring incomplete, errors occurred!
+See also "/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/flac/arm64-v8a/CMakeFiles/CMakeOutput.log".
+ERROR: Process completed with exit code 1.

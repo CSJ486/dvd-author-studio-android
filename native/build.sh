@@ -78,7 +78,7 @@ resolve_sdk_and_ndk() {
         exit 1
     fi
 
-    for cmd in git meson ninja nasm autoconf automake libtoolize pkg-config python3 curl tar bzip2; do
+    for cmd in git meson ninja nasm autoconf automake libtoolize flex bison pkg-config python3 curl tar bzip2; do
         if ! command -v "${cmd}" >/dev/null 2>&1; then
             echo "ERROR: Required host tool '${cmd}' is missing."
             exit 1
@@ -269,6 +269,8 @@ cmake_build_static() {
 
     echo "=== Building ${name} (${abi}) ==="
     rm -rf "${bdir}"
+    export PKG_CONFIG_LIBDIR="${sysroot}/lib/pkgconfig"
+    export PKG_CONFIG_PATH="${sysroot}/lib/pkgconfig"
     "${CMAKE_BIN}" -S "${src}" -B "${bdir}" \
         -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
@@ -279,6 +281,7 @@ cmake_build_static() {
         -DCMAKE_INSTALL_PREFIX="${sysroot}" \
         -DCMAKE_INSTALL_LIBDIR="lib" \
         -DCMAKE_PREFIX_PATH="${sysroot}" \
+        -DCMAKE_FIND_ROOT_PATH="${sysroot}" \
         "$@"
     "${CMAKE_BIN}" --build "${bdir}" -j"${JOBS}"
     "${CMAKE_BIN}" --install "${bdir}"
@@ -314,6 +317,7 @@ build_ffmpeg() {
             --strip="${STRIP}" \
             --nm="${NM}" \
             --pkg-config=pkg-config \
+            --pkg-config-flags="--static" \
             --sysroot="${TOOLCHAIN}/sysroot" \
             --enable-static \
             --disable-shared \
@@ -553,11 +557,15 @@ build_for_abi() {
     if [ ! -f "${sysroot}/lib/libFLAC.a" ]; then
         cmake_build_static "flac" "${abi}" "${SRC_DIR}/flac" "${sysroot}" \
             -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_CXXLIBS=OFF \
             -DBUILD_PROGRAMS=OFF \
             -DBUILD_EXAMPLES=OFF \
             -DBUILD_TESTING=OFF \
             -DBUILD_DOCS=OFF \
-            -DWITH_OGG=ON
+            -DINSTALL_MANPAGES=OFF \
+            -DWITH_OGG=ON \
+            -DOGG_INCLUDE_DIR="${sysroot}/include" \
+            -DOGG_LIBRARY="${sysroot}/lib/libogg.a"
     fi
 
     build_ffmpeg "${abi}" "${triple}" "${ffmpeg_arch}" "${ffmpeg_cpu}" "${sysroot}" "${jnilibs}"

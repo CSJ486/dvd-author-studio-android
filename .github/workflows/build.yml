@@ -40,6 +40,8 @@ jobs:
             autoconf \
             automake \
             libtool \
+            flex \
+            bison \
             pkg-config \
             gettext \
             autopoint \
