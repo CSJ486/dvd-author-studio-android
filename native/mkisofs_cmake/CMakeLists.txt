@@ -98,7 +98,8 @@ endif()
 list(FILTER MKISOFS_SRCS EXCLUDE REGEX "/(diag|mkhybrid|devdump|isodump|isoinfo|isovfy|isodebug)\\.c$")
 
 # Common include paths: Android xconfig/align/avoffset and API 23 compat headers FIRST
-include_directories(BEFORE
+# Note: Do NOT use BEFORE with multiple arguments — CMake prepends items one-by-one and reverses their order.
+include_directories(
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${COMPAT_INCLUDE_DIR}"
     "${CDRTOOLS_SRC_DIR}/include"

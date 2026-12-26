@@ -2,6 +2,8 @@
 #define SCHILY_ANDROID_XCONFIG_H
 
 #define PROTOTYPES 1
+#define HAVE_PROTOTYPES 1
+#define HAVE_STDIO_H 1
 #define HAVE_STDARG_H 1
 #define HAVE_STDLIB_H 1
 #define HAVE_STRING_H 1
@@ -62,6 +64,10 @@
 #define HAVE_LONG_LONG 1
 
 /* LP64 data model on arm64-v8a and x86_64 */
+#define BITFIELDS_LTOH 1
+#ifdef __CHAR_UNSIGNED__
+#define CHAR_IS_UNSIGNED 1
+#endif
 #define SIZEOF_CHAR 1
 #define SIZEOF_SHORT_INT 2
 #define SIZEOF_INT 4
@@ -129,9 +135,9 @@
 #define HAVE_MEMMOVE 1
 #define HAVE_MEMCHR 1
 #define HAVE_MEMSET 1
-#define HAVE_BCMP 1
-#define HAVE_BCOPY 1
-#define HAVE_BZERO 1
+#undef HAVE_BCMP
+#undef HAVE_BCOPY
+#undef HAVE_BZERO
 
 #define HAVE_GETCWD 1
 #define HAVE_GETTIMEOFDAY 1
