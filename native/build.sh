@@ -443,6 +443,7 @@ build_dvda_author() {
 
     echo "=== Building dvda-author (${abi}) ==="
     rm -rf "${bdir}"
+    mkdir -p "$(dirname "${bdir}")"
     cp -a "${SRC_DIR}/dvda-author" "${bdir}"
     (
         cd "${bdir}"
