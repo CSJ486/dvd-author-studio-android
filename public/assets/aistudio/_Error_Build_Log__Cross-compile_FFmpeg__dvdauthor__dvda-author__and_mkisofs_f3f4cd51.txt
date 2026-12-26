@@ -1,0 +1,1427 @@
+﻿﻿2026-12-26T09:40:53.4954860Z ##[group]Run chmod +x native/build.sh native/patches/apply_patches.py
+chmod +x native/build.sh native/patches/apply_patches.py
+bash native/build.sh
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+Using ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/28.2.13676358
+Using CMAKE_BIN=/usr/local/lib/android/sdk/cmake/3.22.1/bin/cmake
+=== Fetching ffmpeg @ n8.1.2 ===
+ffmpeg resolved commit: 38b88335f99e76ed89ff3c93f877fdefce736c13
+=== Fetching dav1d @ 1.5.1 ===
+dav1d resolved commit: 42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa
+=== Fetching libxml2 @ v2.13.9 ===
+libxml2 resolved commit: 04af2cabb9f859c198b8a553c028a87481199410
+=== Fetching libpng @ v1.6.47 ===
+libpng resolved commit: 872555f4ba910252783af1507f9e7fe1653be252
+=== Fetching libogg @ v1.3.6 ===
+libogg resolved commit: be05b13e98b048f0b5a0f5fa8ce514d56db5f822
+=== Fetching flac @ 1.5.0 ===
+flac resolved commit: 1507800de4b70e21be71f38caa0d9079d0bc6e45
+=== Fetching dvdauthor @ 0.7.2 ===
+dvdauthor resolved commit: e0e0d410ac7617c4d54d15928e60081185b1f119
+=== Fetching dvda-author @ master ===
+dvda-author resolved commit: 1ae6b44bcfb1fe7a8c0577682702bfad726813c7
+=== Using cdrtools bundled inside dvda-author (/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvda-author/cdrtools-3.02) ===
+Patched dvdauthor at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvdauthor
+Patched dvda-author at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dvda-author
+Patched cdrtools at /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools
+=== Generating configure for dvdauthor ===
+libtoolize: putting auxiliary files in AC_CONFIG_AUX_DIR, 'autotools'.
+libtoolize: copying file 'autotools/ltmain.sh'
+libtoolize: Consider adding 'AC_CONFIG_MACRO_DIRS([m4])' to configure.ac,
+libtoolize: and rerunning libtoolize and aclocal.
+libtoolize: Consider adding '-I m4' to ACLOCAL_AMFLAGS in Makefile.am.
+configure.ac:130: warning: AC_OUTPUT should be used without arguments.
+configure.ac:130: You should run autoupdate.
+configure.ac:7: installing 'autotools/compile'
+configure.ac:7: installing 'autotools/config.guess'
+configure.ac:7: installing 'autotools/config.sub'
+configure.ac:6: installing 'autotools/install-sh'
+configure.ac:6: installing 'autotools/missing'
+src/Makefile.am: installing 'autotools/depcomp'
+=== Building dav1d (arm64-v8a) ===
+DEPRECATION: "pkgconfig" entry is deprecated and should be replaced by "pkg-config"
+The Meson build system
+Version: 1.10.1
+Source dir: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d
+Build dir: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a
+Build type: cross build
+Project name: dav1d
+Project version: 1.5.1
+C compiler for the host machine: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang (clang 19.0.1 "Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)")
+C linker for the host machine: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang ld.lld 19.0.1
+C compiler for the build machine: cc (gcc 15.2.0 "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0")
+C linker for the build machine: cc ld.bfd 2.46
+Build machine cpu family: x86_64
+Build machine cpu: x86_64
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Target machine cpu family: aarch64
+Target machine cpu: aarch64
+Fetching value of define "DAV1D_API_VERSION_MAJOR" : 7 
+Fetching value of define "DAV1D_API_VERSION_MINOR" : 0 
+Fetching value of define "DAV1D_API_VERSION_PATCH" : 0 
+Run-time dependency threads found: YES
+Checking for function "clock_gettime" : YES 
+Checking for function "posix_memalign" : YES 
+Checking for function "memalign" : YES 
+Checking for function "aligned_alloc" : NO 
+Checking for function "fseeko" : YES 
+Library m found: YES
+Check usable header "stdatomic.h" : YES 
+Check usable header "sys/types.h" : YES 
+Check usable header "unistd.h" : YES 
+Check usable header "io.h" : NO 
+Check usable header "pthread_np.h" : NO 
+Checking for function "getopt_long" : YES 
+Checking for function "getauxval" : YES 
+Checking for function "elf_aux_info" : NO 
+Checking for function "pthread_getaffinity_np" with dependency threads: NO 
+Checking for function "pthread_setaffinity_np" with dependency threads: NO 
+Checking for function "pthread_setname_np" with dependency threads: YES 
+Checking for function "pthread_set_name_np" with dependency threads: NO 
+Checking if "_Generic" compiles: YES 
+Compiler for C supports arguments -fvisibility=hidden: YES 
+Compiler for C supports arguments -Wundef: YES 
+Compiler for C supports arguments -Werror=vla: YES 
+Compiler for C supports arguments -Wno-maybe-uninitialized: NO 
+Compiler for C supports arguments -Wno-missing-field-initializers: YES 
+Compiler for C supports arguments -Wno-unused-parameter: YES 
+Compiler for C supports arguments -Wstrict-prototypes: YES 
+Compiler for C supports arguments -Werror=missing-prototypes: YES 
+Compiler for C supports arguments -Wshorten-64-to-32: YES 
+Compiler for C supports arguments -fomit-frame-pointer: YES 
+Compiler for C supports arguments -ffast-math: YES 
+Compiler for C supports arguments -fno-align-functions: YES 
+Checking if "DOTPROD" compiles: YES 
+Checking if "I8MM" compiles: YES 
+Checking if "SVE" compiles: YES 
+Checking if "SVE2" compiles: YES 
+Configuring config.h using configuration
+Found pkg-config: YES (/usr/bin/pkg-config) 2.5.1
+Header "xxhash.h" has symbol "XXH3_createState" : NO 
+Build targets in project: 6
+
+dav1d 1.5.1
+
+  User defined options
+    Cross files    : /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a/android-cross.txt
+    buildtype      : release
+    default_library: static
+    enable_tests   : false
+    enable_tools   : false
+    libdir         : lib
+    prefix         : /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a
+
+Found ninja-1.13.2 at /usr/local/bin/ninja
+ninja: Entering directory `/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a'
+[1/73] Generating include/vcs_version.h with a custom command
+[2/73] Compiling C object src/libdav1d_bitdepth_8.a.p/fg_apply_tmpl.c.o
+[3/73] Compiling C object src/libdav1d_bitdepth_8.a.p/cdef_tmpl.c.o
+[4/73] Compiling C object src/libdav1d_bitdepth_8.a.p/cdef_apply_tmpl.c.o
+[5/73] Compiling C object src/libdav1d_bitdepth_8.a.p/ipred_prepare_tmpl.c.o
+[6/73] Compiling C object src/libdav1d_bitdepth_8.a.p/filmgrain_tmpl.c.o
+[7/73] Compiling C object src/libdav1d_bitdepth_8.a.p/ipred_tmpl.c.o
+[8/73] Compiling C object src/libdav1d_bitdepth_8.a.p/loopfilter_tmpl.c.o
+[9/73] Compiling C object src/libdav1d_bitdepth_8.a.p/itx_tmpl.c.o
+[10/73] Compiling C object src/libdav1d_bitdepth_8.a.p/lf_apply_tmpl.c.o
+[11/73] Compiling C object src/libdav1d_bitdepth_8.a.p/lr_apply_tmpl.c.o
+[12/73] Compiling C object src/libdav1d_bitdepth_8.a.p/looprestoration_tmpl.c.o
+[13/73] Compiling C object src/libdav1d_bitdepth_16.a.p/cdef_apply_tmpl.c.o
+[14/73] Compiling C object src/libdav1d_bitdepth_16.a.p/fg_apply_tmpl.c.o
+[15/73] Compiling C object src/libdav1d_bitdepth_16.a.p/cdef_tmpl.c.o
+[16/73] Compiling C object src/libdav1d_bitdepth_8.a.p/mc_tmpl.c.o
+[17/73] Compiling C object src/libdav1d_bitdepth_16.a.p/ipred_prepare_tmpl.c.o
+[18/73] Compiling C object src/libdav1d_bitdepth_16.a.p/filmgrain_tmpl.c.o
+[19/73] Compiling C object src/libdav1d_bitdepth_16.a.p/ipred_tmpl.c.o
+[20/73] Compiling C object src/libdav1d_bitdepth_16.a.p/loopfilter_tmpl.c.o
+[21/73] Compiling C object src/libdav1d_bitdepth_16.a.p/itx_tmpl.c.o
+[22/73] Compiling C object src/libdav1d_bitdepth_16.a.p/lf_apply_tmpl.c.o
+[23/73] Compiling C object src/libdav1d_bitdepth_16.a.p/lr_apply_tmpl.c.o
+[24/73] Compiling C object src/libdav1d_bitdepth_8.a.p/recon_tmpl.c.o
+[25/73] Compiling C object src/libdav1d_bitdepth_16.a.p/looprestoration_tmpl.c.o
+[26/73] Compiling C object src/libdav1d_bitdepth_16.a.p/mc_tmpl.c.o
+[27/73] Compiling C object src/libdav1d.a.p/cpu.c.o
+[28/73] Compiling C object src/libdav1d.a.p/ctx.c.o
+[29/73] Compiling C object src/libdav1d.a.p/data.c.o
+[30/73] Compiling C object src/libdav1d.a.p/dequant_tables.c.o
+[31/73] Compiling C object src/libdav1d.a.p/getbits.c.o
+[32/73] Compiling C object src/libdav1d.a.p/intra_edge.c.o
+[33/73] Compiling C object src/libdav1d_bitdepth_16.a.p/recon_tmpl.c.o
+[34/73] Compiling C object src/libdav1d.a.p/lf_mask.c.o
+[35/73] Compiling C object src/libdav1d.a.p/itx_1d.c.o
+[36/73] Compiling C object src/libdav1d.a.p/lib.c.o
+[37/73] Compiling C object src/libdav1d.a.p/log.c.o
+[38/73] Compiling C object src/libdav1d.a.p/msac.c.o
+[39/73] Compiling C object src/libdav1d.a.p/mem.c.o
+[40/73] Compiling C object src/libdav1d.a.p/cdf.c.o
+[41/73] Compiling C object src/libdav1d.a.p/pal.c.o
+[42/73] Compiling C object src/libdav1d.a.p/picture.c.o
+[43/73] Compiling C object src/libdav1d.a.p/ref.c.o
+[44/73] Compiling C object src/libdav1d.a.p/qm.c.o
+[45/73] Compiling C object src/libdav1d.a.p/scan.c.o
+[46/73] Compiling C object src/libdav1d.a.p/tables.c.o
+[47/73] Compiling C object src/libdav1d.a.p/obu.c.o
+[48/73] Compiling C object src/libdav1d.a.p/decode.c.o
+[49/73] Compiling C object src/libdav1d.a.p/refmvs.c.o
+[50/73] Compiling C object src/libdav1d.a.p/warpmv.c.o
+[51/73] Compiling C object src/libdav1d.a.p/arm_cpu.c.o
+[52/73] Compiling C object src/libdav1d.a.p/wedge.c.o
+[53/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration_common.S.o
+[54/73] Compiling C object src/libdav1d.a.p/arm_64_msac.S.o
+[55/73] Compiling C object src/libdav1d.a.p/arm_64_refmvs.S.o
+[56/73] Compiling C object src/libdav1d.a.p/arm_64_itx.S.o
+[57/73] Compiling C object src/libdav1d.a.p/arm_64_cdef.S.o
+[58/73] Compiling C object src/libdav1d.a.p/arm_64_filmgrain.S.o
+[59/73] Compiling C object src/libdav1d.a.p/thread_task.c.o
+[60/73] Compiling C object src/libdav1d.a.p/arm_64_loopfilter.S.o
+[61/73] Compiling C object src/libdav1d.a.p/arm_64_ipred.S.o
+[62/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration.S.o
+[63/73] Compiling C object src/libdav1d.a.p/arm_64_cdef16.S.o
+[64/73] Compiling C object src/libdav1d.a.p/arm_64_mc_dotprod.S.o
+[65/73] Compiling C object src/libdav1d.a.p/arm_64_mc.S.o
+[66/73] Compiling C object src/libdav1d.a.p/arm_64_filmgrain16.S.o
+[67/73] Compiling C object src/libdav1d.a.p/arm_64_ipred16.S.o
+[68/73] Compiling C object src/libdav1d.a.p/arm_64_loopfilter16.S.o
+[69/73] Compiling C object src/libdav1d.a.p/arm_64_looprestoration16.S.o
+[70/73] Compiling C object src/libdav1d.a.p/arm_64_itx16.S.o
+[71/73] Compiling C object src/libdav1d.a.p/arm_64_mc16_sve.S.o
+[72/73] Compiling C object src/libdav1d.a.p/arm_64_mc16.S.o
+[73/73] Linking static target src/libdav1d.a
+ninja: Entering directory `/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a'
+[1/4] Generating include/vcs_version.h with a custom command
+[1/2] Installing files
+Installing src/libdav1d.a to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/common.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/data.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/dav1d.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/headers.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/picture.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/dav1d/include/dav1d/version.h to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/dav1d
+Installing /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/dav1d/arm64-v8a/meson-private/dav1d.pc to /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig
+=== Building libxml2 (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1") 
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - yes
+-- Found Threads: TRUE  
+-- Found ZLIB: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/23/libz.so (found version "1.3.0.1") 
+-- Performing Test HAVE_ATTRIBUTE_DESTRUCTOR
+-- Performing Test HAVE_ATTRIBUTE_DESTRUCTOR - Success
+-- Looking for include file arpa/inet.h
+-- Looking for include file arpa/inet.h - found
+-- Looking for class
+-- Looking for class - not found
+-- Looking for include file dlfcn.h
+-- Looking for include file dlfcn.h - found
+-- Looking for dlopen in dl
+-- Looking for dlopen in dl - found
+-- Looking for include file dl.h
+-- Looking for include file dl.h - not found
+-- Looking for include file fcntl.h
+-- Looking for include file fcntl.h - found
+-- Looking for fpclass
+-- Looking for fpclass - not found
+-- Looking for ftime
+-- Looking for ftime - not found
+-- Looking for getentropy
+-- Looking for getentropy - not found
+-- Looking for gettimeofday
+-- Looking for gettimeofday - found
+-- Looking for append_history in history
+-- Looking for append_history in history - not found
+-- Looking for readline in readline
+-- Looking for readline in readline - not found
+-- Looking for mmap
+-- Looking for mmap - found
+-- Looking for munmap
+-- Looking for munmap - found
+-- Looking for include file netdb.h
+-- Looking for include file netdb.h - found
+-- Looking for include file netinet/in.h
+-- Looking for include file netinet/in.h - found
+-- Looking for include file poll.h
+-- Looking for include file poll.h - found
+-- Looking for shl_load in dld
+-- Looking for shl_load in dld - not found
+-- Looking for stat
+-- Looking for stat - found
+-- Looking for include file stdint.h
+-- Looking for include file stdint.h - found
+-- Looking for include file sys/mman.h
+-- Looking for include file sys/mman.h - found
+-- Looking for include file sys/random.h
+-- Looking for include file sys/random.h - found
+-- Looking for include file sys/select.h
+-- Looking for include file sys/select.h - found
+-- Looking for include file sys/socket.h
+-- Looking for include file sys/socket.h - found
+-- Looking for include file sys/stat.h
+-- Looking for include file sys/stat.h - found
+-- Looking for include file sys/timeb.h
+-- Looking for include file sys/timeb.h - not found
+-- Looking for include file sys/time.h
+-- Looking for include file sys/time.h - found
+-- Looking for include file unistd.h
+-- Looking for include file unistd.h - found
+-- Performing Test XML_SOCKLEN_T_SOCKLEN_T
+-- Performing Test XML_SOCKLEN_T_SOCKLEN_T - Success
+-- Looking for include file pthread.h
+-- Looking for include file pthread.h - found
+-- Checking for module 'zlib'
+--   Package 'zlib' not found
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libxml2/arm64-v8a
+[1/45] Building C object CMakeFiles/LibXml2.dir/chvalid.c.o
+[2/45] Building C object CMakeFiles/LibXml2.dir/buf.c.o
+[3/45] Building C object CMakeFiles/LibXml2.dir/c14n.c.o
+[4/45] Building C object CMakeFiles/LibXml2.dir/dict.c.o
+[5/45] Building C object CMakeFiles/LibXml2.dir/entities.c.o
+[6/45] Building C object CMakeFiles/LibXml2.dir/catalog.c.o
+[7/45] Building C object CMakeFiles/LibXml2.dir/debugXML.c.o
+[8/45] Building C object CMakeFiles/LibXml2.dir/globals.c.o
+[9/45] Building C object CMakeFiles/LibXml2.dir/error.c.o
+[10/45] Building C object CMakeFiles/LibXml2.dir/encoding.c.o
+[11/45] Building C object CMakeFiles/LibXml2.dir/legacy.c.o
+[12/45] Building C object CMakeFiles/LibXml2.dir/hash.c.o
+[13/45] Building C object CMakeFiles/LibXml2.dir/nanoftp.c.o
+[14/45] Building C object CMakeFiles/LibXml2.dir/nanohttp.c.o
+[15/45] Building C object CMakeFiles/LibXml2.dir/list.c.o
+[16/45] Building C object CMakeFiles/LibXml2.dir/HTMLtree.c.o
+[17/45] Building C object CMakeFiles/LibXml2.dir/parserInternals.c.o
+[18/45] Building C object CMakeFiles/LibXml2.dir/pattern.c.o
+[19/45] Building C object CMakeFiles/LibXml2.dir/SAX.c.o
+[20/45] Building C object CMakeFiles/LibXml2.dir/SAX2.c.o
+[21/45] Building C object CMakeFiles/LibXml2.dir/HTMLparser.c.o
+[22/45] Building C object CMakeFiles/LibXml2.dir/threads.c.o
+[23/45] Building C object CMakeFiles/LibXml2.dir/schematron.c.o
+[24/45] Building C object CMakeFiles/LibXml2.dir/uri.c.o
+[25/45] Building C object CMakeFiles/LibXml2.dir/relaxng.c.o
+[26/45] Building C object CMakeFiles/LibXml2.dir/xinclude.c.o
+[27/45] Building C object CMakeFiles/LibXml2.dir/xlink.c.o
+[28/45] Building C object CMakeFiles/LibXml2.dir/tree.c.o
+[29/45] Building C object CMakeFiles/LibXml2.dir/parser.c.o
+[30/45] Building C object CMakeFiles/LibXml2.dir/xmlmemory.c.o
+[31/45] Building C object CMakeFiles/LibXml2.dir/xmlmodule.c.o
+[32/45] Building C object CMakeFiles/LibXml2.dir/valid.c.o
+[33/45] Building C object CMakeFiles/LibXml2.dir/xmlIO.c.o
+[34/45] Building C object CMakeFiles/LibXml2.dir/xmlsave.c.o
+[35/45] Building C object CMakeFiles/LibXml2.dir/xmlreader.c.o
+[36/45] Building C object CMakeFiles/LibXml2.dir/xmlstring.c.o
+[37/45] Building C object CMakeFiles/LibXml2.dir/xmlregexp.c.o
+[38/45] Building C object CMakeFiles/LibXml2.dir/xmlunicode.c.o
+[39/45] Building C object CMakeFiles/LibXml2.dir/xmlschemastypes.c.o
+[40/45] Building C object CMakeFiles/LibXml2.dir/xpointer.c.o
+[41/45] Building C object CMakeFiles/LibXml2.dir/xzlib.c.o
+[42/45] Building C object CMakeFiles/LibXml2.dir/xmlwriter.c.o
+[43/45] Building C object CMakeFiles/LibXml2.dir/xpath.c.o
+[44/45] Building C object CMakeFiles/LibXml2.dir/xmlschemas.c.o
+[45/45] Linking C static library libxml2.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/c14n.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/catalog.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/chvalid.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/debugXML.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/dict.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/encoding.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/entities.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/globals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/hash.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/HTMLparser.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/HTMLtree.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/list.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/nanoftp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/nanohttp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/parser.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/parserInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/pattern.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/relaxng.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/SAX.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/SAX2.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/schemasInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/schematron.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/threads.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/tree.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/uri.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/valid.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xinclude.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xlink.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlIO.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlautomata.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlerror.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlexports.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlmemory.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlmodule.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlreader.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlregexp.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlsave.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlschemas.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlschemastypes.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlstring.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlunicode.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlwriter.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpath.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpathInternals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xpointer.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libxml2.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xml2-config.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xmlcatalog.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man1/xmllint.1
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/xmlcatalog.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpathInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2.devhelp2
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlexports.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-uri.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/index.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-threads.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlregexp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlstring.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-catalog.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlversion.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-debugXML.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/right.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-hash.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-chvalid.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xinclude.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xzlib.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-entities.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-HTMLparser.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpointer.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlerror.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/general.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlmemory.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-encoding.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlreader.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-pattern.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlwriter.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-nanoftp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlunicode.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlmodule.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-globals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xpath.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-schematron.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-nanohttp.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlsave.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-list.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlIO.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-SAX2.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/style.css
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-SAX.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlautomata.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-tree.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/up.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-parserInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/home.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-relaxng.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-c14n.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-HTMLtree.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-parser.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xlink.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlschemastypes.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/meson.build
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-xmlschemas.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-schemasInternals.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-valid.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/libxml2-dict.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/devhelp/left.png
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/xmllint.html
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/doc/libxml2/meson.build
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-config.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-config-version.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-export.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/libxml2-2.13.9/libxml2-export-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libxml2/libxml/xmlversion.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libxml-2.0.pc
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/xml2-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/aclocal/libxml.m4
+=== Building libpng (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- The ASM compiler identification is Clang with GNU-like command-line
+-- Found assembler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Building for target architecture: aarch64
+-- Found ZLIB: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/23/libz.so (found version "1.3.0.1") 
+-- Found AWK program: /usr/bin/gawk
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libpng/arm64-v8a
+[1/19] Building C object CMakeFiles/png_static.dir/pngmem.c.o
+[2/19] Building C object CMakeFiles/png_static.dir/pngerror.c.o
+[3/19] Building C object CMakeFiles/png_static.dir/pngget.c.o
+[4/19] Building C object CMakeFiles/png_static.dir/pngrio.c.o
+[5/19] Building C object CMakeFiles/png_static.dir/pngpread.c.o
+[6/19] Building C object CMakeFiles/png_static.dir/png.c.o
+[7/19] Building C object CMakeFiles/png_static.dir/pngread.c.o
+[8/19] Building C object CMakeFiles/png_static.dir/pngset.c.o
+[9/19] Building C object CMakeFiles/png_static.dir/pngwio.c.o
+[10/19] Building C object CMakeFiles/png_static.dir/pngtrans.c.o
+[11/19] Building C object CMakeFiles/png_static.dir/pngrutil.c.o
+[12/19] Building C object CMakeFiles/png_static.dir/pngwtran.c.o
+[13/19] Building C object CMakeFiles/png_static.dir/arm/arm_init.c.o
+[14/19] Building C object CMakeFiles/png_static.dir/pngwrite.c.o
+[15/19] Building C object CMakeFiles/png_static.dir/pngrtran.c.o
+[16/19] Building C object CMakeFiles/png_static.dir/arm/filter_neon_intrinsics.c.o
+[17/19] Building C object CMakeFiles/png_static.dir/arm/palette_neon_intrinsics.c.o
+[18/19] Building C object CMakeFiles/png_static.dir/pngwutil.c.o
+[19/19] Linking C static library libpng16.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng16.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/png.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/pngconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/pnglibconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/png.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/pngconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/libpng16/pnglibconf.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng16-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man3/libpng.3
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man3/libpngpf.3
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/share/man/man5/png.5
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libpng.pc
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/libpng16.pc
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/bin/libpng16-config
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng/libpng16.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng/libpng16-release.cmake
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libpng16.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGTargets.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGTargets-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGConfig.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/PNG/PNGConfigVersion.cmake
+=== Building libogg (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Configuring ogg 1.3.6
+-- Looking for include file inttypes.h
+-- Looking for include file inttypes.h - found
+-- Looking for include file stdint.h
+-- Looking for include file stdint.h - found
+-- Looking for include file sys/types.h
+-- Looking for include file sys/types.h - found
+-- Looking for sys/types.h
+-- Looking for sys/types.h - found
+-- Looking for stdint.h
+-- Looking for stdint.h - found
+-- Looking for stddef.h
+-- Looking for stddef.h - found
+-- Check size of int16_t
+-- Check size of int16_t - done
+-- Check size of uint16_t
+-- Check size of uint16_t - done
+-- Check size of u_int16_t
+-- Check size of u_int16_t - done
+-- Check size of int32_t
+-- Check size of int32_t - done
+-- Check size of uint32_t
+-- Check size of uint32_t - done
+-- Check size of u_int32_t
+-- Check size of u_int32_t - done
+-- Check size of int64_t
+-- Check size of int64_t - done
+-- Check size of short
+-- Check size of short - done
+-- Check size of int
+-- Check size of int - done
+-- Check size of long
+-- Check size of long - done
+-- Check size of long long
+-- Check size of long long - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/libogg/arm64-v8a
+[1/3] Building C object CMakeFiles/ogg.dir/src/bitwise.c.o
+[2/3] Building C object CMakeFiles/ogg.dir/src/framing.c.o
+[3/3] Linking C static library libogg.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libogg.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/config_types.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/ogg.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/ogg/os_types.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggTargets.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggTargets-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggConfig.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/Ogg/OggConfigVersion.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/ogg.pc
+=== Building flac (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- The CXX compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1") 
+-- Found Ogg: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include (found version "1.3.6") 
+-- Performing Test Iconv_IS_BUILT_IN
+-- Performing Test Iconv_IS_BUILT_IN - Failed
+-- Could NOT find Iconv (missing: Iconv_LIBRARY) 
+-- Performing Test HAVE_MBSTATE
+-- Performing Test HAVE_MBSTATE - Success
+-- Performing Test DODEFINE_EXTENSIONS
+-- Performing Test DODEFINE_EXTENSIONS - Success
+-- Looking for byteswap.h
+-- Looking for byteswap.h - found
+-- Looking for inttypes.h
+-- Looking for inttypes.h - found
+-- Looking for stdint.h
+-- Looking for stdint.h - found
+-- Looking for stdbool.h
+-- Looking for stdbool.h - found
+-- Looking for arm_neon.h
+-- Looking for arm_neon.h - found
+-- Looking for x86intrin.h
+-- Looking for x86intrin.h - not found
+-- Looking for fseeko
+-- Looking for fseeko - found
+-- Performing Test HAVE_BSWAP16
+-- Performing Test HAVE_BSWAP16 - Success
+-- Performing Test HAVE_BSWAP32
+-- Performing Test HAVE_BSWAP32 - Success
+-- Performing Test HAVE_LANGINFO_CODESET
+-- Performing Test HAVE_LANGINFO_CODESET - Failed
+-- Performing Test HAVE_WERROR_FLAG
+-- Performing Test HAVE_WERROR_FLAG - Success
+-- Performing Test HAVE_DECL_AFTER_STMT_FLAG
+-- Performing Test HAVE_DECL_AFTER_STMT_FLAG - Success
+-- Performing Test HAVE_STACKREALIGN_FLAG
+-- Performing Test HAVE_STACKREALIGN_FLAG - Success
+-- Performing Test HAVE_WEFFCXX_FLAG
+-- Performing Test HAVE_WEFFCXX_FLAG - Success
+-- Performing Test HAVE_STACK_PROTECTOR_FLAG
+-- Performing Test HAVE_STACK_PROTECTOR_FLAG - Success
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - yes
+-- Found Threads: TRUE  
+-- Looking for cpuid.h
+-- Looking for cpuid.h - not found
+-- Looking for sys/param.h
+-- Looking for sys/param.h - found
+-- Looking for lround
+-- Looking for lround - found
+-- Check CPU architecture is x64
+-- Check CPU architecture is x64 - no
+-- Check CPU architecture is x86
+-- Check CPU architecture is x86 - no
+-- Check CPU architecture is arm64
+-- Check CPU architecture is arm64 - yes
+-- Check whether A64 NEON can be used
+-- Check whether A64 NEON can be used - yes
+-- Performing Test HAVE_ASSOC_MATH
+-- Performing Test HAVE_ASSOC_MATH - Success
+-- Looking for string.h
+-- Looking for string.h - found
+-- Failed to find Gettext libintl (missing: Intl_LIBRARY Intl_INCLUDE_DIR) 
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/flac/arm64-v8a
+[1/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/bitmath.c.o
+[2/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/cpu.c.o
+[3/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/crc.c.o
+[4/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/fixed_intrin_sse2.c.o
+[5/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/fixed_intrin_ssse3.c.o
+[6/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/fixed_intrin_sse42.c.o
+[7/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/fixed_intrin_avx2.c.o
+[8/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/float.c.o
+[9/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/bitreader.c.o
+[10/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/fixed.c.o
+[11/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/bitwriter.c.o
+[12/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/format.c.o
+[13/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc_intrin_sse2.c.o
+[14/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc_intrin_sse41.c.o
+[15/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc_intrin_avx2.c.o
+[16/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc_intrin_fma.c.o
+[17/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/memory.c.o
+[18/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/md5.c.o
+[19/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc.c.o
+[20/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/metadata_object.c.o
+[21/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/lpc_intrin_neon.c.o
+[22/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_encoder_intrin_sse2.c.o
+[23/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_encoder_intrin_ssse3.c.o
+[24/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_encoder_intrin_avx2.c.o
+[25/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_encoder_framing.c.o
+[26/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/metadata_iterators.c.o
+[27/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/window.c.o
+[28/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/ogg_decoder_aspect.c.o
+[29/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/ogg_encoder_aspect.c.o
+[30/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/ogg_mapping.c.o
+[31/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_decoder.c.o
+[32/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/ogg_helper.c.o
+[33/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/alloc.c.o
+[34/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/file.c.o
+[35/53] Building C object src/share/replaygain_analysis/CMakeFiles/replaygain_analysis.dir/replaygain_analysis.c.o
+[36/53] Linking C static library src/share/replaygain_analysis/libreplaygain_analysis.a
+[37/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/picture.c.o
+[38/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/cuesheet.c.o
+[39/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/seektable.c.o
+[40/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/snprintf.c.o
+[41/53] Building C object src/libFLAC/CMakeFiles/FLAC.dir/stream_encoder.c.o
+[42/53] Linking C static library src/libFLAC/libFLAC.a
+[43/53] Building C object src/share/grabbag/CMakeFiles/grabbag.dir/replaygain.c.o
+[44/53] Building C object src/share/getopt/CMakeFiles/getopt.dir/getopt1.c.o
+[45/53] Building C object src/share/utf8/CMakeFiles/utf8.dir/iconvert.c.o
+[46/53] Building C object src/share/replaygain_synthesis/CMakeFiles/replaygain_synthesis.dir/replaygain_synthesis.c.o
+[47/53] Linking C static library src/share/grabbag/libgrabbag.a
+[48/53] Linking C static library src/share/replaygain_synthesis/libreplaygain_synthesis.a
+[49/53] Building C object src/share/utf8/CMakeFiles/utf8.dir/utf8.c.o
+[50/53] Building C object src/share/getopt/CMakeFiles/getopt.dir/getopt.c.o
+[51/53] Linking C static library src/share/getopt/libgetopt.a
+[52/53] Building C object src/share/utf8/CMakeFiles/utf8.dir/charset.c.o
+[53/53] Linking C static library src/share/utf8/libutf8.a
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/libFLAC.a
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/pkgconfig/flac.pc
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/targets.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/targets-release.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/flac-config.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/flac-config-version.cmake
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/flac-config.cmake
+-- Up-to-date: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/lib/cmake/FLAC/flac-config-version.cmake
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/all.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/assert.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/callback.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/export.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/format.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/metadata.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/ordinals.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/stream_decoder.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC/stream_encoder.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC++/all.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC++/decoder.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC++/encoder.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC++/export.h
+-- Installing: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/FLAC++/metadata.h
+=== Building FFmpeg n8.1.2 (arm64-v8a) ===
+install prefix            /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a
+source path               /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/ffmpeg
+C compiler                /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang
+C library                 bionic
+host C compiler           gcc
+host C library            glibc
+ARCH                      aarch64 (armv8-a)
+big-endian                no
+runtime cpu detection     yes
+NEON enabled              yes
+DOTPROD enabled           yes
+I8MM enabled              yes
+SVE enabled               yes
+SVE2 enabled              yes
+SME enabled               yes
+SME-I16I64 enabled        yes
+SME2 enabled              yes
+debug symbols             yes
+strip symbols             yes
+optimize for size         no
+optimizations             yes
+static                    yes
+shared                    no
+network support           yes
+threading support         pthreads
+safe bitstream reader     yes
+texi2html enabled         no
+perl enabled              yes
+pod2man enabled           yes
+makeinfo enabled          yes
+makeinfo supports HTML    yes
+experimental features     yes
+xmllint enabled           no
+
+External libraries:
+libdav1d                zlib
+
+External libraries providing hardware acceleration:
+cuda_llvm               v4l2_m2m
+
+Libraries:
+avcodec                 avformat                swresample
+avfilter                avutil                  swscale
+
+Programs:
+ffmpeg                  ffprobe
+
+Enabled decoders:
+aac                     ffvhuff                 pgm
+aac_fixed               ffwavesynth             pgmyuv
+aac_latm                fic                     pgssub
+aasc                    fits                    pgx
+ac3                     flac                    phm
+ac3_fixed               flashsv                 photocd
+acelp_kelvin            flashsv2                pictor
+adpcm_4xm               flic                    pixlet
+adpcm_adx               flv                     pjs
+adpcm_afc               fmvc                    png
+adpcm_agm               fourxm                  ppm
+adpcm_aica              fraps                   prores
+adpcm_argo              frwu                    prores_raw
+adpcm_circus            ftr                     prosumer
+adpcm_ct                g2m                     psd
+adpcm_dtk               g723_1                  ptx
+adpcm_ea                g728                    qcelp
+adpcm_ea_maxis_xa       g729                    qdm2
+adpcm_ea_r1             gdv                     qdmc
+adpcm_ea_r2             gem                     qdraw
+adpcm_ea_r3             gif                     qoa
+adpcm_ea_xas            gremlin_dpcm            qoi
+adpcm_g722              gsm                     qpeg
+adpcm_g726              gsm_ms                  qtrle
+adpcm_g726le            h261                    r10k
+adpcm_ima_acorn         h263                    r210
+adpcm_ima_alp           h263_v4l2m2m            ra_144
+adpcm_ima_amv           h263i                   ra_288
+adpcm_ima_apc           h263p                   ralf
+adpcm_ima_apm           h264                    rasc
+adpcm_ima_cunning       h264_v4l2m2m            rawvideo
+adpcm_ima_dat4          hap                     realtext
+adpcm_ima_dk3           hca                     rka
+adpcm_ima_dk4           hcom                    rl2
+adpcm_ima_ea_eacs       hdr                     roq
+adpcm_ima_ea_sead       hevc                    roq_dpcm
+adpcm_ima_escape        hevc_v4l2m2m            rpza
+adpcm_ima_hvqm2         hnm4_video              rscc
+adpcm_ima_hvqm4         hq_hqa                  rtv1
+adpcm_ima_iss           hqx                     rv10
+adpcm_ima_magix         huffyuv                 rv20
+adpcm_ima_moflex        hymt                    rv30
+adpcm_ima_mtf           iac                     rv40
+adpcm_ima_oki           idcin                   rv60
+adpcm_ima_pda           idf                     s302m
+adpcm_ima_qt            iff_ilbm                sami
+adpcm_ima_rad           ilbc                    sanm
+adpcm_ima_smjpeg        imc                     sbc
+adpcm_ima_ssi           imm4                    scpr
+adpcm_ima_wav           imm5                    screenpresso
+adpcm_ima_ws            indeo2                  sdx2_dpcm
+adpcm_ima_xbox          indeo3                  sga
+adpcm_ms                indeo4                  sgi
+adpcm_mtaf              indeo5                  sgirle
+adpcm_n64               interplay_acm           sheervideo
+adpcm_psx               interplay_dpcm          shorten
+adpcm_psxc              interplay_video         simbiosis_imx
+adpcm_sanyo             ipu                     sipr
+adpcm_sbpro_2           jacosub                 siren
+adpcm_sbpro_3           jpeg2000                smackaud
+adpcm_sbpro_4           jpegls                  smacker
+adpcm_swf               jv                      smc
+adpcm_thp               kgv1                    smvjpeg
+adpcm_thp_le            kmvc                    snow
+adpcm_vima              lagarith                sol_dpcm
+adpcm_xa                lead                    sonic
+adpcm_xmd               libdav1d                sp5x
+adpcm_yamaha            loco                    speedhq
+adpcm_zork              lscr                    speex
+agm                     m101                    srgc
+ahx                     mace3                   srt
+aic                     mace6                   ssa
+alac                    magicyuv                stl
+alias_pix               mdec                    subrip
+als                     media100                subviewer
+amrnb                   metasound               subviewer1
+amrwb                   microdvd                sunrast
+amv                     mimic                   svq1
+anm                     misc4                   svq3
+ansi                    mjpeg                   tak
+anull                   mjpegb                  targa
+apac                    mlp                     targa_y216
+ape                     mmvideo                 tdsc
+apng                    mobiclip                text
+aptx                    motionpixels            theora
+aptx_hd                 movtext                 thp
+apv                     mp1                     tiertexseqvideo
+arbc                    mp1float                tiff
+argo                    mp2                     tmv
+ass                     mp2float                truehd
+asv1                    mp3                     truemotion1
+asv2                    mp3adu                  truemotion2
+atrac1                  mp3adufloat             truemotion2rt
+atrac3                  mp3float                truespeech
+atrac3al                mp3on4                  tscc
+atrac3p                 mp3on4float             tscc2
+atrac3pal               mpc7                    tta
+atrac9                  mpc8                    twinvq
+aura                    mpeg1_v4l2m2m           txd
+aura2                   mpeg1video              ulti
+av1                     mpeg2_v4l2m2m           utvideo
+avrn                    mpeg2video              v210
+avrp                    mpeg4                   v210x
+avs                     mpeg4_v4l2m2m           v308
+avui                    mpegvideo               v408
+bethsoftvid             mpl2                    v410
+bfi                     msa1                    vb
+bink                    mscc                    vble
+binkaudio_dct           msmpeg4v1               vbn
+binkaudio_rdft          msmpeg4v2               vc1
+bintext                 msmpeg4v3               vc1_v4l2m2m
+bitpacked               msnsiren                vc1image
+bmp                     msp2                    vcr1
+bmv_audio               msrle                   vmdaudio
+bmv_video               mss1                    vmdvideo
+bonk                    mss2                    vmix
+brender_pix             msvideo1                vmnc
+c93                     mszh                    vnull
+cavs                    mts2                    vorbis
+cbd2_dpcm               mv30                    vp3
+ccaption                mvc1                    vp4
+cdgraphics              mvc2                    vp5
+cdtoons                 mvdv                    vp6
+cdxl                    mvha                    vp6a
+cfhd                    mwsc                    vp6f
+cinepak                 mxpeg                   vp7
+clearvideo              nellymoser              vp8
+cljr                    notchlc                 vp8_v4l2m2m
+cllc                    nuv                     vp9
+comfortnoise            on2avc                  vp9_v4l2m2m
+cook                    opus                    vplayer
+cpia                    osq                     vqa
+cri                     paf_audio               vqc
+cscd                    paf_video               vvc
+cyuv                    pam                     wady_dpcm
+dca                     pbm                     wavarc
+dds                     pcm_alaw                wavpack
+derf_dpcm               pcm_bluray              wbmp
+dfa                     pcm_dvd                 wcmv
+dfpwm                   pcm_f16le               webp
+dirac                   pcm_f24le               webvtt
+dnxhd                   pcm_f32be               wmalossless
+dolby_e                 pcm_f32le               wmapro
+dpx                     pcm_f64be               wmav1
+dsd_lsbf                pcm_f64le               wmav2
+dsd_lsbf_planar         pcm_lxf                 wmavoice
+dsd_msbf                pcm_mulaw               wmv1
+dsd_msbf_planar         pcm_s16be               wmv2
+dsicinaudio             pcm_s16be_planar        wmv3
+dsicinvideo             pcm_s16le               wmv3image
+dss_sp                  pcm_s16le_planar        wnv1
+dst                     pcm_s24be               wrapped_avframe
+dvaudio                 pcm_s24daud             ws_snd1
+dvbsub                  pcm_s24le               xan_dpcm
+dvdsub                  pcm_s24le_planar        xan_wc3
+dvvideo                 pcm_s32be               xan_wc4
+dxa                     pcm_s32le               xbin
+dxtory                  pcm_s32le_planar        xbm
+dxv                     pcm_s64be               xface
+eac3                    pcm_s64le               xl
+eacmv                   pcm_s8                  xma1
+eamad                   pcm_s8_planar           xma2
+eatgq                   pcm_sga                 xpm
+eatgv                   pcm_u16be               xsub
+eatqi                   pcm_u16le               xwd
+eightbps                pcm_u24be               y41p
+eightsvx_exp            pcm_u24le               ylc
+eightsvx_fib            pcm_u32be               yop
+escape124               pcm_u32le               yuv4
+escape130               pcm_u8                  zero12v
+evrc                    pcm_vidc                zerocodec
+exr                     pcx                     zlib
+fastaudio               pdv                     zmbv
+ffv1                    pfm
+
+Enabled encoders:
+a64multi                h264_v4l2m2m            png
+a64multi5               hdr                     ppm
+aac                     hevc_v4l2m2m            prores
+ac3                     huffyuv                 prores_aw
+ac3_fixed               jpeg2000                prores_ks
+adpcm_adx               jpegls                  qoi
+adpcm_argo              ljpeg                   qtrle
+adpcm_g722              magicyuv                r10k
+adpcm_g726              mjpeg                   r210
+adpcm_g726le            mlp                     ra_144
+adpcm_ima_alp           movtext                 rawvideo
+adpcm_ima_amv           mp2                     roq
+adpcm_ima_apm           mp2fixed                roq_dpcm
+adpcm_ima_qt            mpeg1video              rpza
+adpcm_ima_ssi           mpeg2video              rv10
+adpcm_ima_wav           mpeg4                   rv20
+adpcm_ima_ws            mpeg4_v4l2m2m           s302m
+adpcm_ms                msmpeg4v2               sbc
+adpcm_swf               msmpeg4v3               sgi
+adpcm_yamaha            msrle                   smc
+alac                    msvideo1                snow
+alias_pix               nellymoser              speedhq
+amv                     opus                    srt
+anull                   pam                     ssa
+apng                    pbm                     subrip
+aptx                    pcm_alaw                sunrast
+aptx_hd                 pcm_bluray              svq1
+ass                     pcm_dvd                 targa
+asv1                    pcm_f32be               text
+asv2                    pcm_f32le               tiff
+avrp                    pcm_f64be               truehd
+avui                    pcm_f64le               tta
+bitpacked               pcm_mulaw               ttml
+bmp                     pcm_s16be               utvideo
+cfhd                    pcm_s16be_planar        v210
+cinepak                 pcm_s16le               v308
+cljr                    pcm_s16le_planar        v408
+comfortnoise            pcm_s24be               v410
+dca                     pcm_s24daud             vbn
+dfpwm                   pcm_s24le               vc2
+dnxhd                   pcm_s24le_planar        vnull
+dpx                     pcm_s32be               vorbis
+dvbsub                  pcm_s32le               vp8_v4l2m2m
+dvdsub                  pcm_s32le_planar        wavpack
+dvvideo                 pcm_s64be               wbmp
+dxv                     pcm_s64le               webvtt
+eac3                    pcm_s8                  wmav1
+exr                     pcm_s8_planar           wmav2
+ffv1                    pcm_u16be               wmv1
+ffvhuff                 pcm_u16le               wmv2
+fits                    pcm_u24be               wrapped_avframe
+flac                    pcm_u24le               xbm
+flashsv                 pcm_u32be               xface
+flashsv2                pcm_u32le               xsub
+flv                     pcm_u8                  xwd
+g723_1                  pcm_vidc                y41p
+gif                     pcx                     yuv4
+h261                    pfm                     zlib
+h263                    pgm                     zmbv
+h263_v4l2m2m            pgmyuv
+h263p                   phm
+
+Enabled hwaccels:
+
+Enabled parsers:
+aac                     dvdsub                  mpegaudio
+aac_latm                evc                     mpegvideo
+ac3                     ffv1                    opus
+adx                     flac                    png
+ahx                     ftr                     pnm
+amr                     g723_1                  prores
+apv                     g729                    prores_raw
+av1                     gif                     qoi
+avs2                    gsm                     rv34
+avs3                    h261                    sbc
+bmp                     h263                    sipr
+cavsvideo               h264                    tak
+cook                    hdr                     vc1
+cri                     hevc                    vorbis
+dca                     ipu                     vp3
+dirac                   jpeg2000                vp8
+dnxhd                   jpegxl                  vp9
+dnxuc                   jpegxs                  vvc
+dolby_e                 lcevc                   webp
+dpx                     misc4                   xbm
+dvaudio                 mjpeg                   xma
+dvbsub                  mlp                     xwd
+dvd_nav                 mpeg4video
+
+Enabled demuxers:
+aa                      idcin                   pcm_s16be
+aac                     idf                     pcm_s16le
+aax                     iff                     pcm_s24be
+ac3                     ifv                     pcm_s24le
+ac4                     ilbc                    pcm_s32be
+ace                     image2                  pcm_s32le
+acm                     image2_alias_pix        pcm_s8
+act                     image2_brender_pix      pcm_u16be
+adf                     image2pipe              pcm_u16le
+adp                     image_bmp_pipe          pcm_u24be
+ads                     image_cri_pipe          pcm_u24le
+adx                     image_dds_pipe          pcm_u32be
+aea                     image_dpx_pipe          pcm_u32le
+afc                     image_exr_pipe          pcm_u8
+aiff                    image_gem_pipe          pcm_vidc
+aix                     image_gif_pipe          pdv
+alp                     image_hdr_pipe          pjs
+amr                     image_j2k_pipe          pmp
+amrnb                   image_jpeg_pipe         pp_bnk
+amrwb                   image_jpegls_pipe       pva
+anm                     image_jpegxl_pipe       pvf
+apac                    image_jpegxs_pipe       qcp
+apc                     image_pam_pipe          qoa
+ape                     image_pbm_pipe          r3d
+apm                     image_pcx_pipe          rawvideo
+apng                    image_pfm_pipe          rcwt
+aptx                    image_pgm_pipe          realtext
+aptx_hd                 image_pgmyuv_pipe       redspark
+apv                     image_pgx_pipe          rka
+aqtitle                 image_phm_pipe          rl2
+argo_asf                image_photocd_pipe      rm
+argo_brp                image_pictor_pipe       roq
+argo_cvg                image_png_pipe          rpl
+asf                     image_ppm_pipe          rsd
+asf_o                   image_psd_pipe          rso
+ass                     image_qdraw_pipe        rtp
+ast                     image_qoi_pipe          rtsp
+au                      image_sgi_pipe          s337m
+av1                     image_sunrast_pipe      sami
+avi                     image_svg_pipe          sap
+avr                     image_tiff_pipe         sbc
+avs                     image_vbn_pipe          sbg
+avs2                    image_webp_pipe         scc
+avs3                    image_xbm_pipe          scd
+bethsoftvid             image_xpm_pipe          sdns
+bfi                     image_xwd_pipe          sdp
+bfstm                   ingenient               sdr2
+bink                    ipmovie                 sds
+binka                   ipu                     sdx
+bintext                 ircam                   segafilm
+bit                     iss                     ser
+bitpacked               iv8                     sga
+bmv                     ivf                     shorten
+boa                     ivr                     siff
+bonk                    jacosub                 simbiosis_imx
+brstm                   jpegxl_anim             sln
+c93                     jv                      smacker
+caf                     kux                     smjpeg
+cavsvideo               kvag                    smush
+cdg                     laf                     sol
+cdxl                    lc3                     sox
+cine                    live_flv                spdif
+codec2                  lmlm4                   srt
+codec2raw               loas                    stl
+concat                  lrc                     str
+data                    luodat                  subviewer
+daud                    lvf                     subviewer1
+dcstr                   lxf                     sup
+derf                    m4v                     svag
+dfa                     matroska                svs
+dfpwm                   mca                     swf
+dhav                    mcc                     tak
+dirac                   mgsts                   tedcaptions
+dnxhd                   microdvd                thp
+dsf                     mjpeg                   threedostr
+dsicin                  mjpeg_2000              tiertexseq
+dss                     mlp                     tmv
+dts                     mlv                     truehd
+dtshd                   mm                      tta
+dv                      mmf                     tty
+dvbsub                  mods                    txd
+dvbtxt                  moflex                  ty
+dxa                     mov                     usm
+ea                      mp3                     v210
+ea_cdata                mpc                     v210x
+eac3                    mpc8                    vag
+epaf                    mpegps                  vc1
+evc                     mpegts                  vc1t
+ffmetadata              mpegtsraw               vividas
+filmstrip               mpegvideo               vivo
+fits                    mpjpeg                  vmd
+flac                    mpl2                    vobsub
+flic                    mpsub                   voc
+flv                     msf                     vpk
+fourxm                  msnwc_tcp               vplayer
+frm                     msp                     vqf
+fsb                     mtaf                    vvc
+fwse                    mtv                     w64
+g722                    musx                    wady
+g723_1                  mv                      wav
+g726                    mvi                     wavarc
+g726le                  mxf                     wc3
+g728                    mxg                     webm_dash_manifest
+g729                    nc                      webvtt
+gdv                     nistsphere              wsaud
+genh                    nsp                     wsd
+gif                     nsv                     wsvqa
+gsm                     nut                     wtv
+gxf                     nuv                     wv
+h261                    obu                     wve
+h263                    ogg                     xa
+h264                    oma                     xbin
+hca                     osq                     xmd
+hcom                    paf                     xmv
+hevc                    pcm_alaw                xvag
+hls                     pcm_f32be               xwma
+hnm                     pcm_f32le               yop
+hxvs                    pcm_f64be               yuv4mpegpipe
+iamf                    pcm_f64le
+ico                     pcm_mulaw
+
+Enabled muxers:
+a64                     h263                    pcm_s16le
+ac3                     h264                    pcm_s24be
+ac4                     hash                    pcm_s24le
+adts                    hds                     pcm_s32be
+adx                     hevc                    pcm_s32le
+aea                     hls                     pcm_s8
+aiff                    iamf                    pcm_u16be
+alp                     ico                     pcm_u16le
+amr                     ilbc                    pcm_u24be
+amv                     image2                  pcm_u24le
+apm                     image2pipe              pcm_u32be
+apng                    ipod                    pcm_u32le
+aptx                    ircam                   pcm_u8
+aptx_hd                 ismv                    pcm_vidc
+apv                     ivf                     psp
+argo_asf                jacosub                 rawvideo
+argo_cvg                kvag                    rcwt
+asf                     latm                    rm
+asf_stream              lc3                     roq
+ass                     lrc                     rso
+ast                     m4v                     rtp
+au                      matroska                rtp_mpegts
+avi                     matroska_audio          rtsp
+avif                    mcc                     sap
+avm2                    md5                     sbc
+avs2                    microdvd                scc
+avs3                    mjpeg                   segafilm
+bit                     mkvtimestamp_v2         segment
+caf                     mlp                     smjpeg
+cavsvideo               mmf                     smoothstreaming
+codec2                  mov                     sox
+codec2raw               mp2                     spdif
+crc                     mp3                     spx
+dash                    mp4                     srt
+data                    mpeg1system             stream_segment
+daud                    mpeg1vcd                streamhash
+dfpwm                   mpeg1video              sup
+dirac                   mpeg2dvd                swf
+dnxhd                   mpeg2svcd               tee
+dts                     mpeg2video              tg2
+dv                      mpeg2vob                tgp
+eac3                    mpegts                  truehd
+evc                     mpjpeg                  tta
+f4v                     mxf                     ttml
+ffmetadata              mxf_d10                 uncodedframecrc
+fifo                    mxf_opatom              vc1
+filmstrip               null                    vc1t
+fits                    nut                     voc
+flac                    obu                     vvc
+flv                     oga                     w64
+framecrc                ogg                     wav
+framehash               ogv                     webm
+framemd5                oma                     webm_chunk
+g722                    opus                    webm_dash_manifest
+g723_1                  pcm_alaw                webp
+g726                    pcm_f32be               webvtt
+g726le                  pcm_f32le               wsaud
+gif                     pcm_f64be               wtv
+gsm                     pcm_f64le               wv
+gxf                     pcm_mulaw               yuv4mpegpipe
+h261                    pcm_s16be
+
+Enabled protocols:
+async                   gopher                  rtmpt
+cache                   http                    rtp
+concat                  httpproxy               srtp
+concatf                 icecast                 subfile
+crypto                  md5                     tcp
+data                    mmsh                    tee
+fd                      mmst                    udp
+ffrtmphttp              pipe                    udplite
+file                    prompeg                 unix
+ftp                     rtmp
+
+Enabled filters:
+a3dscope                copy                    nullsrc
+aap                     corr                    oscilloscope
+abench                  cover_rect              overlay
+abitscope               crop                    owdenoise
+acompressor             cropdetect              pad
+acontrast               crossfeed               pal100bars
+acopy                   crystalizer             pal75bars
+acrossfade              cue                     palettegen
+acrossover              curves                  paletteuse
+acrusher                datascope               pan
+acue                    dblur                   perlin
+addroi                  dcshift                 perms
+adeclick                dctdnoiz                perspective
+adeclip                 deband                  phase
+adecorrelate            deblock                 photosensitivity
+adelay                  decimate                pixdesctest
+adenorm                 deconvolve              pixelize
+aderivative             dedot                   pixscope
+adrawgraph              deesser                 pp7
+adrc                    deflate                 premultiply
+adynamicequalizer       deflicker               premultiply_dynamic
+adynamicsmooth          dejudder                prewitt
+aecho                   delogo                  pseudocolor
+aemphasis               deshake                 psnr
+aeval                   despill                 pullup
+aevalsrc                detelecine              qp
+aexciter                dialoguenhance          random
+afade                   dilation                readeia608
+afdelaysrc              displace                readvitc
+afftdn                  doubleweave             realtime
+afftfilt                drawbox                 remap
+afir                    drawgraph               removegrain
+afireqsrc               drawgrid                removelogo
+afirsrc                 drmeter                 repeatfields
+aformat                 dynaudnorm              replaygain
+afreqshift              earwax                  reverse
+afwtdn                  ebur128                 rgbashift
+agate                   edgedetect              rgbtestsrc
+agraphmonitor           elbg                    roberts
+ahistogram              entropy                 rotate
+aiir                    epx                     sab
+aintegral               eq                      scale
+ainterleave             equalizer               scale2ref
+alatency                erosion                 scdet
+alimiter                estdif                  scharr
+allpass                 exposure                scroll
+allrgb                  extractplanes           segment
+allyuv                  extrastereo             select
+aloop                   fade                    selectivecolor
+alphaextract            feedback                sendcmd
+alphamerge              fftdnoiz                separatefields
+amerge                  fftfilt                 setdar
+ametadata               field                   setfield
+amix                    fieldhint               setparams
+amovie                  fieldmatch              setpts
+amplify                 fieldorder              setrange
+amultiply               fillborders             setsar
+anequalizer             find_rect               settb
+anlmdn                  firequalizer            shear
+anlmf                   flanger                 showcqt
+anlms                   floodfill               showcwt
+anoisesrc               format                  showfreqs
+anull                   fps                     showinfo
+anullsink               framepack               showpalette
+anullsrc                framerate               showspatial
+apad                    framestep               showspectrum
+aperms                  freezedetect            showspectrumpic
+aphasemeter             freezeframes            showvolume
+aphaser                 fspp                    showwaves
+aphaseshift             fsync                   showwavespic
+apsnr                   gblur                   shuffleframes
+apsyclip                geq                     shufflepixels
+apulsator               gradfun                 shuffleplanes
+arealtime               gradients               sidechaincompress
+aresample               graphmonitor            sidechaingate
+areverse                grayworld               sidedata
+arls                    greyedge                sierpinski
+arnndn                  guided                  signalstats
+asdr                    haas                    signature
+asegment                haldclut                silencedetect
+aselect                 haldclutsrc             silenceremove
+asendcmd                hdcd                    sinc
+asetnsamples            headphone               sine
+asetpts                 hflip                   siti
+asetrate                highpass                smartblur
+asettb                  highshelf               smptebars
+ashowinfo               hilbert                 smptehdbars
+asidedata               histeq                  sobel
+asisdr                  histogram               spectrumsynth
+asoftclip               hqdn3d                  speechnorm
+aspectralstats          hqx                     split
+asplit                  hstack                  spp
+astats                  hsvhold                 ssim
+astreamselect           hsvkey                  ssim360
+asubboost               hue                     stereo3d
+asubcut                 huesaturation           stereotools
+asupercut               hwdownload              stereowiden
+asuperpass              hwmap                   streamselect
+asuperstop              hwupload                super2xsai
+atadenoise              hysteresis              superequalizer
+atempo                  identity                surround
+atilt                   idet                    swaprect
+atrim                   il                      swapuv
+avectorscope            inflate                 tblend
+avgblur                 interlace               telecine
+avsynctest              interleave              testsrc
+axcorrelate             join                    testsrc2
+backgroundkey           kerndeint               thistogram
+bandpass                kirsch                  threshold
+bandreject              lagfun                  thumbnail
+bass                    latency                 tile
+bbox                    lenscorrection          tiltandshift
+bench                   life                    tiltshelf
+bilateral               limitdiff               tinterlace
+biquad                  limiter                 tlut2
+bitplanenoise           loop                    tmedian
+blackdetect             loudnorm                tmidequalizer
+blackframe              lowpass                 tmix
+blend                   lowshelf                tonemap
+blockdetect             lumakey                 tpad
+blurdetect              lut                     transpose
+bm3d                    lut1d                   treble
+boxblur                 lut2                    tremolo
+bwdif                   lut3d                   trim
+cas                     lutrgb                  unpremultiply
+ccrepack                lutyuv                  unsharp
+cellauto                mandelbrot              untile
+channelmap              maskedclamp             uspp
+channelsplit            maskedmax               v360
+chorus                  maskedmerge             vaguedenoiser
+chromahold              maskedmin               varblur
+chromakey               maskedthreshold         vectorscope
+chromanr                maskfun                 vflip
+chromashift             mcdeint                 vfrdet
+ciescope                mcompand                vibrance
+codecview               median                  vibrato
+color                   mergeplanes             vif
+colorbalance            mestimate               vignette
+colorchannelmixer       metadata                virtualbass
+colorchart              midequalizer            vmafmotion
+colorcontrast           minterpolate            volume
+colorcorrect            mix                     volumedetect
+colordetect             monochrome              vstack
+colorhold               morpho                  w3fdif
+colorize                movie                   waveform
+colorkey                mpdecimate              weave
+colorlevels             mptestsrc               xbr
+colormap                msad                    xcorrelate
+colormatrix             multiply                xfade
+colorspace              negate                  xmedian
+colorspectrum           nlmeans                 xpsnr
+colortemperature        nnedi                   xstack
+compand                 noformat                yadif
+compensationdelay       noise                   yaepblur
+concat                  normalize               yuvtestsrc
+convolution             null                    zoneplate
+convolve                nullsink                zoompan
+
+Enabled bsfs:
+aac_adtstoasc           h264_metadata           pcm_rechunk
+ahx_to_mp2              h264_mp4toannexb        pgs_frame_merge
+apv_metadata            h264_redundant_pps      prores_metadata
+av1_frame_merge         hapqa_extract           remove_extradata
+av1_frame_split         hevc_metadata           setts
+av1_metadata            hevc_mp4toannexb        showinfo
+chomp                   imx_dump_header         smpte436m_to_eia608
+dca_core                lcevc_metadata          text2movsub
+dovi_rpu                media100_to_mjpegb      trace_headers
+dts2pts                 mjpeg2jpeg              truehd_core
+dump_extradata          mjpega_dump_header      vp9_metadata
+dv_error_marker         mov2textsub             vp9_raw_reorder
+eac3_core               mpeg2_metadata          vp9_superframe
+eia608_to_smpte436m     mpeg4_unpack_bframes    vp9_superframe_split
+evc_frame_merge         noise                   vvc_metadata
+extract_extradata       null                    vvc_mp4toannexb
+filter_units            opus_metadata
+
+Enabled indevs:
+
+Enabled outdevs:
+
+License: GPL version 3 or later
+ERROR: FFmpeg 'dvd' muxer is NOT enabled!
+ERROR: Process completed with exit code 1.

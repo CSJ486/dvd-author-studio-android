@@ -344,8 +344,8 @@ build_ffmpeg() {
                 exit 1
             fi
         done
-        if ! grep -q "^CONFIG_DVD_MUXER=yes" ffbuild/config.mak; then
-            echo "ERROR: FFmpeg 'dvd' muxer is NOT enabled!"
+        if ! grep -q "^CONFIG_MPEG2DVD_MUXER=yes" ffbuild/config.mak; then
+            echo "ERROR: FFmpeg 'dvd' muxer (CONFIG_MPEG2DVD_MUXER) is NOT enabled!"
             exit 1
         fi
 
