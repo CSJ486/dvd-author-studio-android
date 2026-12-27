@@ -63,7 +63,7 @@ function(collect_schily_cfiles MODULE_DIR OUT_VAR)
     set(filtered "")
     foreach(src IN LISTS collected)
         get_filename_component(fname "${src}" NAME)
-        if(NOT fname MATCHES "^(win32|dos|os2|vms|beos|amiga|mac|atari|next|sunos)"
+        if(NOT fname MATCHES "^(win32|dos|os2|vms|beos|amiga|macos|atari|next|sunos)"
            AND NOT fname MATCHES "(win32|dos|os2|vms|beos|amiga|_test|test_)\\.c$")
             list(APPEND filtered "${src}")
         endif()
