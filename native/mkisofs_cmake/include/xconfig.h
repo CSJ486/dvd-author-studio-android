@@ -273,4 +273,57 @@
 #undef HAVE_LIBINTL_H
 #undef USE_NLS
 
+/* Target triplet & path defaults (normally passed by Schily Makefiles) */
+#ifndef HOST_CPU
+#  if defined(__aarch64__)
+#    define HOST_CPU "aarch64"
+#  elif defined(__x86_64__)
+#    define HOST_CPU "x86_64"
+#  elif defined(__arm__)
+#    define HOST_CPU "arm"
+#  elif defined(__i386__)
+#    define HOST_CPU "i386"
+#  else
+#    define HOST_CPU "unknown"
+#  endif
+#endif
+
+#ifndef HOST_VENDOR
+#  if defined(__ANDROID__)
+#    define HOST_VENDOR "android"
+#  else
+#    define HOST_VENDOR "unknown"
+#  endif
+#endif
+
+#ifndef HOST_OS
+#  if defined(__ANDROID__)
+#    define HOST_OS "linux-android"
+#  elif defined(__linux__)
+#    define HOST_OS "linux-gnu"
+#  else
+#    define HOST_OS "unknown"
+#  endif
+#endif
+
+#ifndef HOST_SUB
+#define HOST_SUB ""
+#endif
+
+#ifndef INS_BASE
+#define INS_BASE "/usr"
+#endif
+
+#ifndef INS_RBASE
+#define INS_RBASE ""
+#endif
+
+#ifndef TEXT_DOMAIN
+#define TEXT_DOMAIN "mkisofs"
+#endif
+
+#ifndef MAGIC
+#define MAGIC "/etc/magic"
+#endif
+
 #endif

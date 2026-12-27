@@ -142,9 +142,93 @@ if(PLATFORM_HAS_FUTIMENS)
     list(FILTER LIBSCHILY_SRCS EXCLUDE REGEX "/libschily/futimens\\.c$")
 endif()
 
+# Derive target triplet and Schily Makefile string macros cleanly via a generated header
+# so CMake/Ninja never suffer nested shell-quote escaping issues.
+if(DEFINED ANDROID_ABI AND NOT "${ANDROID_ABI}" STREQUAL "")
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        set(SCHILY_HOST_CPU "aarch64")
+    elseif(ANDROID_ABI STREQUAL "x86_64")
+        set(SCHILY_HOST_CPU "x86_64")
+    elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+        set(SCHILY_HOST_CPU "arm")
+    elseif(ANDROID_ABI STREQUAL "x86")
+        set(SCHILY_HOST_CPU "i386")
+    else()
+        set(SCHILY_HOST_CPU "${ANDROID_ABI}")
+    endif()
+elseif(CMAKE_SYSTEM_PROCESSOR)
+    set(SCHILY_HOST_CPU "${CMAKE_SYSTEM_PROCESSOR}")
+else()
+    set(SCHILY_HOST_CPU "unknown")
+endif()
+
+if(ANDROID)
+    set(SCHILY_HOST_VENDOR "android")
+    set(SCHILY_HOST_OS "linux-android")
+else()
+    set(SCHILY_HOST_VENDOR "unknown")
+    if(CMAKE_SYSTEM_NAME)
+        string(TOLOWER "${CMAKE_SYSTEM_NAME}" SCHILY_HOST_OS)
+    else()
+        set(SCHILY_HOST_OS "unknown")
+    endif()
+endif()
+
+set(SCHILY_INS_BASE "/usr")
+set(SCHILY_INS_RBASE "")
+set(SCHILY_TEXT_DOMAIN "mkisofs")
+set(SCHILY_MAGIC "/etc/magic")
+
+set(SCHILY_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_include")
+file(MAKE_DIRECTORY "${SCHILY_GENERATED_INCLUDE_DIR}")
+file(WRITE "${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h"
+"#ifndef SCHILY_CMAKE_BUILD_DEFS_H
+#define SCHILY_CMAKE_BUILD_DEFS_H
+
+#ifndef HOST_CPU
+#define HOST_CPU \"${SCHILY_HOST_CPU}\"
+#endif
+#ifndef HOST_VENDOR
+#define HOST_VENDOR \"${SCHILY_HOST_VENDOR}\"
+#endif
+#ifndef HOST_OS
+#define HOST_OS \"${SCHILY_HOST_OS}\"
+#endif
+#ifndef HOST_SUB
+#define HOST_SUB \"\"
+#endif
+#ifndef INS_BASE
+#define INS_BASE \"${SCHILY_INS_BASE}\"
+#endif
+#ifndef INS_RBASE
+#define INS_RBASE \"${SCHILY_INS_RBASE}\"
+#endif
+#ifndef TEXT_DOMAIN
+#define TEXT_DOMAIN \"${SCHILY_TEXT_DOMAIN}\"
+#endif
+#ifndef MAGIC
+#define MAGIC \"${SCHILY_MAGIC}\"
+#endif
+
+#endif
+")
+
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_INCLUDES "${SCHILY_GENERATED_INCLUDE_DIR}")
+check_c_source_compiles(
+    "#include \"schily_build_defs.h\"\n#include <stdio.h>\nint main(void) { return printf(\"%s-%s-%s %s %s %s\\n\", HOST_CPU, HOST_VENDOR, HOST_OS, INS_BASE, TEXT_DOMAIN, MAGIC) < 0; }\n"
+    SCHILY_HAS_HOST_TRIPLET_DEFS
+)
+cmake_pop_check_state()
+if(NOT SCHILY_HAS_HOST_TRIPLET_DEFS)
+    message(FATAL_ERROR "Failed to verify HOST_CPU/HOST_VENDOR/HOST_OS definitions for cdrtools.")
+endif()
+message(STATUS "Target triplet defs: HOST_CPU=${SCHILY_HOST_CPU}, HOST_VENDOR=${SCHILY_HOST_VENDOR}, HOST_OS=${SCHILY_HOST_OS}")
+
 # Common include paths: Android xconfig/align/avoffset and API 23 compat headers FIRST
 # Note: Do NOT use BEFORE with multiple arguments — CMake prepends items one-by-one and reverses their order.
 include_directories(
+    "${SCHILY_GENERATED_INCLUDE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${COMPAT_INCLUDE_DIR}"
     "${CDRTOOLS_SRC_DIR}/include"
@@ -155,6 +239,7 @@ include_directories(
     "${CDRTOOLS_SRC_DIR}/libfind"
     "${CDRTOOLS_SRC_DIR}/libsiconv"
     "${CDRTOOLS_SRC_DIR}/mkisofs"
+    "${CDRTOOLS_SRC_DIR}/libfile"
 )
 
 add_compile_definitions(
@@ -180,6 +265,7 @@ add_compile_definitions(
 add_compile_options(
     -fPIE
     -O2
+    -include "${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h"
     -include "${COMPAT_INCLUDE_DIR}/android_api23_shims.h"
     -Wno-implicit-function-declaration
     -Wno-implicit-int
