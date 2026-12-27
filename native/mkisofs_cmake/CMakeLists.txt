@@ -213,15 +213,31 @@ file(WRITE "${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h"
 #endif
 ")
 
-cmake_push_check_state(RESET)
-set(CMAKE_REQUIRED_INCLUDES "${SCHILY_GENERATED_INCLUDE_DIR}")
-check_c_source_compiles(
-    "#include \"schily_build_defs.h\"\n#include <stdio.h>\nint main(void) { return printf(\"%s-%s-%s %s %s %s\\n\", HOST_CPU, HOST_VENDOR, HOST_OS, INS_BASE, TEXT_DOMAIN, MAGIC) < 0; }\n"
+set(SCHILY_TRIPLET_TEST_C "${SCHILY_GENERATED_INCLUDE_DIR}/test_triplet.c")
+file(WRITE "${SCHILY_TRIPLET_TEST_C}"
+[[#include "schily_build_defs.h"
+int main(void) {
+    const char *cpu = HOST_CPU;
+    const char *vendor = HOST_VENDOR;
+    const char *os = HOST_OS;
+    const char *base = INS_BASE;
+    const char *rbase = INS_RBASE;
+    const char *dom = TEXT_DOMAIN;
+    const char *mag = MAGIC;
+    return (cpu[0] == '\0') + (vendor[0] == '\0') + (os[0] == '\0')
+         + (base[0] == '\0') + (rbase[0] != '\0') + (dom[0] == '\0') + (mag[0] == '\0');
+}
+]])
+
+try_compile(
     SCHILY_HAS_HOST_TRIPLET_DEFS
+    "${CMAKE_CURRENT_BINARY_DIR}"
+    "${SCHILY_TRIPLET_TEST_C}"
+    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${SCHILY_GENERATED_INCLUDE_DIR}"
+    OUTPUT_VARIABLE SCHILY_TRIPLET_TEST_OUTPUT
 )
-cmake_pop_check_state()
 if(NOT SCHILY_HAS_HOST_TRIPLET_DEFS)
-    message(FATAL_ERROR "Failed to verify HOST_CPU/HOST_VENDOR/HOST_OS definitions for cdrtools.")
+    message(FATAL_ERROR "Failed to verify HOST_CPU/HOST_VENDOR/HOST_OS definitions for cdrtools:\n${SCHILY_TRIPLET_TEST_OUTPUT}")
 endif()
 message(STATUS "Target triplet defs: HOST_CPU=${SCHILY_HOST_CPU}, HOST_VENDOR=${SCHILY_HOST_VENDOR}, HOST_OS=${SCHILY_HOST_OS}")
 
@@ -265,8 +281,8 @@ add_compile_definitions(
 add_compile_options(
     -fPIE
     -O2
-    -include "${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h"
-    -include "${COMPAT_INCLUDE_DIR}/android_api23_shims.h"
+    "SHELL:-include \"${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h\""
+    "SHELL:-include \"${COMPAT_INCLUDE_DIR}/android_api23_shims.h\""
     -Wno-implicit-function-declaration
     -Wno-implicit-int
     -Wno-int-conversion

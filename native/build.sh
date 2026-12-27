@@ -647,7 +647,7 @@ build_mkisofs() {
 
     echo "=== Building cdrtools mkisofs (${abi}) ==="
     rm -rf "${bdir}"
-    "${CMAKE_BIN}" -S "${MKISOFS_CMAKE_DIR}" -B "${bdir}" \
+    if ! "${CMAKE_BIN}" -S "${MKISOFS_CMAKE_DIR}" -B "${bdir}" \
         -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI="${abi}" \
@@ -655,7 +655,11 @@ build_mkisofs() {
         -DCMAKE_BUILD_TYPE=Release \
         -DCDRTOOLS_SRC_DIR="${SRC_DIR}/cdrtools" \
         -DCOMPAT_INCLUDE_DIR="${sysroot}/include/compat" \
-        -DCOMPAT_LIB="${sysroot}/lib/libandroid_compat.a"
+        -DCOMPAT_LIB="${sysroot}/lib/libandroid_compat.a"; then
+        echo "=== mkisofs CMake configure failed; tail of CMakeError.log ==="
+        tail -n 100 "${bdir}/CMakeFiles/CMakeError.log" 2>/dev/null || true
+        exit 1
+    fi
     "${CMAKE_BIN}" --build "${bdir}" -j"${JOBS}"
     cp -f "${bdir}/libmkisofs.so" "${jnilibs}/libmkisofs.so"
     "${STRIP}" "${jnilibs}/libmkisofs.so"
