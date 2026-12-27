@@ -94,13 +94,15 @@ class ToolRunner(private val context: Context) {
     private val cancelledFlag = AtomicBoolean(false)
 
     fun inventory(): BinaryInventory {
-        val dir = File(context.applicationInfo.nativeLibraryDir)
+        val nativeLibPath = context.applicationInfo?.nativeLibraryDir
+        val dir = if (!nativeLibPath.isNullOrBlank()) File(nativeLibPath) else null
         fun findBin(soName: String): File? {
-            val f = File(dir, soName)
+            val baseDir = dir ?: return null
+            val f = File(baseDir, soName)
             return if (f.exists() && f.length() > 0L) f else null
         }
         return BinaryInventory(
-            nativeLibDir = dir.absolutePath,
+            nativeLibDir = dir?.absolutePath.orEmpty(),
             ffmpeg = findBin("libffmpeg.so"),
             ffprobe = findBin("libffprobe.so"),
             dvdauthor = findBin("libdvdauthor.so"),

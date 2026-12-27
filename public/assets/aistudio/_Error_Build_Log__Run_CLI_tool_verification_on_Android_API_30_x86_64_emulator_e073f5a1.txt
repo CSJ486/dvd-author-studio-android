@@ -1,0 +1,56 @@
+﻿﻿2026-12-27T09:57:30.4773942Z ##[group]Run reactivecircus/android-emulator-runner@v2
+with:
+  api-level: 30
+  target: default
+  arch: x86_64
+  profile: pixel
+  emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+  disable-animations: true
+  script: set -euo pipefail
+adb shell mkdir -p /data/local/tmp/dvdtools
+for f in app/src/main/jniLibs/x86_64/lib*.so; do
+  adb push "$f" /data/local/tmp/dvdtools/
+done
+adb shell chmod 755 /data/local/tmp/dvdtools/lib*.so
+
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -version" | grep -i "ffmpeg"
+ENCODERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -encoders")"
+for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
+  echo "$ENCODERS" | grep -E "[[:space:]]${enc}[[:space:]]"
+done
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -muxers" | grep -E "[[:space:]]dvd[[:space:]]"
+adb shell "/data/local/tmp/dvdtools/libffprobe.so -version" | grep -i "ffprobe"
+adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | grep -qi "dvdauthor"
+adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | grep -qi "spumux"
+adb shell "/data/local/tmp/dvdtools/libdvda_author.so -h 2>&1 || true" | grep -qi "dvda-author"
+adb shell "/data/local/tmp/dvdtools/libmkisofs.so -version" | grep -qi "mkisofs"
+MKISOFS_HELP="$(adb shell "/data/local/tmp/dvdtools/libmkisofs.so -help 2>&1 || true")"
+echo "$MKISOFS_HELP" | grep -q -- "-dvd-video"
+echo "$MKISOFS_HELP" | grep -q -- "-dvd-audio"
+echo "=== All 6 native CLI tools executed cleanly on Android API 30 ==="
+
+  cores: 2
+  avd-name: test
+  force-avd-creation: true
+  emulator-boot-timeout: 600
+  emulator-port: 5554
+  disable-spellchecker: false
+  disable-linux-hw-accel: auto
+  enable-hw-keyboard: false
+  channel: stable
+Configure emulator
+Install Android SDK
+Create AVD
+Launch Emulator
+/usr/bin/sh -c set -euo pipefail
+/usr/bin/sh -c adb shell mkdir -p /data/local/tmp/dvdtools
+/usr/bin/sh -c for f in app/src/main/jniLibs/x86_64/lib*.so; do
+/usr/bin/sh: 1: Syntax error: end of file unexpected (expecting "done")
+ERROR: The process '/usr/bin/sh' failed with exit code 2
+Terminate Emulator
+INFO         | Wait for emulator (pid 2576) 20 seconds to shutdown gracefully before kill;you can set environment variable ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL(in seconds) to change the default value (20 seconds)
+
+INFO         | Saving with gfxstream=1
+INFO         | Saving snapshot 'default_boot' took 4005 ms
+WARNING      | Emulator client has not yet been configured.. Call configure me first!
+INFO         | remove

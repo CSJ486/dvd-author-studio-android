@@ -144,29 +144,7 @@ jobs:
           profile: pixel
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            adb shell mkdir -p /data/local/tmp/dvdtools
-            for f in app/src/main/jniLibs/x86_64/lib*.so; do
-              adb push "$f" /data/local/tmp/dvdtools/
-            done
-            adb shell chmod 755 /data/local/tmp/dvdtools/lib*.so
-
-            adb shell "/data/local/tmp/dvdtools/libffmpeg.so -version" | grep -i "ffmpeg"
-            ENCODERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -encoders")"
-            for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
-              echo "$ENCODERS" | grep -E "[[:space:]]${enc}[[:space:]]"
-            done
-            adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -muxers" | grep -E "[[:space:]]dvd[[:space:]]"
-            adb shell "/data/local/tmp/dvdtools/libffprobe.so -version" | grep -i "ffprobe"
-            adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | grep -qi "dvdauthor"
-            adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | grep -qi "spumux"
-            adb shell "/data/local/tmp/dvdtools/libdvda_author.so -h 2>&1 || true" | grep -qi "dvda-author"
-            adb shell "/data/local/tmp/dvdtools/libmkisofs.so -version" | grep -qi "mkisofs"
-            MKISOFS_HELP="$(adb shell "/data/local/tmp/dvdtools/libmkisofs.so -help 2>&1 || true")"
-            echo "$MKISOFS_HELP" | grep -q -- "-dvd-video"
-            echo "$MKISOFS_HELP" | grep -q -- "-dvd-audio"
-            echo "=== All 6 native CLI tools executed cleanly on Android API 30 ==="
+          script: bash native/smoke_test_emulator.sh
 
   build-apk:
     name: Build Debug & Release APKs (compileSdk 30, Gradle 8.9)
