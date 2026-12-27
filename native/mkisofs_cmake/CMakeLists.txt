@@ -100,6 +100,7 @@ list(FILTER MKISOFS_SRCS EXCLUDE REGEX "/(diag|mkhybrid|devdump|isodump|isoinfo|
 # Feature-detect platform time APIs against the active NDK sysroot
 include(CheckSymbolExists)
 include(CheckCSourceCompiles)
+include(CMakePushCheckState)
 
 check_symbol_exists(futimens "sys/stat.h" PLATFORM_HAS_FUTIMENS)
 check_symbol_exists(utimensat "sys/stat.h" PLATFORM_HAS_UTIMENSAT)
@@ -112,7 +113,29 @@ check_c_source_compiles(
     PLATFORM_HAS_STRUCT_TIMESPEC
 )
 
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_FLAGS "-std=gnu99")
+set(CMAKE_REQUIRED_DEFINITIONS "-D_GNU_SOURCE")
+set(CMAKE_REQUIRED_INCLUDES
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${COMPAT_INCLUDE_DIR}"
+)
+check_symbol_exists(getrusage "sys/resource.h" PLATFORM_HAS_GETRUSAGE)
+check_c_source_compiles(
+    "#include <sys/resource.h>\nint main(void) { struct rusage ru; ru.ru_utime.tv_sec = 0; ru.ru_stime.tv_usec = 0; return (int)ru.ru_utime.tv_sec; }\n"
+    PLATFORM_HAS_STRUCT_RUSAGE
+)
+cmake_pop_check_state()
+
 message(STATUS "Platform time probes: futimens=${PLATFORM_HAS_FUTIMENS}, utimensat=${PLATFORM_HAS_UTIMENSAT}, struct_timezone=${PLATFORM_HAS_STRUCT_TIMEZONE}, struct_timespec=${PLATFORM_HAS_STRUCT_TIMESPEC}")
+message(STATUS "Platform resource probes: getrusage=${PLATFORM_HAS_GETRUSAGE}, struct_rusage=${PLATFORM_HAS_STRUCT_RUSAGE}")
+
+if(PLATFORM_HAS_GETRUSAGE)
+    add_compile_definitions(HAVE_GETRUSAGE=1)
+endif()
+if(PLATFORM_HAS_STRUCT_RUSAGE)
+    add_compile_definitions(HAVE_STRUCT_RUSAGE=1)
+endif()
 
 if(PLATFORM_HAS_FUTIMENS)
     message(STATUS "Platform provides native futimens(); skipping libschily/futimens.c fallback")

@@ -649,7 +649,7 @@ def _guard_struct_def(text: str, struct_name: str, guard_expr: str, marker: str)
     if marker in text:
         return text, False
 
-    pattern = re.compile(rf"(?m)^([ \t]*struct[ \t]+{re.escape(struct_name)}[ \t]*\{{)")
+    pattern = re.compile(rf"(?m)^([ \t]*struct[ \t]+{re.escape(struct_name)}[ \t]*(?:\r?\n[ \t]*)?\{{)")
     out: list[str] = []
     pos = 0
     changed = False
@@ -837,6 +837,25 @@ def patch_cdrtools(src_dir: Path) -> None:
                 f"Guarded struct defs in {schily_time} "
                 f"(timezone={tz_changed}, timespec={ts_changed})"
             )
+
+    # Guard fallback struct rusage definition in include/schily/resource.h using
+    # the CMake-probed HAVE_STRUCT_RUSAGE feature macro (no guessed OS header guards).
+    schily_resource = src_dir / "include" / "schily" / "resource.h"
+    if schily_resource.exists():
+        sr_orig = schily_resource.read_text(encoding="utf-8", errors="replace")
+        if "ANDROID_RUSAGE_GUARD" not in sr_orig:
+            sr_new, ru_changed = _guard_struct_def(
+                sr_orig,
+                "rusage",
+                "!defined(HAVE_STRUCT_RUSAGE)",
+                "ANDROID_RUSAGE_GUARD",
+            )
+            if not ru_changed:
+                raise RuntimeError(
+                    f"Expected 'struct rusage {{ ... }};' definition not found or could not be guarded in {schily_resource}"
+                )
+            write_if_changed(schily_resource, sr_new)
+            print(f"Guarded struct rusage fallback in {schily_resource}")
 
     # Ensure libschily/futimens.c fallback is skipped when HAVE_FUTIMENS is defined
     futimens_c = src_dir / "libschily" / "futimens.c"
