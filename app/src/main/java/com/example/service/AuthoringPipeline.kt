@@ -1,12 +1,14 @@
 package com.example.service
 
 import android.content.Context
+import android.net.Uri
 import com.example.data.MenuAndSubtitleRenderer
 import com.example.data.ProjectRepository
 import com.example.data.StorageHelper
 import com.example.domain.*
 import com.example.nativebridge.DvdCore
 import com.example.nativebridge.ToolRunner
+import com.example.nativebridge.XmlMenuButtonInput
 import com.example.nativebridge.XmlTitleInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -246,8 +248,9 @@ class AuthoringPipeline(
             // Menu generation + spumux muxing
             val menuDir = File(workDir, "menu_stage").apply { mkdirs() }
             val menuMpgWithButtons = File(menuDir, "menu_spu.mpg")
-            if (initialProject.menuConfig.buttons.isNotEmpty()) {
-                val menuKey = "menu_mux"
+            var activeMenuButtons: List<XmlMenuButtonInput> = emptyList()
+            if (initialProject.menuConfig.enabled && initialProject.menuConfig.buttons.isNotEmpty()) {
+                val menuKey = "menu_mux_v2"
                 if (!completedSteps.contains(menuKey) || !menuMpgWithButtons.exists()) {
                     emit(60, "Rendering DVD menu PNGs & <=4-color SPU overlays", "menu_bg.png")
                     val assets = MenuAndSubtitleRenderer.renderMenuAssets(
@@ -257,6 +260,7 @@ class AuthoringPipeline(
                         outDir = menuDir,
                         thumbnailFiles = titleThumbFiles
                     )
+                    activeMenuButtons = assets.spumuxButtons
                     val menuRawMpg = File(menuDir, "menu_raw.mpg")
                     val menuFfmpegArgs = mutableListOf("-y", "-loop", "1", "-i", assets.backgroundPng.absolutePath)
                     if (initialProject.menuConfig.backgroundMusicUri.isNotBlank()) {
@@ -302,7 +306,15 @@ class AuthoringPipeline(
                         throw IllegalStateException("spumux menu failed: ${spuRes.stderr.takeLast(300)}")
                     }
                     markDone(menuKey)
+                } else {
+                    activeMenuButtons = MenuAndSubtitleRenderer.computeMenuButtonRects(
+                        initialProject.menuConfig,
+                        MenuAndSubtitleRenderer.frameWidth(tvStd),
+                        MenuAndSubtitleRenderer.frameHeight(tvStd)
+                    )
                 }
+            } else if (!initialProject.menuConfig.enabled) {
+                emit(60, "DVD Menu disabled — authoring direct-play disc", "VIDEO_TS", logLine = "Menu disabled; using direct-play (<fpc>jump title 1;</fpc>).")
             }
 
             // Run dvdauthor
@@ -310,20 +322,15 @@ class AuthoringPipeline(
             val videoTsDir = File(discOutDir, "VIDEO_TS")
             if (!completedSteps.contains(dvdAuthorKey) || !File(videoTsDir, "VIDEO_TS.IFO").exists()) {
                 val xmlFile = File(workDir, "dvdauthor.xml")
-                val menuButtonsForXml = if (menuMpgWithButtons.exists()) {
-                    MenuAndSubtitleRenderer.computeMenuButtonRects(
-                        initialProject.menuConfig,
-                        MenuAndSubtitleRenderer.frameWidth(tvStd),
-                        MenuAndSubtitleRenderer.frameHeight(tvStd)
-                    )
-                } else emptyList()
+                val useMenu = initialProject.menuConfig.enabled && menuMpgWithButtons.exists() && activeMenuButtons.isNotEmpty()
+                val menuButtonsForXml = if (useMenu) activeMenuButtons else emptyList()
 
                 val xmlText = DvdCore.generateDvdAuthorXml(
                     destDir = discOutDir.absolutePath,
                     tvStdCode = tvStdCode,
                     aspectCode = aspectCode,
                     audioCodecCode = initialProject.videoDefaults.audioCodecCode(),
-                    menuMpgPath = if (menuMpgWithButtons.exists()) menuMpgWithButtons.absolutePath else "",
+                    menuMpgPath = if (useMenu) menuMpgWithButtons.absolutePath else "",
                     titles = finalVobPaths,
                     buttons = menuButtonsForXml
                 )
@@ -357,7 +364,16 @@ class AuthoringPipeline(
             }
 
             val dvdaWork = File(workDir, "dvda_stage").apply { mkdirs() }
-            val dvdaArgs = mutableListOf("-o", discOutDir.absolutePath, "-w")
+            // Provide a blank dvda-author.conf in cwd as fallback alongside -W (--disable-lexer)
+            val fallbackConf = File(dvdaWork, "dvda-author.conf")
+            if (!fallbackConf.exists()) {
+                fallbackConf.writeText("", Charsets.UTF_8)
+            }
+            // Use uppercase -W (--disable-lexer) so dvda-author skips reading build-host dvda-author.conf
+            val dvdaArgs = mutableListOf("-W", "-o", discOutDir.absolutePath)
+            if (hasVideo && File(discOutDir, "VIDEO_TS").exists()) {
+                dvdaArgs.add("-n")
+            }
             var trackIndexGlobal = 0
             grouped.forEach { (groupNo, tracks) ->
                 val groupDir = File(dvdaWork, "group_$groupNo").apply { mkdirs() }
@@ -396,13 +412,20 @@ class AuthoringPipeline(
             val dvdaKey = "dvda_author_build"
             val audioTsDir = File(discOutDir, "AUDIO_TS")
             if (!completedSteps.contains(dvdaKey) || !File(audioTsDir, "AUDIO_TS.IFO").exists()) {
+                if (audioTsDir.exists() && !File(audioTsDir, "AUDIO_TS.IFO").exists()) {
+                    audioTsDir.deleteRecursively()
+                }
                 emit(82, "Authoring AUDIO_TS with dvda-author", "AUDIO_TS.IFO", logLine = "dvda-author ${dvdaArgs.joinToString(" ")}")
                 val daRes = toolRunner.runBinary(inventory.dvdaAuthor!!, dvdaArgs, tvStd, dvdaWork) { line ->
-                    logs.add(line)
+                    logs.add(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
                 if (daRes.exitCode != 0 || !audioTsDir.exists()) {
-                    throw IllegalStateException("dvda-author failed (exit ${daRes.exitCode}): ${daRes.stderr.takeLast(400)}")
+                    val combinedErr = (daRes.stderr + "\n" + daRes.stdout)
+                        .replace(Regex("\u001B\\[[;\\d]*m"), "")
+                        .trim()
+                        .takeLast(400)
+                    throw IllegalStateException("dvda-author failed (exit ${daRes.exitCode}): $combinedErr")
                 }
                 markDone(dvdaKey)
             }
@@ -470,13 +493,45 @@ class AuthoringPipeline(
             }
         }
 
+        // Optional automatic export to user-selected SAF content:// output folder
+        var safDestinationSummary = ""
+        val safUriStr = initialProject.outputFolderUri
+        if (safUriStr.startsWith("content://")) {
+            emit(99, "Saving output to SAF folder", discOutDir.name, discOutDir.absolutePath, finalIsoPath)
+            val treeUri = Uri.parse(safUriStr)
+            if (!storage.hasTreeUriWritePermission(safUriStr)) {
+                warnings.add("SAF output folder permission missing or revoked; local build saved in ${repository.outputDir.absolutePath}.")
+            } else {
+                val savedParts = mutableListOf<String>()
+                if (initialProject.outputMode != BuildOutputMode.ISO_IMAGE) {
+                    val (copiedCount, subUri) = storage.exportFolderToSubfolderInTreeUri(discOutDir, treeUri, discOutDir.name)
+                    if (copiedCount > 0 && subUri != null) {
+                        savedParts.add(subUri)
+                        verifyNotes.add("SAF folder exported ($copiedCount files): $subUri")
+                    } else {
+                        warnings.add("Failed to copy disc folder to SAF output location; local copy kept at ${discOutDir.absolutePath}.")
+                    }
+                }
+                if (initialProject.outputMode != BuildOutputMode.DISC_FOLDER && finalIsoPath.isNotEmpty() && isoFile.exists()) {
+                    val isoUri = storage.exportFileToTreeUri(isoFile, treeUri, isoFile.name, "application/octet-stream")
+                    if (isoUri != null) {
+                        savedParts.add(isoUri.toString())
+                        verifyNotes.add("SAF ISO exported: $isoUri")
+                    } else {
+                        warnings.add("Failed to copy ISO image to SAF output location; local copy kept at $finalIsoPath.")
+                    }
+                }
+                safDestinationSummary = savedParts.firstOrNull().orEmpty()
+            }
+        }
+
         val folderSize = repository.getFolderSizeBytes(discOutDir)
         val totalOutputBytes = if (finalIsoPath.isNotEmpty() && isoFile.exists()) isoFile.length() else folderSize
         repository.appendBuildHistory(
             BuildHistoryItem(
                 projectName = initialProject.name,
                 outputType = initialProject.outputMode.label,
-                outputPath = if (finalIsoPath.isNotEmpty()) finalIsoPath else discOutDir.absolutePath,
+                outputPath = safDestinationSummary.ifBlank { if (finalIsoPath.isNotEmpty()) finalIsoPath else discOutDir.absolutePath },
                 sizeBytes = totalOutputBytes,
                 success = true,
                 note = verifyNotes.firstOrNull() ?: "Authoring completed cleanly",

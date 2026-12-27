@@ -34,6 +34,8 @@ class ProjectJsonCodecTest {
             outputMode = BuildOutputMode.BOTH,
             capacityPreset = DiscCapacityPreset.DVD_9,
             hybridVideoTs = true,
+            outputFolderUri = "content://com.android.externalstorage.documents/tree/primary%3ADVDs",
+            menuConfig = MenuConfig(enabled = false),
             videoTitles = listOf(title),
             audioTracks = listOf(AudioTrack(groupNumber = 1, trackNumber = 1, fileName = "hi.flac", sourceUri = "u", title = "Intro", sampleRateHz = 96000, bitDepth = 24, channels = 2)),
             chapters = listOf(ChapterEntry(titleId = "t1", name = "Opening", timestampMs = 0L)),
@@ -41,15 +43,23 @@ class ProjectJsonCodecTest {
         )
 
         val json = ProjectJsonCodec.toJson(proj)
-        val restored = ProjectJsonCodec.fromJson(json, "/data/Holiday_2026.dvdproject")
+        val restored = ProjectJsonCodec.fromJson(json, "content://com.android.providers.downloads.documents/document/42")
 
         assertEquals(proj.name, restored.name)
         assertEquals(ProjectMode.HYBRID, restored.mode)
         assertEquals(DiscCapacityPreset.DVD_9, restored.capacityPreset)
         assertTrue(restored.hybridVideoTs)
+        assertEquals(proj.outputFolderUri, restored.outputFolderUri)
+        assertEquals("content://com.android.providers.downloads.documents/document/42", restored.savedFilePath)
+        assertFalse(restored.menuConfig.enabled)
         assertEquals(1, restored.videoTitles.size)
         assertEquals(2, restored.videoTitles.first().audioStreams.size)
         assertEquals(1, restored.audioTracks.size)
         assertEquals(listOf("video_title_t1"), restored.checkpoint.completedSteps)
+
+        // Legacy JSON missing menuConfig.enabled must default to true
+        json.getJSONObject("menuConfig").remove("enabled")
+        val legacyRestored = ProjectJsonCodec.fromJson(json)
+        assertTrue(legacyRestored.menuConfig.enabled)
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.fragments
 
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -40,6 +41,11 @@ class SubtitlesFragment : Fragment() {
     private val importSubLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             val tid = selectedTitleId ?: run {
                 Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult

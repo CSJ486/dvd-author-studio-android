@@ -2,6 +2,8 @@ package com.example
 
 import android.graphics.Color
 import com.example.data.MenuAndSubtitleRenderer
+import com.example.domain.MenuButton
+import com.example.domain.MenuConfig
 import com.example.nativebridge.ToolRunner
 import com.example.nativebridge.XmlMenuButtonInput
 import org.junit.Assert.*
@@ -26,6 +28,31 @@ class MenuRendererAndIsoTest {
         val uniqueCount = MenuAndSubtitleRenderer.countUniqueColors(bmp, maxLimit = 16)
         bmp.recycle()
         assertTrue("SPU mask must use <= 4 colors (actual=$uniqueCount)", uniqueCount in 2..4)
+    }
+
+    @Test
+    fun `computeMenuButtonRects keeps even non-overlapping rects inside frame bounds`() {
+        val config = MenuConfig(
+            buttons = listOf(
+                MenuButton(label = "One", targetIndex = 1, xPercent = 12, yPercent = 40),
+                MenuButton(label = "Two", targetIndex = 2, xPercent = 12, yPercent = 41),
+                MenuButton(label = "Three", targetIndex = 1, xPercent = 12, yPercent = 42)
+            )
+        )
+        val rects = MenuAndSubtitleRenderer.computeMenuButtonRects(config, 720, 480)
+        assertEquals(3, rects.size)
+        rects.forEachIndexed { idx, r ->
+            assertEquals("btn_${idx + 1}", r.name)
+            assertEquals(0, r.x0 % 2)
+            assertEquals(0, r.y0 % 2)
+            assertEquals(0, r.x1 % 2)
+            assertEquals(0, r.y1 % 2)
+            assertTrue(r.x0 in 0 until r.x1 && r.x1 <= 720)
+            assertTrue(r.y0 in 0 until r.y1 && r.y1 <= 480)
+            if (idx > 0) {
+                assertTrue("Buttons must not overlap vertically", r.y0 >= rects[idx - 1].y1)
+            }
+        }
     }
 
     @Test

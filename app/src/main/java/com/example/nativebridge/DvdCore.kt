@@ -648,7 +648,7 @@ object DvdCore {
             append("<subpictures format=\"").append(fmt).append("\">\n  <stream>\n")
             append("    <spu start=\"00:00:00.00\" force=\"yes\" highlight=\"").append(xmlEscape(highlightPngPath))
                 .append("\" select=\"").append(xmlEscape(selectPngPath))
-                .append("\" autooutline=\"infer\" outlinewidth=\"6\">\n")
+                .append("\">\n")
             buttons.forEach { b ->
                 append("      <button name=\"").append(xmlEscape(b.name))
                     .append("\" x0=\"").append(b.x0).append("\" y0=\"").append(b.y0)

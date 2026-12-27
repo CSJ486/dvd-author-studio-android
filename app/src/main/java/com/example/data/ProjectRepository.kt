@@ -67,11 +67,55 @@ class ProjectRepository(private val context: Context) {
     fun saveProjectToUri(project: DvdProject, uri: Uri): Boolean {
         return runCatching {
             val content = ProjectJsonCodec.toJson(project.copy(updatedAtMs = System.currentTimeMillis())).toString(2)
-            context.contentResolver.openOutputStream(uri)?.use { out ->
+            val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: return@runCatching false
+            stream.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } != null
+            }
+            prefs.edit()
+                .putString("last_project_saf_uri", uri.toString())
+                .putString("last_project_saf_id", project.id)
+                .apply()
+            true
         }.getOrDefault(false)
+    }
+
+    /**
+     * Saves a local recovery copy (keeping recent projects updated) and also writes directly
+     * to the project's linked SAF content:// file or chosen SAF output folder if writable.
+     * Returns (savedToSaf, userFacingStatusMessage).
+     */
+    fun saveProjectSmart(project: DvdProject, storage: StorageHelper): Pair<Boolean, String> {
+        val base = project.name
+            .trim()
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .removeSuffix(".dvdproject")
+            .ifEmpty { "DVDProject" }
+        val localFile = File(projectsDir, "$base.dvdproject")
+        val updated = project.copy(name = base, updatedAtMs = System.currentTimeMillis())
+        localFile.writeText(ProjectJsonCodec.toJson(updated).toString(2), Charsets.UTF_8)
+        prefs.edit().putString("last_project_path", localFile.absolutePath).apply()
+
+        if (project.savedFilePath.startsWith("content://") && storage.hasDocUriWritePermission(project.savedFilePath)) {
+            val ok = saveProjectToUri(updated, Uri.parse(project.savedFilePath))
+            if (ok) {
+                return true to "Saved ${localFile.name} (+ SAF document)"
+            }
+        }
+        if (project.outputFolderUri.startsWith("content://") && storage.hasTreeUriWritePermission(project.outputFolderUri)) {
+            val safUri = storage.exportFileToTreeUri(
+                localFile,
+                Uri.parse(project.outputFolderUri),
+                "$base.dvdproject",
+                "application/json"
+            )
+            if (safUri != null) {
+                return true to "Saved ${localFile.name} (+ SAF folder)"
+            }
+        }
+        return false to "Saved ${localFile.name}"
     }
 
     fun loadProjectFromFile(file: File): DvdProject? {
@@ -85,14 +129,27 @@ class ProjectRepository(private val context: Context) {
         return runCatching {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return null
             val json = JSONObject(text)
-            ProjectJsonCodec.fromJson(json, uri.toString())
+            val loaded = ProjectJsonCodec.fromJson(json, uri.toString())
+            prefs.edit()
+                .putString("last_project_saf_uri", uri.toString())
+                .putString("last_project_saf_id", loaded.id)
+                .apply()
+            loaded
         }.getOrNull()
     }
 
     fun getLastProject(): DvdProject? {
         val path = prefs.getString("last_project_path", null) ?: return null
         val f = File(path)
-        return if (f.exists()) loadProjectFromFile(f) else null
+        if (!f.exists()) return null
+        val loaded = loadProjectFromFile(f) ?: return null
+        val safUri = prefs.getString("last_project_saf_uri", null)
+        val safId = prefs.getString("last_project_saf_id", null)
+        return if (!safUri.isNullOrBlank() && safId == loaded.id) {
+            loaded.copy(savedFilePath = safUri)
+        } else {
+            loaded
+        }
     }
 
     fun listRecentProjects(): List<Pair<File, DvdProject>> {

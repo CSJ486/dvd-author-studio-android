@@ -32,14 +32,18 @@ class DvdManagerFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
 
+    private var pendingLogToSave: String = ""
+
     private val importJsonLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, flags) }
         val loaded = app.repository.loadProjectFromUri(uri)
         if (loaded != null) {
             app.replaceProject(loaded)
             app.repository.saveProjectLocal(loaded)
             refreshLists()
-            Toast.makeText(requireContext(), "Loaded ${loaded.name}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Loaded ${loaded.name} (SAF)", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(requireContext(), "Invalid .dvdproject JSON file", Toast.LENGTH_SHORT).show()
         }
@@ -47,8 +51,21 @@ class DvdManagerFragment : Fragment() {
 
     private val exportJsonLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        val ok = app.repository.saveProjectToUri(app.project.value, uri)
-        Toast.makeText(requireContext(), if (ok) "Exported project JSON" else "Export failed", Toast.LENGTH_SHORT).show()
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, flags) }
+        val linked = app.project.value.copy(savedFilePath = uri.toString())
+        val ok = app.repository.saveProjectToUri(linked, uri)
+        if (ok) {
+            app.replaceProject(linked)
+            app.repository.saveProjectLocal(linked)
+        }
+        Toast.makeText(requireContext(), if (ok) "Saved project to SAF (content://)" else "SAF save failed", Toast.LENGTH_SHORT).show()
+    }
+
+    private val saveLogSafLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = app.storage.saveTextToUri(uri, pendingLogToSave)
+        Toast.makeText(requireContext(), if (ok) "Saved build log (SAF)" else "Failed to save log", Toast.LENGTH_SHORT).show()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -118,7 +135,12 @@ class DvdManagerFragment : Fragment() {
         etLabel: EditText
     ) {
         tvName.text = proj.name
-        tvMeta.text = "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} audio tracks · ${proj.capacityPreset.label}"
+        val safTags = buildList {
+            if (proj.savedFilePath.startsWith("content://")) add("Project: SAF")
+            if (proj.outputFolderUri.startsWith("content://")) add("Output: SAF")
+        }
+        val safSuffix = if (safTags.isEmpty()) "" else "\n${safTags.joinToString(" · ")}"
+        tvMeta.text = "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} audio tracks · ${proj.capacityPreset.label}$safSuffix"
         if (etLabel.text.toString() != proj.discLabel && !etLabel.hasFocus()) {
             etLabel.setText(proj.discLabel)
         }
@@ -199,6 +221,11 @@ class DvdManagerFragment : Fragment() {
                                     putExtra(Intent.EXTRA_TEXT, h.logExcerpt)
                                 }
                                 startActivity(Intent.createChooser(send, "Share build log"))
+                            }
+                            .setNeutralButton(R.string.btn_save_log_saf) { _, _ ->
+                                pendingLogToSave = h.logExcerpt
+                                val safe = h.projectName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "dvd" }
+                                saveLogSafLauncher.launch("${safe}_build_log.txt")
                             }
                             .setNegativeButton(R.string.btn_cancel, null)
                             .show()

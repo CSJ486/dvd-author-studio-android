@@ -122,6 +122,7 @@ object ProjectJsonCodec {
         root.put("subtitles", subArr)
 
         root.put("menuConfig", JSONObject().apply {
+            put("enabled", project.menuConfig.enabled)
             put("menuType", project.menuConfig.menuType)
             put("templateName", project.menuConfig.templateName)
             put("aspectRatio", project.menuConfig.aspectRatio)
@@ -312,6 +313,7 @@ object ProjectJsonCodec {
                 }
             }
             MenuConfig(
+                enabled = m.optBoolean("enabled", true),
                 menuType = m.optString("menuType", "Main Menu"),
                 templateName = m.optString("templateName", "Classic Indigo Title Menu"),
                 aspectRatio = m.optString("aspectRatio", "16:9"),

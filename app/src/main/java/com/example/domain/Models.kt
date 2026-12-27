@@ -204,6 +204,7 @@ data class MenuButton(
 )
 
 data class MenuConfig(
+    val enabled: Boolean = true,
     val menuType: String = "Main Menu",
     val templateName: String = "Classic Indigo Title Menu",
     val aspectRatio: String = "16:9",

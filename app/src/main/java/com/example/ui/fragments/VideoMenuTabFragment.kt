@@ -1,5 +1,6 @@
 package com.example.ui.fragments
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -14,6 +15,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.widget.SwitchCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -33,6 +35,11 @@ class VideoMenuTabFragment : Fragment() {
     private val pickBgImage =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             app.updateProject { p -> p.copy(menuConfig = p.menuConfig.copy(backgroundImageUri = uri.toString())) }
             renderPreview()
         }
@@ -40,6 +47,11 @@ class VideoMenuTabFragment : Fragment() {
     private val pickBgMusic =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             app.updateProject { p -> p.copy(menuConfig = p.menuConfig.copy(backgroundMusicUri = uri.toString())) }
             Toast.makeText(requireContext(), "Menu music selected", Toast.LENGTH_SHORT).show()
         }
@@ -49,12 +61,24 @@ class VideoMenuTabFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val swMenuEnabled = view.findViewById<SwitchCompat>(R.id.sw_menu_enabled)
+        val tvMenuModeStatus = view.findViewById<TextView>(R.id.tv_menu_mode_status)
+        val menuEditorContainer = view.findViewById<LinearLayout>(R.id.menu_editor_container)
         val spTemplate = view.findViewById<Spinner>(R.id.sp_menu_template)
         val etTitle = view.findViewById<EditText>(R.id.et_menu_title)
         val etSub = view.findViewById<EditText>(R.id.et_menu_subtitle)
         val cbShowSpu = view.findViewById<CheckBox>(R.id.cb_show_spu_overlay)
 
         UiHelpers.bindSpinner(spTemplate, R.array.menu_templates)
+
+        swMenuEnabled.setOnCheckedChangeListener { _, checked ->
+            if (app.project.value.menuConfig.enabled != checked) {
+                app.updateProject { p -> p.copy(menuConfig = p.menuConfig.copy(enabled = checked)) }
+            }
+            menuEditorContainer.visibility = if (checked) View.VISIBLE else View.GONE
+            tvMenuModeStatus.setText(if (checked) R.string.menu_mode_enabled_desc else R.string.menu_mode_disabled_desc)
+            if (checked) renderPreview()
+        }
 
         view.findViewById<Button>(R.id.btn_menu_pick_bg).setOnClickListener {
             pickBgImage.launch(arrayOf("image/*"))
@@ -127,6 +151,12 @@ class VideoMenuTabFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.project.collect { proj ->
+                val enabled = proj.menuConfig.enabled
+                if (swMenuEnabled.isChecked != enabled) {
+                    swMenuEnabled.isChecked = enabled
+                }
+                menuEditorContainer.visibility = if (enabled) View.VISIBLE else View.GONE
+                tvMenuModeStatus.setText(if (enabled) R.string.menu_mode_enabled_desc else R.string.menu_mode_disabled_desc)
                 if (!etTitle.hasFocus() && etTitle.text.toString() != proj.menuConfig.backgroundTitle) {
                     etTitle.setText(proj.menuConfig.backgroundTitle)
                 }
@@ -134,7 +164,7 @@ class VideoMenuTabFragment : Fragment() {
                     etSub.setText(proj.menuConfig.backgroundSubtitle)
                 }
                 refreshButtonsList(proj.menuConfig.buttons)
-                renderPreview()
+                if (enabled) renderPreview()
             }
         }
     }

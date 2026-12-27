@@ -126,6 +126,93 @@ class StorageHelper(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun hasTreeUriWritePermission(uriString: String): Boolean {
+        if (uriString.isBlank() || !uriString.startsWith("content://")) return false
+        val target = Uri.parse(uriString)
+        val persisted = runCatching {
+            context.contentResolver.persistedUriPermissions.any { perm ->
+                perm.uri == target && perm.isWritePermission
+            }
+        }.getOrDefault(false)
+        if (persisted) return true
+        return runCatching { DocumentFile.fromTreeUri(context, target)?.canWrite() == true }.getOrDefault(false)
+    }
+
+    fun hasDocUriWritePermission(uriString: String): Boolean {
+        if (uriString.isBlank() || !uriString.startsWith("content://")) return false
+        val target = Uri.parse(uriString)
+        val persisted = runCatching {
+            context.contentResolver.persistedUriPermissions.any { perm ->
+                perm.uri == target && perm.isWritePermission
+            }
+        }.getOrDefault(false)
+        if (persisted) return true
+        return runCatching { DocumentFile.fromSingleUri(context, target)?.canWrite() == true }.getOrDefault(false)
+    }
+
+    fun saveTextToUri(uri: Uri, text: String): Boolean {
+        return runCatching {
+            val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: return@runCatching false
+            stream.use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun describeTreeUri(uriString: String): String {
+        if (uriString.isBlank()) return ""
+        val uri = Uri.parse(uriString)
+        val docName = runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull()
+        val label = docName?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "Selected Folder"
+        return "$label\n$uriString"
+    }
+
+    fun exportFileToTreeUri(
+        sourceFile: File,
+        treeUri: Uri,
+        targetName: String = sourceFile.name,
+        mimeType: String = "application/octet-stream"
+    ): Uri? {
+        if (!sourceFile.exists() || !sourceFile.isFile) return null
+        val safeName = targetName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { sourceFile.name }
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@runCatching null
+            rootDoc.findFile(safeName)?.delete()
+            val fileDoc = rootDoc.createFile(mimeType, safeName) ?: return@runCatching null
+            val wrote = context.contentResolver.openOutputStream(fileDoc.uri)?.use { out ->
+                sourceFile.inputStream().buffered(65_536).use { src ->
+                    src.copyTo(out)
+                }
+                out.flush()
+                true
+            } ?: false
+            if (wrote) fileDoc.uri else null
+        }.getOrNull()
+    }
+
+    fun exportFolderToSubfolderInTreeUri(
+        sourceDir: File,
+        treeUri: Uri,
+        folderName: String
+    ): Pair<Int, String?> {
+        if (!sourceDir.exists() || !sourceDir.isDirectory) return 0 to null
+        val safeFolder = folderName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { sourceDir.name }
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@runCatching 0 to null
+            val targetDoc = rootDoc.findFile(safeFolder)?.takeIf { it.isDirectory }
+                ?: rootDoc.createDirectory(safeFolder)
+                ?: return@runCatching 0 to null
+            val count = copyDirRecursive(sourceDir, targetDoc)
+            count to targetDoc.uri.toString()
+        }.getOrDefault(0 to null)
+    }
+
     fun exportFolderToTreeUri(sourceDir: File, treeUri: Uri): Int {
         val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return 0
         return copyDirRecursive(sourceDir, rootDoc)

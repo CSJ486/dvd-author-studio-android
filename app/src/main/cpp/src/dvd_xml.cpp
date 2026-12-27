@@ -127,8 +127,7 @@ std::string generateMenuSpumuxXml(
     xml << "  <stream>\n";
     xml << "    <spu start=\"00:00:00.00\" force=\"yes\""
         << " highlight=\"" << xmlEscape(highlightPngPath) << "\""
-        << " select=\"" << xmlEscape(selectPngPath) << "\""
-        << " autooutline=\"infer\" outlinewidth=\"6\">\n";
+        << " select=\"" << xmlEscape(selectPngPath) << "\">\n";
     for (const auto& b : buttons) {
         xml << "      <button name=\"" << xmlEscape(b.name) << "\""
             << " x0=\"" << b.x0 << "\" y0=\"" << b.y0 << "\""

@@ -602,6 +602,13 @@ build_dvda_author() {
             exit 1
         fi
 
+        # Avoid baking the CI runner's absolute build sysroot path for dvda-author.conf into the binary
+        for cfgf in config.h src/Makefile; do
+            if [ -f "${cfgf}" ] && grep -q "dvda-author\.conf" "${cfgf}"; then
+                sed -i "s|${sysroot}[^\"' ]*dvda-author\.conf|dvda-author.conf|g" "${cfgf}" || true
+            fi
+        done
+
         rm -f libfixwav/src/libfixwav.a libutils/src/libc_utils.a
         # Upstream Makefiles use archive-member rules (lib.a(obj.o)); parallel -j invokes
         # llvm-ar concurrently on the same archive and can drop object members or race .symtab.

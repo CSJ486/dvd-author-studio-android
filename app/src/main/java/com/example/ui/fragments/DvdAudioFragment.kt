@@ -1,5 +1,7 @@
 package com.example.ui.fragments
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -43,6 +45,15 @@ class DvdAudioFragment : Fragment() {
     private lateinit var etGroup: EditText
     private lateinit var tvRateStatus: TextView
     private lateinit var btnDownsample: Button
+
+    private val pickOutputFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            if (treeUri == null) return@registerForActivityResult
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { requireContext().contentResolver.takePersistableUriPermission(treeUri, flags) }
+            app.updateProject { it.copy(outputFolderUri = treeUri.toString()) }
+            Toast.makeText(requireContext(), "Output folder set (SAF)", Toast.LENGTH_SHORT).show()
+        }
 
     private val pickAudioLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -154,6 +165,27 @@ class DvdAudioFragment : Fragment() {
             }
         }
 
+        val tvSafFolder = view.findViewById<TextView>(R.id.tv_daudio_saf_folder)
+        val btnClearSaf = view.findViewById<Button>(R.id.btn_daudio_clear_saf_folder)
+
+        view.findViewById<Button>(R.id.btn_daudio_pick_saf_folder).setOnClickListener {
+            val initial = app.project.value.outputFolderUri
+                .takeIf { it.startsWith("content://") }
+                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            pickOutputFolderLauncher.launch(initial)
+        }
+        btnClearSaf.setOnClickListener {
+            val oldUriStr = app.project.value.outputFolderUri
+            if (oldUriStr.startsWith("content://")) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching {
+                    requireContext().contentResolver.releasePersistableUriPermission(Uri.parse(oldUriStr), flags)
+                }
+            }
+            app.updateProject { it.copy(outputFolderUri = "") }
+            Toast.makeText(requireContext(), "Using default internal storage", Toast.LENGTH_SHORT).show()
+        }
+
         view.findViewById<Button>(R.id.btn_add_audio_saf).setOnClickListener {
             pickAudioLauncher.launch(arrayOf("audio/*", "*/*"))
         }
@@ -189,6 +221,15 @@ class DvdAudioFragment : Fragment() {
                     etArtist.setText(proj.albumArtist)
                 }
                 cbHybrid.isChecked = proj.hybridVideoTs
+                if (proj.outputFolderUri.isBlank()) {
+                    tvSafFolder.text = getString(R.string.saf_output_default)
+                    btnClearSaf.visibility = View.GONE
+                } else {
+                    val hasPerm = app.storage.hasTreeUriWritePermission(proj.outputFolderUri)
+                    val label = app.storage.describeTreeUri(proj.outputFolderUri)
+                    tvSafFolder.text = if (hasPerm) "SAF: $label" else "SAF: $label\n${getString(R.string.saf_output_permission_lost)}"
+                    btnClearSaf.visibility = View.VISIBLE
+                }
                 renderTracks(view, proj.audioTracks)
             }
         }

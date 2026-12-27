@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.Menu
@@ -48,6 +49,37 @@ class MainActivity : AppCompatActivity() {
                     "Storage read permission denied; SAF file picker will copy selected media into app cache.",
                     Toast.LENGTH_LONG
                 ).show()
+            }
+        }
+
+    private val saveProjectSafLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+            val updated = container.project.value.copy(savedFilePath = uri.toString())
+            val ok = container.repository.saveProjectToUri(updated, uri)
+            if (ok) {
+                container.replaceProject(updated)
+                container.repository.saveProjectLocal(updated)
+                Toast.makeText(this, "Saved project to SAF (content://)", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Failed to save project to selected SAF URI", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val openProjectSafLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+            val loaded = container.repository.loadProjectFromUri(uri)
+            if (loaded != null) {
+                container.replaceProject(loaded)
+                container.repository.saveProjectLocal(loaded)
+                Toast.makeText(this, "Opened ${loaded.name} (SAF)", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Invalid .dvdproject JSON file", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -106,6 +138,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_item_slideshow -> SCREEN_SLIDESHOW
                 R.id.nav_item_converter -> SCREEN_CONVERTER
                 R.id.nav_item_settings -> SCREEN_SETTINGS
+                R.id.nav_item_about -> SCREEN_ABOUT
                 else -> SCREEN_MANAGER
             }
             navigateTo(targetScreen)
@@ -139,14 +172,31 @@ class MainActivity : AppCompatActivity() {
             setIcon(R.drawable.ic_save)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
+        menu.add(0, MENU_SAVE_SAF_ID, 1, R.string.action_save_project_saf).apply {
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        }
+        menu.add(0, MENU_OPEN_SAF_ID, 2, R.string.action_open_project_saf).apply {
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        }
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == MENU_SAVE_ID) {
-            val file = container.repository.saveProjectLocal(container.project.value)
-            Toast.makeText(this, "Saved ${file.name}", Toast.LENGTH_SHORT).show()
-            return true
+        when (item.itemId) {
+            MENU_SAVE_ID -> {
+                val (_, msg) = container.repository.saveProjectSmart(container.project.value, container.storage)
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                return true
+            }
+            MENU_SAVE_SAF_ID -> {
+                val safe = container.project.value.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVDProject" }
+                saveProjectSafLauncher.launch("$safe.dvdproject")
+                return true
+            }
+            MENU_OPEN_SAF_ID -> {
+                openProjectSafLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                return true
+            }
         }
         return super.onOptionsItemSelected(item)
     }
@@ -168,6 +218,7 @@ class MainActivity : AppCompatActivity() {
             SCREEN_SLIDESHOW -> SlideshowFragment()
             SCREEN_CONVERTER -> ConverterFragment()
             SCREEN_SETTINGS -> SettingsFragment()
+            SCREEN_ABOUT -> AboutFragment()
             else -> DvdManagerFragment()
         }
         val tx = supportFragmentManager.beginTransaction()
@@ -185,6 +236,7 @@ class MainActivity : AppCompatActivity() {
             SCREEN_SLIDESHOW -> R.id.nav_item_slideshow
             SCREEN_CONVERTER -> R.id.nav_item_converter
             SCREEN_SETTINGS -> R.id.nav_item_settings
+            SCREEN_ABOUT -> R.id.nav_item_about
             else -> R.id.nav_item_manager
         }
         navigationView.setCheckedItem(menuId)
@@ -199,6 +251,7 @@ class MainActivity : AppCompatActivity() {
             SCREEN_SLIDESHOW -> R.string.nav_slideshow
             SCREEN_CONVERTER -> R.string.nav_converter
             SCREEN_SETTINGS -> R.string.nav_settings
+            SCREEN_ABOUT -> R.string.nav_about
             else -> R.string.app_name
         }
         supportActionBar?.setTitle(titleRes)
@@ -264,7 +317,10 @@ class MainActivity : AppCompatActivity() {
         const val SCREEN_SLIDESHOW = "slideshow"
         const val SCREEN_CONVERTER = "converter"
         const val SCREEN_SETTINGS = "settings"
+        const val SCREEN_ABOUT = "about"
         private const val MENU_SAVE_ID = 1001
+        private const val MENU_SAVE_SAF_ID = 1002
+        private const val MENU_OPEN_SAF_ID = 1003
         private const val KEY_SCREEN = "current_screen_id"
     }
 }

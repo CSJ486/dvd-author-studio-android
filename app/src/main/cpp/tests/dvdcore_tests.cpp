@@ -80,6 +80,8 @@ int main() {
 
     const auto spuXml = generateMenuSpumuxXml(TvStandard::NTSC, "/tmp/hi.png", "/tmp/sel.png", xmlIn.menuButtons);
     assert(spuXml.find("<subpictures format=\"NTSC\">") != std::string::npos);
+    assert(spuXml.find("autooutline") == std::string::npos);
+    assert(spuXml.find("<button name=\"b1\"") != std::string::npos);
     assert(spuXml.find("x1=\"300\"") != std::string::npos);
 
     std::cout << "All libdvdcore C++17 unit tests passed." << std::endl;

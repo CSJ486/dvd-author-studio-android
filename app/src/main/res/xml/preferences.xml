@@ -46,6 +46,10 @@
             app:key="pref_open_source_licenses"
             app:title="Open-Source Licenses (GPL-3.0)"
             app:summary="View GPL-3.0, FFmpeg, dvdauthor, dvda-author, cdrtools/mkisofs, libxml2, libpng, FLAC, libogg, and libdav1d notices" />
+        <Preference
+            app:key="pref_about"
+            app:title="@string/nav_about"
+            app:summary="Creator and social media links" />
     </PreferenceCategory>
 
 </PreferenceScreen>

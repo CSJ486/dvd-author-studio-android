@@ -38,6 +38,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             showLicensesDialog()
             true
         }
+
+        findPreference<Preference>("pref_about")?.setOnPreferenceClickListener {
+            (requireActivity() as MainActivity).navigateTo(MainActivity.SCREEN_ABOUT)
+            true
+        }
     }
 
     private fun showLicensesDialog() {

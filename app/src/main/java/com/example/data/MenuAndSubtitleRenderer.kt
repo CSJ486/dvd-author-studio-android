@@ -35,27 +35,47 @@ object MenuAndSubtitleRenderer {
     fun frameHeight(standard: TvStandard): Int = if (standard == TvStandard.PAL) 576 else 480
 
     fun computeMenuButtonRects(config: MenuConfig, width: Int, height: Int): List<XmlMenuButtonInput> {
-        val safeLeft = (width * 0.08f).toInt()
-        val maxRight = (width * 0.92f).toInt()
-        val btnW = ((width * 0.48f).toInt()).coerceAtLeast(240)
+        val safeLeft = (width * 0.08f).toInt() and 0xFFFE
+        val maxRight = (width * 0.92f).toInt() and 0xFFFE
+        val btnW = ((width * 0.48f).toInt().coerceAtLeast(240)).coerceAtMost((maxRight - safeLeft).coerceAtLeast(24)) and 0xFFFE
         val btnH = 44
+        val minY = 72
+        val maxY = (height - btnH - 28).coerceAtLeast(minY) and 0xFFFE
+        val minGap = 4
 
-        return config.buttons.mapIndexed { idx, btn ->
-            val x0 = ((btn.xPercent / 100f) * width).toInt().coerceIn(safeLeft, (maxRight - btnW).coerceAtLeast(safeLeft)) and 0xFFFE
+        val result = ArrayList<XmlMenuButtonInput>(config.buttons.size.coerceAtMost(36))
+        config.buttons.take(36).forEachIndexed { idx, btn ->
+            val x0 = ((btn.xPercent / 100f) * width).toInt()
+                .coerceIn(safeLeft, (maxRight - btnW).coerceAtLeast(safeLeft)) and 0xFFFE
             val defaultY = ((height * 0.36f) + idx * 54f).toInt()
-            val y0 = (if (btn.yPercent > 0) ((btn.yPercent / 100f) * height).toInt() else defaultY)
-                .coerceIn(72, height - btnH - 28) and 0xFFFE
+            var y0 = (if (btn.yPercent > 0) ((btn.yPercent / 100f) * height).toInt() else defaultY)
+                .coerceIn(minY, maxY) and 0xFFFE
             val x1 = (x0 + btnW).coerceAtMost(width - 16) and 0xFFFE
-            val y1 = (y0 + btnH).coerceAtMost(height - 16) and 0xFFFE
-            XmlMenuButtonInput(
-                name = "btn_${idx + 1}",
-                targetTitle = btn.targetIndex.coerceAtLeast(1),
-                x0 = x0,
-                y0 = y0,
-                x1 = x1,
-                y1 = y1
+
+            // Keep buttons in the same horizontal band from overlapping vertically
+            val overlapping = result.filter { prev -> x0 < prev.x1 && x1 > prev.x0 && y0 < prev.y1 + minGap && y0 + btnH > prev.y0 - minGap }
+            if (overlapping.isNotEmpty()) {
+                val nextY = (overlapping.maxOf { it.y1 } + minGap) and 0xFFFE
+                y0 = nextY.coerceAtMost(maxY)
+                // If already near bottom, compact upward only as needed while keeping even coords
+                if (y0 < nextY) {
+                    y0 = ((height - btnH - 16).coerceAtLeast(minY)) and 0xFFFE
+                }
+            }
+            val y1 = (y0 + btnH).coerceIn(y0 + 8, (height - 16) and 0xFFFE) and 0xFFFE
+
+            result.add(
+                XmlMenuButtonInput(
+                    name = "btn_${idx + 1}",
+                    targetTitle = btn.targetIndex.coerceAtLeast(1),
+                    x0 = x0,
+                    y0 = y0,
+                    x1 = x1.coerceAtLeast(x0 + 8),
+                    y1 = y1.coerceAtLeast(y0 + 8)
+                )
             )
         }
+        return result
     }
 
     fun renderMenuAssets(
@@ -238,16 +258,18 @@ object MenuAndSubtitleRenderer {
         }
 
         for (b in buttons) {
-            val rect = Rect(b.x0 + 2, b.y0 + 2, (b.x1 - 2).coerceAtLeast(b.x0 + 4), (b.y1 - 2).coerceAtLeast(b.y0 + 4))
-            canvas.drawRect(rect, strokePaint)
-            // Small solid indicator bar inside left edge of button (still <= 3 colors total)
-            canvas.drawRect(
-                (b.x0 + 6).toFloat(),
-                (b.y0 + 8).toFloat(),
-                (b.x0 + 12).toFloat(),
-                (b.y1 - 8).coerceAtLeast(b.y0 + 10).toFloat(),
-                markerPaint
-            )
+            val safeX0 = b.x0.coerceIn(0, (width - 8).coerceAtLeast(0))
+            val safeY0 = b.y0.coerceIn(0, (height - 8).coerceAtLeast(0))
+            val safeX1 = b.x1.coerceIn(safeX0 + 8, width)
+            val safeY1 = b.y1.coerceIn(safeY0 + 8, height)
+            // Draw inner indicator bar flush against the left stroke, then draw the opaque stroke on top
+            // so each button forms a single connected shape with <= 3 unique colors and no alpha blending.
+            val markerRight = (safeX0 + 12).coerceAtMost(safeX1 - 4)
+            if (markerRight > safeX0 + 4 && safeY1 - 4 > safeY0 + 4) {
+                canvas.drawRect(Rect(safeX0 + 4, safeY0 + 4, markerRight, safeY1 - 4), markerPaint)
+            }
+            val borderRect = Rect(safeX0 + 2, safeY0 + 2, safeX1 - 2, safeY1 - 2)
+            canvas.drawRect(borderRect, strokePaint)
         }
         return bmp
     }

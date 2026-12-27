@@ -94,4 +94,28 @@ class DvdCoreTest {
         assertTrue(xml.contains("Play &amp; Watch"))
         assertTrue(xml.contains("jump title 1;"))
     }
+
+    @Test
+    fun `menu spumux xml omits autooutline and matches dvdauthor button names`() {
+        val buttons = listOf(
+            XmlMenuButtonInput("btn_1", 1, 80, 180, 420, 224),
+            XmlMenuButtonInput("btn_2", 2, 80, 268, 420, 312),
+            XmlMenuButtonInput("btn_3", 1, 80, 344, 420, 388)
+        )
+        val spuXml = DvdCore.generateMenuSpumuxXml(0, "/tmp/hi.png", "/tmp/sel.png", buttons)
+        val dvdXml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 0,
+            menuMpgPath = "/tmp/menu_spu.mpg",
+            titles = listOf(XmlTitleInput("/tmp/t1.mpg", "00:00:00.000")),
+            buttons = buttons
+        )
+        assertFalse("spumux XML must not set autooutline when explicit buttons are supplied", spuXml.contains("autooutline"))
+        buttons.forEach { b ->
+            assertTrue(spuXml.contains("<button name=\"${b.name}\""))
+            assertTrue(dvdXml.contains("<button name=\"${b.name}\">"))
+        }
+    }
 }

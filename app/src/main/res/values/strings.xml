@@ -13,6 +13,7 @@
     <string name="nav_slideshow">Photo Slideshow</string>
     <string name="nav_converter">Media Converter</string>
     <string name="nav_settings">Settings &amp; Licenses</string>
+    <string name="nav_about">About</string>
 
     <!-- DVD-Video Tabs -->
     <string name="tab_titles">Titles</string>
@@ -49,6 +50,20 @@
     <string name="btn_verify_iso">Verify ISO</string>
     <string name="btn_export_folder">Export Disc Folder</string>
     <string name="btn_export_iso">Export ISO File</string>
+    <string name="btn_pick_saf_folder">Choose Folder (SAF)</string>
+    <string name="btn_clear_saf_folder">Use Default</string>
+    <string name="saf_output_header">Output Folder (SAF)</string>
+    <string name="saf_output_default">Default: App internal storage (authoring always stages locally before copying).</string>
+    <string name="saf_output_permission_lost">Permission lost — tap Choose Folder (SAF) again to re-grant access.</string>
+    <string name="menu_mode_header">DVD Menu Mode</string>
+    <string name="menu_mode_switch">Enable Interactive DVD Menu</string>
+    <string name="menu_mode_enabled_desc">Menu ON: Disc opens to the interactive menu and returns after playback.</string>
+    <string name="menu_mode_disabled_desc">Menu OFF: Direct-play disc — starts immediately at Title 1 with no menu.</string>
+    <string name="action_save_project_saf">Save Project As (SAF)…</string>
+    <string name="action_open_project_saf">Open Project (SAF)…</string>
+    <string name="btn_open_saf">Open (SAF)</string>
+    <string name="btn_save_saf">Save As (SAF)</string>
+    <string name="btn_save_log_saf">Save Log (SAF)</string>
     <string name="btn_cleanup">Clean Temp Files</string>
     <string name="btn_auto_chapters">Auto Chapters</string>
     <string name="btn_scene_chapters">Scene Detect</string>
@@ -57,6 +72,44 @@
     <!-- Notices -->
     <string name="dvda_universal_notice">DVD-Audio requires a DVD-Audio or universal player; enable Hybrid mode to also generate a playable VIDEO_TS zone for standard DVD-Video players.</string>
     <string name="fat32_warning">Warning: Images larger than 4 GiB fail on FAT32 storage; use exFAT/ext4 or export Disc Folder (1 GiB split VOBs).</string>
+
+    <!-- About: Creator & Social Media (text & links only) -->
+    <string name="about_creator_header">Creator</string>
+    <string name="about_creator_name">RiziqMaulana</string>
+    <string name="about_creator_aka">(AKA CSJArchive, CSJA, and CSJ486 Alternative names)</string>
+    <string name="about_social_header">Follow me on Social Media</string>
+
+    <string name="about_youtube_title">My YouTube Channels</string>
+    <string name="about_youtube_display_url">m.youtube.com/@csjarchive</string>
+    <string name="about_youtube_url">https://m.youtube.com/@csjarchive</string>
+    <string name="cd_open_youtube">Open My YouTube Channels at m.youtube.com/@csjarchive</string>
+
+    <string name="about_discord_title">My Discord Server</string>
+    <string name="about_discord_display_url">https://discord.gg/mB2n8tQGCq</string>
+    <string name="about_discord_url">https://discord.gg/mB2n8tQGCq</string>
+    <string name="cd_open_discord">Open My Discord Server at https://discord.gg/mB2n8tQGCq</string>
+
+    <string name="about_deviantart_title">My DeviantArt</string>
+    <string name="about_deviantart_display_url">deviantart.com/riziqmaulana</string>
+    <string name="about_deviantart_url">https://deviantart.com/riziqmaulana</string>
+    <string name="cd_open_deviantart">Open My DeviantArt at deviantart.com/riziqmaulana</string>
+
+    <string name="about_archive_title">Internet Archive</string>
+    <string name="about_archive_display_url">archive.org/details/@riziq_maulana</string>
+    <string name="about_archive_url">https://archive.org/details/@riziq_maulana</string>
+    <string name="cd_open_archive">Open Internet Archive at archive.org/details/@riziq_maulana</string>
+
+    <string name="about_x_title">My X (aka Twitter)</string>
+    <string name="about_x_display_url">x.com/RMaulana52881</string>
+    <string name="about_x_url">https://x.com/RMaulana52881</string>
+    <string name="cd_open_x">Open My X (aka Twitter) at x.com/RMaulana52881</string>
+
+    <string name="about_github_title">GitHub</string>
+    <string name="about_github_display_url">github.com/CSJ486/</string>
+    <string name="about_github_url">https://github.com/CSJ486/</string>
+    <string name="cd_open_github">Open GitHub at github.com/CSJ486/</string>
+
+    <string name="about_open_link_error">No app available to open %1$s</string>
 
     <!-- Notifications -->
     <string name="notif_channel_id">dvd_author_jobs</string>
