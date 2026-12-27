@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if !defined(__LP64__)
-#error "native/mkisofs_cmake/include/align.h targets LP64 Android ABIs (arm64-v8a, x86_64)"
+#if !defined(__LP64__) && !defined(__ILP32__)
+#error "native/mkisofs_cmake/include/align.h targets LP64 (arm64-v8a, x86_64) and ILP32 (armeabi-v7a) Android ABIs"
 #endif
 
 #ifndef ALIGN_SHORT
@@ -18,9 +18,15 @@
 #define ALIGN_IMASK   3
 #define SIZE_INT      4
 
+#if defined(__LP64__)
 #define ALIGN_LONG    8
 #define ALIGN_LMASK   7
 #define SIZE_LONG     8
+#else
+#define ALIGN_LONG    4
+#define ALIGN_LMASK   3
+#define SIZE_LONG     4
+#endif
 
 #define ALIGN_LLONG   8
 #define ALIGN_LLMASK  7
@@ -34,9 +40,15 @@
 #define ALIGN_DMASK   7
 #define SIZE_DOUBLE   8
 
+#if defined(__LP64__)
 #define ALIGN_PTR     8
 #define ALIGN_PMASK   7
 #define SIZE_PTR      8
+#else
+#define ALIGN_PTR     4
+#define ALIGN_PMASK   3
+#define SIZE_PTR      4
+#endif
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(short) == SIZE_SHORT && __alignof__(short) == ALIGN_SHORT, "short");

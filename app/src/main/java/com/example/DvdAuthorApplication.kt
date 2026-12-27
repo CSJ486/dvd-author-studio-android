@@ -109,7 +109,13 @@ class AppContainer(private val appContext: Context) {
         toolRunner.resetCancel()
         activeJob?.cancel()
         val startMs = System.currentTimeMillis()
-        activeJob = scope.launch {
+        activeJob = scope.launch(Dispatchers.IO) {
+            val prevPriority = runCatching {
+                android.os.Process.getThreadPriority(android.os.Process.myTid())
+            }.getOrDefault(android.os.Process.THREAD_PRIORITY_DEFAULT)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            var lastUiMs = 0L
+            var lastNotifMs = 0L
             try {
                 _queueState.value = BuildQueueState(
                     status = JobStatus.RUNNING,
@@ -122,13 +128,28 @@ class AppContainer(private val appContext: Context) {
                 val workDir = File(repository.tempDir, "conv_${System.currentTimeMillis()}").apply { mkdirs() }
                 val srcFile = storage.resolveOrCopyToWorkFile(inputUriStr, workDir, "input_media")
                 val args = DvdCore.buildStandaloneConvertArgs(presetId, srcFile.absolutePath, outputFile.absolutePath, tvStandard.code)
+                val logBuffer = ArrayDeque<String>()
                 val res = toolRunner.runFfmpegWithProgress(args, durationMs.coerceAtLeast(1000L), tvStandard) { pct, line ->
-                    _queueState.value = _queueState.value.copy(
-                        stageLabel = line,
-                        progressPercent = if (pct >= 0) pct else _queueState.value.progressPercent,
-                        elapsedMs = System.currentTimeMillis() - startMs,
-                        logLines = (_queueState.value.logLines + line).takeLast(200)
-                    )
+                    synchronized(logBuffer) {
+                        logBuffer.addLast(line)
+                        while (logBuffer.size > 200) logBuffer.removeFirst()
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val clampedPct = if (pct >= 0) pct.coerceIn(0, 99) else _queueState.value.progressPercent
+                    if (now - lastUiMs >= 250L || pct == 100) {
+                        lastUiMs = now
+                        val snapLogs = synchronized(logBuffer) { logBuffer.toList() }
+                        _queueState.value = _queueState.value.copy(
+                            stageLabel = line,
+                            progressPercent = clampedPct,
+                            elapsedMs = System.currentTimeMillis() - startMs,
+                            logLines = snapLogs
+                        )
+                    }
+                    if (now - lastNotifMs >= 1000L) {
+                        lastNotifMs = now
+                        AuthoringService.updateProgress(appContext, "Converting ${outputFile.name}", line, clampedPct)
+                    }
                 }
                 if (res.cancelled) throw CancellationException("Cancelled")
                 if (res.exitCode != 0 || !outputFile.exists()) {
@@ -152,6 +173,7 @@ class AppContainer(private val appContext: Context) {
                     errors = listOf(t.message ?: "Unknown conversion error")
                 )
             } finally {
+                runCatching { android.os.Process.setThreadPriority(prevPriority) }
                 AuthoringService.stop(appContext)
             }
         }

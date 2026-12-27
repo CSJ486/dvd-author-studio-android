@@ -10,6 +10,7 @@ enum class TvStandard { NTSC = 0, PAL = 1 };
 enum class AspectRatio { RATIO_16_9 = 0, RATIO_4_3 = 1 };
 enum class DiscCapacity { DVD_5 = 0, DVD_9 = 1, CUSTOM = 2 };
 enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2 };
+enum class DvdaAudioCodec { LPCM = 0, MLP = 1 };
 
 struct CapacityResult {
     int64_t discBytes = 0;
@@ -43,6 +44,7 @@ struct AudioComplianceInput {
     int sampleRateHz = 96000;
     int bitsPerSample = 24;
     int channels = 2;
+    DvdaAudioCodec audioCodec = DvdaAudioCodec::LPCM;
 };
 
 struct ComplianceReport {
@@ -138,6 +140,15 @@ std::vector<std::string> buildDvdaWavConvertArgs(
     int targetSampleRateHz,
     int targetBitsPerSample,
     int channels
+);
+std::vector<std::string> buildDvdaMlpEncodeArgs(
+    const std::string& inputPath,
+    const std::string& outputMlpPath,
+    int targetSampleRateHz,
+    int targetBitsPerSample,
+    int channels,
+    int restartIntervalFrames = 6,
+    bool lossyPreprocessFallback = false
 );
 std::vector<std::string> buildStandaloneConvertArgs(
     const std::string& presetId,

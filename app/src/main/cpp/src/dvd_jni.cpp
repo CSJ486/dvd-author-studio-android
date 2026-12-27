@@ -148,7 +148,8 @@ Java_com_example_nativebridge_DvdCore_nativeCheckAudioCompliance(
     jint maxTracksInGroup,
     jint sampleRateHz,
     jint bitsPerSample,
-    jint channels
+    jint channels,
+    jint audioCodecCode
 ) {
     dvdcore::AudioComplianceInput in;
     in.groupCount = groupCount;
@@ -156,6 +157,7 @@ Java_com_example_nativebridge_DvdCore_nativeCheckAudioCompliance(
     in.sampleRateHz = sampleRateHz;
     in.bitsPerSample = bitsPerSample;
     in.channels = channels;
+    in.audioCodec = (audioCodecCode == 1) ? dvdcore::DvdaAudioCodec::MLP : dvdcore::DvdaAudioCodec::LPCM;
 
     const auto rep = dvdcore::checkAudioCompliance(in);
     const int64_t bps = dvdcore::calculateLpcmBitrateBps(sampleRateHz, bitsPerSample, channels);
@@ -250,6 +252,32 @@ Java_com_example_nativebridge_DvdCore_nativeBuildDvdaWavArgs(
             sampleRateHz,
             bitsPerSample,
             channels
+        )
+    );
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_com_example_nativebridge_DvdCore_nativeBuildDvdaMlpArgs(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring inputPath,
+    jstring outputMlpPath,
+    jint sampleRateHz,
+    jint bitsPerSample,
+    jint channels,
+    jint restartIntervalFrames,
+    jboolean lossyFallback
+) {
+    return vecToJStringArray(
+        env,
+        dvdcore::buildDvdaMlpEncodeArgs(
+            jstrToStd(env, inputPath),
+            jstrToStd(env, outputMlpPath),
+            sampleRateHz,
+            bitsPerSample,
+            channels,
+            restartIntervalFrames,
+            lossyFallback == JNI_TRUE
         )
     );
 }

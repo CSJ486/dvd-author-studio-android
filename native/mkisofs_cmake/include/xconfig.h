@@ -65,7 +65,7 @@
 #define HAVE_ALLOCA 1
 #define HAVE_LONG_LONG 1
 
-/* LP64 data model on arm64-v8a and x86_64 */
+/* LP64 on arm64-v8a / x86_64; ILP32 (+ _FILE_OFFSET_BITS=64) on armeabi-v7a */
 #define BITFIELDS_LTOH 1
 #ifdef __CHAR_UNSIGNED__
 #define CHAR_IS_UNSIGNED 1
@@ -73,38 +73,69 @@
 #define SIZEOF_CHAR 1
 #define SIZEOF_SHORT_INT 2
 #define SIZEOF_INT 4
-#define SIZEOF_LONG_INT 8
 #define SIZEOF_LONG_LONG 8
-#define SIZEOF_CHAR_P 8
 #define SIZEOF_FLOAT 4
 #define SIZEOF_DOUBLE 8
+#define SIZEOF_UID_T 4
+#define SIZEOF_GID_T 4
+#define SIZEOF_PID_T 4
+#define SIZEOF_WCHAR_T 4
+#define SIZEOF_WINT_T 4
+#define SIZEOF_INTMAX_T 8
+#define SIZEOF_UINTMAX_T 8
+#define SIZEOF_OFF64_T 8
+#define SIZEOF_NLINK_T 4
+#define SIZEOF_SHORT 2
+
+#if defined(__LP64__)
+#define SIZEOF_LONG_INT 8
+#define SIZEOF_CHAR_P 8
 #define SIZEOF_LONG_DOUBLE 16
 #define SIZEOF_OFF_T 8
 #define SIZEOF_SIZE_T 8
 #define SIZEOF_TIME_T 8
-#define SIZEOF_UID_T 4
-#define SIZEOF_GID_T 4
-#define SIZEOF_PID_T 4
 #define SIZEOF_DEV_T 8
 #define SIZEOF_INO_T 8
 #define SIZEOF_MODE_T 4
-#define SIZEOF_WCHAR_T 4
-#define SIZEOF_WINT_T 4
 #define SIZEOF_PTRDIFF_T 8
 #define SIZEOF_SSIZE_T 8
 #define SIZEOF_INTPTR_T 8
 #define SIZEOF_UINTPTR_T 8
-#define SIZEOF_INTMAX_T 8
-#define SIZEOF_UINTMAX_T 8
-#define SIZEOF_OFF64_T 8
 #define SIZEOF_CLOCK_T 8
 #define SIZEOF_SUSECONDS_T 8
 #define SIZEOF_BLKCNT_T 8
 #define SIZEOF_BLKSIZE_T 8
-#define SIZEOF_NLINK_T 4
 #define SIZEOF_VOID_P 8
-#define SIZEOF_SHORT 2
 #define SIZEOF_LONG 8
+#else
+#define SIZEOF_LONG_INT 4
+#define SIZEOF_CHAR_P 4
+#if defined(__arm__)
+#define SIZEOF_LONG_DOUBLE 8
+#else
+#define SIZEOF_LONG_DOUBLE 12
+#endif
+#if defined(__USE_FILE_OFFSET64) || (defined(_FILE_OFFSET_BITS) && (_FILE_OFFSET_BITS == 64))
+#define SIZEOF_OFF_T 8
+#else
+#define SIZEOF_OFF_T 4
+#endif
+#define SIZEOF_SIZE_T 4
+#define SIZEOF_TIME_T 4
+#define SIZEOF_DEV_T 4
+#define SIZEOF_INO_T 4
+#define SIZEOF_MODE_T 2
+#define SIZEOF_PTRDIFF_T 4
+#define SIZEOF_SSIZE_T 4
+#define SIZEOF_INTPTR_T 4
+#define SIZEOF_UINTPTR_T 4
+#define SIZEOF_CLOCK_T 4
+#define SIZEOF_SUSECONDS_T 4
+#define SIZEOF_BLKCNT_T 4
+#define SIZEOF_BLKSIZE_T 4
+#define SIZEOF_VOID_P 4
+#define SIZEOF_LONG 4
+#endif
 
 #define HAVE_INT8_T 1
 #define HAVE_INT16_T 1

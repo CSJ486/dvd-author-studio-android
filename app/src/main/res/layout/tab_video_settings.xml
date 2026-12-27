@@ -228,6 +228,16 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp" />
 
+                <TextView
+                    android:id="@+id/tv_vs_lpcm_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="8dp"
+                    android:text="@string/vs_lpcm_fixed_info_stereo"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
                 <CheckBox
                     android:id="@+id/cb_vs_audio_norm"
                     android:layout_width="match_parent"

@@ -90,6 +90,8 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         case VideoAudioCodec::LPCM:
             args.push_back("-c:a");
             args.push_back("pcm_dvd");
+            args.push_back("-sample_fmt");
+            args.push_back("s16");
             args.push_back("-ar");
             args.push_back("48000");
             args.push_back("-ac");
@@ -122,12 +124,75 @@ std::vector<std::string> buildDvdaWavConvertArgs(
         "-y",
         "-i", inputPath,
         "-vn",
+        "-map_metadata", "-1",
+        "-flags", "+bitexact",
         "-c:a", (bits == 16 ? "pcm_s16le" : "pcm_s24le"),
         "-ar", std::to_string(sr),
         "-ac", std::to_string(ch),
         "-f", "wav",
         outputWavPath
     };
+}
+
+namespace {
+std::string mlpChannelLayoutForCount(int channels) {
+    switch (channels) {
+        case 1: return "mono";
+        case 2: return "stereo";
+        case 3: return "3.0";
+        case 4: return "quad";
+        case 5: return "5.0(back)";
+        case 6: return "5.1(back)";
+        default: return "stereo";
+    }
+}
+}  // namespace
+
+std::vector<std::string> buildDvdaMlpEncodeArgs(
+    const std::string& inputPath,
+    const std::string& outputMlpPath,
+    int targetSampleRateHz,
+    int targetBitsPerSample,
+    int channels,
+    int restartIntervalFrames,
+    bool lossyPreprocessFallback
+) {
+    const int sr = (targetSampleRateHz > 0) ? targetSampleRateHz : 96000;
+    const int bits = (targetBitsPerSample == 16 || targetBitsPerSample == 20) ? targetBitsPerSample : 24;
+    const int ch = std::clamp(channels, 1, 6);
+    // At 48/96/192 kHz one AU is 40/80/160 samples = 0.833 ms; 6 AUs = 5.0 ms restart blocks.
+    const int interval = std::clamp(restartIntervalFrames, 6, 128);
+    const std::string layout = mlpChannelLayoutForCount(ch);
+    const std::string sfmt = (bits == 16) ? "s16p" : "s32p";
+
+    std::ostringstream af;
+    if (lossyPreprocessFallback) {
+        // Gentle high-band rolloff & dynamic conditioning reduces lossless entropy to fit 9.6 Mbps ceiling
+        const int lpHz = (sr >= 88200) ? 28000 : 18500;
+        af << "highpass=f=18,lowpass=f=" << lpHz << ",";
+    }
+    af << "aresample=" << sr << ",aformat=sample_fmts=" << sfmt << ":channel_layouts=" << layout;
+
+    std::vector<std::string> args = {
+        "-y",
+        "-i", inputPath,
+        "-vn",
+        "-map_metadata", "-1",
+        "-af", af.str(),
+        "-c:a", "mlp",
+        "-strict", "-2",
+        "-sample_fmt", sfmt,
+        "-ar", std::to_string(sr),
+        "-max_interval", std::to_string(interval)
+    };
+    if (bits != 16) {
+        args.push_back("-bits_per_raw_sample");
+        args.push_back(std::to_string(bits));
+    }
+    args.push_back("-f");
+    args.push_back("mlp");
+    args.push_back(outputMlpPath);
+    return args;
 }
 
 std::vector<std::string> buildStandaloneConvertArgs(

@@ -14,7 +14,7 @@ else
     ANDROID_API="23"
     NDK_VERSION="28.2.13676358"
     CMAKE_VERSION="3.22.1"
-    TARGET_ABIS="arm64-v8a x86_64"
+    TARGET_ABIS="arm64-v8a armeabi-v7a x86_64"
     PAGE_SIZE_LDFLAGS="-Wl,-z,max-page-size=16384"
     FFMPEG_REPO="https://github.com/FFmpeg/FFmpeg.git"
     FFMPEG_REF="n8.1.2"
@@ -176,6 +176,7 @@ prepare_all_sources() {
     cp -f "${SRC_DIR}/cdrtools/COPYING" "${LICENSES_DIR}/CDRTOOLS_COPYING.txt" 2>/dev/null || true
 
     # Apply source patches once
+    python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target ffmpeg --src "${SRC_DIR}/ffmpeg"
     python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvdauthor --src "${SRC_DIR}/dvdauthor"
     python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target dvda-author --src "${SRC_DIR}/dvda-author"
     python3 "${SCRIPT_DIR}/patches/apply_patches.py" --target cdrtools --src "${SRC_DIR}/cdrtools"
@@ -492,7 +493,7 @@ build_ffmpeg() {
 
         # Verify required encoders and muxer were enabled by configure
         local enc key
-        for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
+        for enc in mpeg2video ac3 mp2 pcm_dvd flac mlp png; do
             key="CONFIG_$(echo "${enc}" | tr '[:lower:]' '[:upper:]')_ENCODER"
             if ! grep -q "^${key}=yes" ffbuild/config.mak; then
                 echo "ERROR: FFmpeg encoder '${enc}' (${key}) is NOT enabled!"
@@ -501,6 +502,10 @@ build_ffmpeg() {
         done
         if ! grep -q "^CONFIG_MPEG2DVD_MUXER=yes" ffbuild/config.mak; then
             echo "ERROR: FFmpeg 'dvd' muxer (CONFIG_MPEG2DVD_MUXER) is NOT enabled!"
+            exit 1
+        fi
+        if ! grep -q "^CONFIG_MLP_MUXER=yes" ffbuild/config.mak; then
+            echo "ERROR: FFmpeg 'mlp' muxer (CONFIG_MLP_MUXER) is NOT enabled!"
             exit 1
         fi
 
@@ -678,6 +683,7 @@ verify_elf_pie_binary() {
     local expected_machine=""
     case "${abi}" in
         arm64-v8a) expected_machine="AArch64" ;;
+        armeabi-v7a) expected_machine="ARM" ;;
         x86_64) expected_machine="Advanced Micro Devices X86-64" ;;
         *)
             echo "ERROR: Unsupported ABI '${abi}' in verify_elf_pie_binary"
@@ -762,6 +768,13 @@ build_for_abi() {
             ffmpeg_cpu="armv8-a"
             meson_family="aarch64"
             meson_cpu="aarch64"
+            ;;
+        armeabi-v7a)
+            triple="armv7a-linux-androideabi"
+            ffmpeg_arch="arm"
+            ffmpeg_cpu="armv7-a"
+            meson_family="arm"
+            meson_cpu="armv7"
             ;;
         x86_64)
             triple="x86_64-linux-android"

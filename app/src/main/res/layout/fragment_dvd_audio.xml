@@ -75,7 +75,13 @@
                     style="@style/M1SectionHeader"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="LPCM Spec &amp; 9.6 Mbps Hardware Ceiling" />
+                    android:text="Audio Codec (MLP / LPCM) &amp; 9.6 Mbps Limit" />
+
+                <Spinner
+                    android:id="@+id/sp_daudio_codec"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -117,6 +123,24 @@
                         android:layout_height="48dp"
                         android:layout_weight="1" />
                 </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cb_daudio_mlp_downmix"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="@string/dvda_mlp_downmix_label"
+                    android:textColor="?attr/appTextPrimary"
+                    android:textSize="13sp" />
+
+                <CheckBox
+                    android:id="@+id/cb_daudio_mlp_fallback"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:checked="true"
+                    android:text="@string/dvda_mlp_fallback_label"
+                    android:textColor="?attr/appTextPrimary"
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/tv_daudio_rate_status"
@@ -190,6 +214,25 @@
                         android:text="@string/btn_clear_saf_folder"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/pb_daudio_progress"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="6dp"
+                    android:max="100"
+                    android:progressTint="@color/md_primary"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_daudio_build_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -221,7 +264,7 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
             android:padding="@dimen/grid_2"
-            android:text="No DVD-Audio tracks added yet. FFmpeg converts WAV, FLAC, ALAC, AAC, or MP3 into compliant LPCM automatically."
+            android:text="No DVD-Audio tracks added yet. FFmpeg converts WAV, FLAC, ALAC, AAC, or MP3 into compliant MLP or LPCM automatically."
             android:textColor="?attr/appTextSecondary"
             android:textSize="13sp" />
     </LinearLayout>

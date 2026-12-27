@@ -8,11 +8,63 @@
 #include <glob.h>
 #include <iconv.h>
 #include <langinfo.h>
+#include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
+
+#if defined(__ANDROID__) && !defined(__LP64__) && (__ANDROID_API__ < 24)
+int dvd_compat_fseeko64(FILE *fp, off64_t offset, int whence) {
+    if (!fp) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (whence == SEEK_SET && offset >= 0 && offset <= (off64_t)LONG_MAX) {
+        if (fflush(fp) != 0) {
+            return -1;
+        }
+        return fseek(fp, (long)offset, SEEK_SET);
+    }
+    int fd = fileno(fp);
+    if (fd < 0) {
+        return -1;
+    }
+    if (fflush(fp) != 0) {
+        return -1;
+    }
+    off64_t res = lseek64(fd, offset, whence);
+    return (res == (off64_t)-1) ? -1 : 0;
+}
+
+off64_t dvd_compat_ftello64(FILE *fp) {
+    if (!fp) {
+        errno = EINVAL;
+        return (off64_t)-1;
+    }
+    int saved_errno = errno;
+    long pos = ftell(fp);
+    if (pos >= 0) {
+        return (off64_t)pos;
+    }
+    if (errno != EOVERFLOW) {
+        return (off64_t)-1;
+    }
+    errno = saved_errno;
+    int fd = fileno(fp);
+    if (fd < 0) {
+        return (off64_t)-1;
+    }
+    if (fflush(fp) != 0) {
+        return (off64_t)-1;
+    }
+    return lseek64(fd, 0, SEEK_CUR);
+}
+#endif
+
 
 #if defined(__ANDROID__) && (__ANDROID_API__ < 26)
 static char kCompatUtf8[] = "UTF-8";

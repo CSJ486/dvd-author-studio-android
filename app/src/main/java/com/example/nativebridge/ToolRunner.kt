@@ -202,6 +202,9 @@ class ToolRunner(private val context: Context) {
         )
     }
 
+    private val ffmpegThreadBudget: Int
+        get() = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+
     fun runFfmpegWithProgress(
         args: List<String>,
         totalDurationMs: Long,
@@ -211,24 +214,39 @@ class ToolRunner(private val context: Context) {
         val inv = inventory()
         val bin = inv.ffmpeg
             ?: return ProcessExecResult(127, false, "", "libffmpeg.so not installed in nativeLibraryDir")
-        val fullArgs = ArrayList<String>(args.size + 4)
+        val fullArgs = ArrayList<String>(args.size + 6)
         fullArgs.addAll(args.dropLast(1))
+        if (!args.contains("-threads")) {
+            fullArgs.add("-threads")
+            fullArgs.add(ffmpegThreadBudget.toString())
+        }
         fullArgs.add("-progress")
         fullArgs.add("pipe:1")
         fullArgs.add("-nostats")
         fullArgs.add(args.last())
 
+        var lastEmitMs = 0L
+        var lastSpeed = ""
         return runBinary(bin, fullArgs, tvStandard) { line ->
-            if (line.startsWith("out_time_us=")) {
-                val us = line.removePrefix("out_time_us=").trim().toLongOrNull() ?: 0L
-                val pct = if (totalDurationMs > 0L) {
-                    ((us / 1000.0) / totalDurationMs.toDouble() * 100.0).toInt().coerceIn(0, 99)
-                } else 0
-                onProgress(pct, "FFmpeg encoding ${FormattersHelper.msToClock(us / 1000L)}")
-            } else if (line.startsWith("speed=")) {
-                onProgress(-1, "FFmpeg $line")
-            } else if (line.startsWith("progress=end")) {
-                onProgress(100, "FFmpeg finished")
+            when {
+                line.startsWith("speed=") -> {
+                    val sp = line.removePrefix("speed=").trim()
+                    if (sp.isNotEmpty() && sp != "N/A") lastSpeed = " ($sp)"
+                }
+                line.startsWith("out_time_us=") -> {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastEmitMs >= 200L) {
+                        lastEmitMs = now
+                        val us = line.removePrefix("out_time_us=").trim().toLongOrNull() ?: 0L
+                        val pct = if (totalDurationMs > 0L) {
+                            ((us / 1000.0) / totalDurationMs.toDouble() * 100.0).toInt().coerceIn(0, 99)
+                        } else 0
+                        onProgress(pct, "FFmpeg encoding ${FormattersHelper.msToClock(us / 1000L)}$lastSpeed")
+                    }
+                }
+                line.startsWith("progress=end") -> {
+                    onProgress(100, "FFmpeg finished")
+                }
             }
         }
     }
@@ -319,7 +337,13 @@ class ToolRunner(private val context: Context) {
                 )
             )
             if (res.exitCode == 0 && res.stdout.trim().startsWith("{")) {
-                parseFfprobeJson(res.stdout)?.let { return it }
+                parseFfprobeJson(res.stdout)?.let { parsed ->
+                    if (parsed.bitrateKbps == 0 && parsed.durationMs > 0L && file.length() > 0L) {
+                        val calcKbps = ((file.length() * 8L) / parsed.durationMs).toInt()
+                        return parsed.copy(bitrateKbps = calcKbps)
+                    }
+                    return parsed
+                }
             }
         }
         return fallbackMediaMetadataRetriever(file)

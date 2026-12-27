@@ -67,7 +67,12 @@
     </string-array>
     <string-array name="dvd_audio_bit_depths">
         <item>16-bit</item>
+        <item>20-bit (MLP)</item>
         <item>24-bit</item>
+    </string-array>
+    <string-array name="dvd_audio_codecs">
+        <item>MLP (Meridian Lossless Packing)</item>
+        <item>LPCM (Uncompressed WAV)</item>
     </string-array>
     <string-array name="disc_capacities">
         <item>DVD-5 (4.7 GB / 4482 MiB)</item>

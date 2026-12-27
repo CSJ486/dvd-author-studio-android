@@ -12,18 +12,20 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.AudioTrack
+import com.example.domain.DvdaAudioCodecOption
 import com.example.domain.Formatters
+import com.example.domain.JobStatus
 import com.example.domain.ProjectMode
 import com.example.nativebridge.DvdCore
 import com.example.ui.UiHelpers
@@ -37,14 +39,25 @@ class DvdAudioFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
     private val sampleRates = listOf(44100, 48000, 88200, 96000, 176400, 192000)
+    private val bitDepths = listOf(16, 20, 24)
     private val channelCounts = listOf(2, 1, 6)
 
+    private lateinit var spCodec: Spinner
     private lateinit var spRate: Spinner
     private lateinit var spBits: Spinner
     private lateinit var spCh: Spinner
+    private lateinit var cbMlpDownmix: CheckBox
+    private lateinit var cbMlpFallback: CheckBox
     private lateinit var etGroup: EditText
     private lateinit var tvRateStatus: TextView
     private lateinit var btnDownsample: Button
+    private var syncingFromProject = false
+
+    private fun selectedCodec(): DvdaAudioCodecOption =
+        DvdaAudioCodecOption.values().getOrElse(spCodec.selectedItemPosition) { DvdaAudioCodecOption.MLP }
+
+    private fun selectedBits(): Int =
+        bitDepths.getOrElse(spBits.selectedItemPosition) { 24 }
 
     private val pickOutputFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
@@ -59,8 +72,10 @@ class DvdAudioFragment : Fragment() {
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isEmpty()) return@registerForActivityResult
             val groupNum = (etGroup.text.toString().toIntOrNull() ?: 1).coerceIn(1, 9)
+            val codec = selectedCodec()
             val rate = sampleRates.getOrElse(spRate.selectedItemPosition) { 96000 }
-            val bits = if (spBits.selectedItemPosition == 0) 16 else 24
+            var bits = selectedBits()
+            if (codec == DvdaAudioCodecOption.LPCM && bits == 20) bits = 24
             val ch = channelCounts.getOrElse(spCh.selectedItemPosition) { 2 }
 
             viewLifecycleOwner.lifecycleScope.launch {
@@ -77,7 +92,7 @@ class DvdAudioFragment : Fragment() {
                     uris.take(slots).forEachIndexed { idx, uri ->
                         runCatching {
                             requireContext().contentResolver.takePersistableUriPermission(
-                                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                             )
                         }
                         val name = app.storage.getDisplayName(uri, "track_${inGroupCount + idx + 1}.wav")
@@ -96,7 +111,8 @@ class DvdAudioFragment : Fragment() {
                                 bitDepth = bits,
                                 channels = ch,
                                 fileSizeBytes = staged.length(),
-                                format = name.substringAfterLast('.', "WAV").uppercase(Locale.US)
+                                format = name.substringAfterLast('.', "WAV").uppercase(Locale.US),
+                                codec = codec
                             )
                         )
                     }
@@ -105,9 +121,9 @@ class DvdAudioFragment : Fragment() {
                     val nextMode = if (proj.mode == ProjectMode.DVD_VIDEO && !proj.hybridVideoTs) {
                         ProjectMode.DVD_AUDIO
                     } else proj.mode
-                    proj.copy(mode = nextMode, audioTracks = proj.audioTracks + added)
+                    proj.copy(mode = nextMode, dvdaCodec = codec, audioTracks = proj.audioTracks + added)
                 }
-                Toast.makeText(requireContext(), "Added ${added.size} audio track(s) to Group $groupNum", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "Added ${added.size} ${codec.name} track(s) to Group $groupNum", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -119,16 +135,49 @@ class DvdAudioFragment : Fragment() {
         val etAlbum = view.findViewById<EditText>(R.id.et_audio_album)
         val etArtist = view.findViewById<EditText>(R.id.et_audio_artist)
         val cbHybrid = view.findViewById<CheckBox>(R.id.cb_daudio_hybrid)
+        spCodec = view.findViewById(R.id.sp_daudio_codec)
         spRate = view.findViewById(R.id.sp_daudio_rate)
         spBits = view.findViewById(R.id.sp_daudio_bits)
         spCh = view.findViewById(R.id.sp_daudio_channels)
+        cbMlpDownmix = view.findViewById(R.id.cb_daudio_mlp_downmix)
+        cbMlpFallback = view.findViewById(R.id.cb_daudio_mlp_fallback)
         etGroup = view.findViewById(R.id.et_daudio_group)
         tvRateStatus = view.findViewById(R.id.tv_daudio_rate_status)
         btnDownsample = view.findViewById(R.id.btn_daudio_downsample)
+        val btnBuild = view.findViewById<Button>(R.id.btn_build_dvda)
+        val pbProgress = view.findViewById<ProgressBar>(R.id.pb_daudio_progress)
+        val tvBuildStatus = view.findViewById<TextView>(R.id.tv_daudio_build_status)
 
+        val initCodecIdx = app.project.value.dvdaCodec.ordinal
+        UiHelpers.bindSpinner(spCodec, R.array.dvd_audio_codecs, initCodecIdx)
         UiHelpers.bindSpinner(spRate, R.array.dvd_audio_sample_rates, 3) // default 96 kHz
-        UiHelpers.bindSpinner(spBits, R.array.dvd_audio_bit_depths, 1)   // default 24-bit
+        UiHelpers.bindSpinner(spBits, R.array.dvd_audio_bit_depths, 2)   // default 24-bit
         UiHelpers.bindSpinner(spCh, R.array.audio_channel_layouts, 0)    // default Stereo
+
+        spCodec.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val codec = selectedCodec()
+                val isMlp = codec == DvdaAudioCodecOption.MLP
+                cbMlpDownmix.visibility = if (isMlp) View.VISIBLE else View.GONE
+                cbMlpFallback.visibility = if (isMlp) View.VISIBLE else View.GONE
+                if (!isMlp && spBits.selectedItemPosition == 1) {
+                    spBits.setSelection(2) // 24-bit for LPCM
+                }
+                if (!syncingFromProject && app.project.value.dvdaCodec != codec) {
+                    app.updateProject { proj ->
+                        proj.copy(
+                            dvdaCodec = codec,
+                            audioTracks = proj.audioTracks.map { t ->
+                                val adjustedBits = if (!isMlp && t.bitDepth == 20) 24 else t.bitDepth
+                                t.copy(codec = codec, bitDepth = adjustedBits)
+                            }
+                        )
+                    }
+                }
+                updateRateCheck()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
 
         val listener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -140,20 +189,31 @@ class DvdAudioFragment : Fragment() {
         spBits.onItemSelectedListener = listener
         spCh.onItemSelectedListener = listener
 
+        cbMlpDownmix.setOnCheckedChangeListener { _, checked ->
+            if (!syncingFromProject) {
+                app.updateProject { it.copy(dvdaMlpStereoDownmix = checked) }
+            }
+        }
+        cbMlpFallback.setOnCheckedChangeListener { _, checked ->
+            if (!syncingFromProject) {
+                app.updateProject { it.copy(dvdaMlpAutoFallback = checked) }
+            }
+        }
+
         btnDownsample.setOnClickListener {
             spRate.setSelection(3) // 96000 Hz
-            spBits.setSelection(1) // 24-bit
+            spBits.setSelection(2) // 24-bit
             spCh.setSelection(0)   // Stereo (2.0)
             app.updateProject { p ->
                 p.copy(audioTracks = p.audioTracks.map { t ->
                     val rate = if (t.channels > 2 && t.sampleRateHz > 96000) 96000 else t.sampleRateHz
                     val ch = if (rate > 96000) 2 else t.channels
-                    val bits = if (rate.toLong() * t.bitDepth * ch > 9_600_000L) 16 else t.bitDepth
+                    val bits = if (t.codec == DvdaAudioCodecOption.LPCM && rate.toLong() * t.bitDepth * ch > 9_600_000L) 16 else t.bitDepth
                     t.copy(sampleRateHz = rate, channels = ch, bitDepth = bits)
                 })
             }
             updateRateCheck()
-            Toast.makeText(requireContext(), "Adjusted format inside 9.6 Mbps LPCM ceiling", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Adjusted format inside 9.6 Mbps ceiling", Toast.LENGTH_SHORT).show()
         }
 
         cbHybrid.setOnCheckedChangeListener { _, checked ->
@@ -190,11 +250,15 @@ class DvdAudioFragment : Fragment() {
             pickAudioLauncher.launch(arrayOf("audio/*", "*/*"))
         }
 
-        view.findViewById<Button>(R.id.btn_build_dvda).setOnClickListener {
+        btnBuild.setOnClickListener {
+            val chosenCodec = selectedCodec()
             app.updateProject { p ->
                 p.copy(
                     albumTitle = etAlbum.text.toString().trim(),
                     albumArtist = etArtist.text.toString().trim(),
+                    dvdaCodec = chosenCodec,
+                    dvdaMlpStereoDownmix = cbMlpDownmix.isChecked,
+                    dvdaMlpAutoFallback = cbMlpFallback.isChecked,
                     mode = if (p.hybridVideoTs) ProjectMode.HYBRID else ProjectMode.DVD_AUDIO
                 )
             }
@@ -209,45 +273,81 @@ class DvdAudioFragment : Fragment() {
                 return@setOnClickListener
             }
             app.startBuildJob(resumeFromCheckpoint = false)
-            Toast.makeText(requireContext(), "Started DVD-Audio build in foreground service", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
-            app.project.collect { proj ->
-                if (!etAlbum.hasFocus() && etAlbum.text.toString() != proj.albumTitle) {
-                    etAlbum.setText(proj.albumTitle)
+            launch {
+                app.project.collect { proj ->
+                    syncingFromProject = true
+                    try {
+                        if (!etAlbum.hasFocus() && etAlbum.text.toString() != proj.albumTitle) {
+                            etAlbum.setText(proj.albumTitle)
+                        }
+                        if (!etArtist.hasFocus() && etArtist.text.toString() != proj.albumArtist) {
+                            etArtist.setText(proj.albumArtist)
+                        }
+                        if (spCodec.selectedItemPosition != proj.dvdaCodec.ordinal) {
+                            spCodec.setSelection(proj.dvdaCodec.ordinal)
+                        }
+                        val isMlp = proj.dvdaCodec == DvdaAudioCodecOption.MLP
+                        cbMlpDownmix.visibility = if (isMlp) View.VISIBLE else View.GONE
+                        cbMlpFallback.visibility = if (isMlp) View.VISIBLE else View.GONE
+                        cbMlpDownmix.isChecked = proj.dvdaMlpStereoDownmix
+                        cbMlpFallback.isChecked = proj.dvdaMlpAutoFallback
+                        cbHybrid.isChecked = proj.hybridVideoTs
+                    } finally {
+                        syncingFromProject = false
+                    }
+                    if (proj.outputFolderUri.isBlank()) {
+                        tvSafFolder.text = getString(R.string.saf_output_default)
+                        btnClearSaf.visibility = View.GONE
+                    } else {
+                        val hasPerm = app.storage.hasTreeUriWritePermission(proj.outputFolderUri)
+                        val label = app.storage.describeTreeUri(proj.outputFolderUri)
+                        tvSafFolder.text = if (hasPerm) "SAF: $label" else "SAF: $label\n${getString(R.string.saf_output_permission_lost)}"
+                        btnClearSaf.visibility = View.VISIBLE
+                    }
+                    renderTracks(view, proj.audioTracks)
                 }
-                if (!etArtist.hasFocus() && etArtist.text.toString() != proj.albumArtist) {
-                    etArtist.setText(proj.albumArtist)
+            }
+            launch {
+                app.queueState.collect { q ->
+                    val running = q.status == JobStatus.RUNNING
+                    btnBuild.isEnabled = !running
+                    val showStatus = q.status != JobStatus.IDLE
+                    pbProgress.visibility = if (showStatus) View.VISIBLE else View.GONE
+                    tvBuildStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
+                    if (showStatus) {
+                        pbProgress.progress = q.progressPercent
+                        val err = q.errors.firstOrNull()?.let { "\nERROR: $it" }.orEmpty()
+                        tvBuildStatus.text = "${q.progressPercent}% (${q.status.name}) · ${q.stageLabel}$err"
+                    }
                 }
-                cbHybrid.isChecked = proj.hybridVideoTs
-                if (proj.outputFolderUri.isBlank()) {
-                    tvSafFolder.text = getString(R.string.saf_output_default)
-                    btnClearSaf.visibility = View.GONE
-                } else {
-                    val hasPerm = app.storage.hasTreeUriWritePermission(proj.outputFolderUri)
-                    val label = app.storage.describeTreeUri(proj.outputFolderUri)
-                    tvSafFolder.text = if (hasPerm) "SAF: $label" else "SAF: $label\n${getString(R.string.saf_output_permission_lost)}"
-                    btnClearSaf.visibility = View.VISIBLE
-                }
-                renderTracks(view, proj.audioTracks)
             }
         }
         updateRateCheck()
     }
 
     private fun updateRateCheck(): com.example.nativebridge.ComplianceCheckResult {
+        val codec = selectedCodec()
         val rate = sampleRates.getOrElse(spRate.selectedItemPosition) { 96000 }
-        val bits = if (spBits.selectedItemPosition == 0) 16 else 24
+        val bits = selectedBits()
         val ch = channelCounts.getOrElse(spCh.selectedItemPosition) { 2 }
         val groupNum = (etGroup.text.toString().toIntOrNull() ?: 1).coerceIn(1, 9)
-        val rep = DvdCore.checkAudioCompliance(groupNum, 1, rate, bits, ch)
+        val rep = DvdCore.checkAudioCompliance(groupNum, 1, rate, bits, ch, codec.code)
         val mbps = String.format(Locale.US, "%.2f Mbps", rep.bitrateBps / 1_000_000.0)
 
         if (rep.hardBlocked || !rep.valid) {
             tvRateStatus.text = "BLOCKED ($mbps): ${rep.errors.firstOrNull().orEmpty()}"
             tvRateStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.md_error))
             btnDownsample.visibility = View.VISIBLE
+        } else if (codec == DvdaAudioCodecOption.MLP) {
+            val estMlp = String.format(Locale.US, "%.2f Mbps", (rep.bitrateBps * 0.62) / 1_000_000.0)
+            val warnNote = rep.warnings.firstOrNull()?.let { "\n$it" }.orEmpty()
+            tvRateStatus.text = "Compliant MLP: $rate Hz · $bits-bit · ${ch}ch (~$estMlp est. from $mbps PCM · ~5 ms restart blocks)$warnNote"
+            tvRateStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.md_success))
+            btnDownsample.visibility = View.GONE
         } else {
             tvRateStatus.text = "Compliant LPCM: $rate Hz · $bits-bit · ${ch}ch ($mbps <= 9.60 Mbps)"
             tvRateStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.md_success))
@@ -264,16 +364,18 @@ class DvdAudioFragment : Fragment() {
         empty.visibility = if (tracks.isEmpty()) View.VISIBLE else View.GONE
 
         val estBytes = tracks.sumOf { t ->
-            (t.sampleRateHz.toLong() * (t.bitDepth / 8) * t.channels * (t.durationMs / 1000.0)).toLong()
+            val raw = (t.sampleRateHz.toLong() * (t.bitDepth / 8.0) * t.channels * (t.durationMs / 1000.0)).toLong()
+            if (t.codec == DvdaAudioCodecOption.MLP) (raw * 62L) / 100L else raw
         }
         val groupCount = tracks.map { it.groupNumber }.distinct().size
-        summary.text = "${tracks.size} tracks across $groupCount group(s) · Est. LPCM size: ${Formatters.formatBytes(estBytes)}"
+        val codecSummary = if (tracks.any { it.codec == DvdaAudioCodecOption.MLP }) "MLP/LPCM" else "LPCM"
+        summary.text = "${tracks.size} tracks across $groupCount group(s) · Est. $codecSummary size: ${Formatters.formatBytes(estBytes)}"
 
         tracks.forEach { t ->
             val row = layoutInflater.inflate(R.layout.item_media_row, container, false)
             row.findViewById<TextView>(R.id.item_title_text).text = "G${t.groupNumber}·T${t.trackNumber} ${t.title}"
             row.findViewById<TextView>(R.id.item_subtitle_text).text =
-                "${t.sampleRateHz} Hz · ${t.bitDepth}-bit · ${t.channels}ch · ${Formatters.formatDurationShort(t.durationMs)}"
+                "${t.codec.name} · ${t.sampleRateHz} Hz · ${t.bitDepth}-bit · ${t.channels}ch · ${Formatters.formatDurationShort(t.durationMs)}"
             row.findViewById<ImageButton>(R.id.item_btn_delete).setOnClickListener {
                 app.updateProject { p -> p.copy(audioTracks = p.audioTracks.filterNot { it.id == t.id }) }
             }
@@ -281,3 +383,4 @@ class DvdAudioFragment : Fragment() {
         }
     }
 }
+

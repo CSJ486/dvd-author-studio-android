@@ -63,14 +63,17 @@ ComplianceReport checkVideoCompliance(const VideoComplianceInput& input) {
         report.errors.push_back("Video bitrate exceeds DVD-Video maximum of 9800 kbps.");
     }
 
-    const int combinedKbps = input.videoKbps + input.audioKbps;
+    const int effectiveAudioKbps = (input.audioCodec == VideoAudioCodec::LPCM)
+        ? (input.audioChannels <= 1 ? 768 : 1536)
+        : input.audioKbps;
+    const int combinedKbps = input.videoKbps + effectiveAudioKbps;
     if (combinedKbps > 10080) {
         report.valid = false;
         report.errors.push_back("Combined video + audio bitrate exceeds DVD-Video 10.08 Mbps mux limit.");
     }
 
-    if (input.audioCodec == VideoAudioCodec::LPCM && input.audioChannels > 2 && input.videoKbps > 6000) {
-        report.warnings.push_back("High-channel LPCM leaves tight headroom; consider AC-3 or lower video bitrate.");
+    if (input.audioCodec == VideoAudioCodec::LPCM && input.audioChannels > 2) {
+        report.warnings.push_back("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3.");
     }
 
     return report;
@@ -82,6 +85,7 @@ int64_t calculateLpcmBitrateBps(int sampleRateHz, int bitsPerSample, int channel
 
 ComplianceReport checkAudioCompliance(const AudioComplianceInput& input) {
     ComplianceReport report;
+    const bool isMlp = (input.audioCodec == DvdaAudioCodec::MLP);
 
     if (input.groupCount < 1 || input.groupCount > 9) {
         report.valid = false;
@@ -98,15 +102,23 @@ ComplianceReport checkAudioCompliance(const AudioComplianceInput& input) {
         report.hardBlocked = true;
         report.errors.push_back("DVD-Audio sample rate must be 44.1, 48, 88.2, 96, 176.4, or 192 kHz.");
     }
-    if (input.bitsPerSample != 16 && input.bitsPerSample != 24) {
-        report.valid = false;
-        report.hardBlocked = true;
-        report.errors.push_back("DVD-Audio supports 16-bit or 24-bit LPCM.");
+    if (isMlp) {
+        if (input.bitsPerSample != 16 && input.bitsPerSample != 20 && input.bitsPerSample != 24) {
+            report.valid = false;
+            report.hardBlocked = true;
+            report.errors.push_back("MLP supports 16-, 20-, or 24-bit audio.");
+        }
+    } else {
+        if (input.bitsPerSample != 16 && input.bitsPerSample != 24) {
+            report.valid = false;
+            report.hardBlocked = true;
+            report.errors.push_back("Uncompressed LPCM supports 16-bit or 24-bit (select MLP for 20-bit).");
+        }
     }
     if (input.channels < 1 || input.channels > 6) {
         report.valid = false;
         report.hardBlocked = true;
-        report.errors.push_back("DVD-Audio supports 1 to 6 LPCM channels.");
+        report.errors.push_back("DVD-Audio supports 1 to 6 channels (mono up to 5.1 surround).");
     }
     if ((input.sampleRateHz == 176400 || input.sampleRateHz == 192000) && input.channels > 2) {
         report.valid = false;
@@ -114,14 +126,28 @@ ComplianceReport checkAudioCompliance(const AudioComplianceInput& input) {
         report.errors.push_back("176.4 kHz and 192 kHz DVD-Audio tracks are limited to mono or stereo (<= 2 channels).");
     }
 
-    const int64_t bps = calculateLpcmBitrateBps(input.sampleRateHz, input.bitsPerSample, input.channels);
-    if (bps > 9600000LL) {
-        report.valid = false;
-        report.hardBlocked = true;
-        std::ostringstream oss;
-        oss << "Uncompressed LPCM stream rate (" << (static_cast<double>(bps) / 1000000.0)
-            << " Mbps) exceeds the DVD-Audio 9.6 Mbps hardware ceiling. Downsample to 96 kHz / 24-bit stereo (4.61 Mbps) or 48 kHz / 24-bit 5.1 (6.91 Mbps).";
-        report.errors.push_back(oss.str());
+    const int64_t rawBps = calculateLpcmBitrateBps(input.sampleRateHz, input.bitsPerSample, input.channels);
+    if (!isMlp) {
+        if (rawBps > 9600000LL) {
+            report.valid = false;
+            report.hardBlocked = true;
+            std::ostringstream oss;
+            oss << "Uncompressed LPCM stream rate (" << (static_cast<double>(rawBps) / 1000000.0)
+                << " Mbps) exceeds the DVD-Audio 9.6 Mbps hardware ceiling. Switch to MLP lossless packing or lower rate/channels.";
+            report.errors.push_back(oss.str());
+        }
+    } else {
+        // Lossless MLP compresses PCM ~45-65%; verify estimated compressed peak stays within 9.6 Mbps
+        const int64_t estMlpBps = (rawBps * 62LL) / 100LL;
+        if (estMlpBps > 9600000LL) {
+            report.warnings.push_back(
+                "Estimated MLP stream rate approaches 9.6 Mbps ceiling; lossy quantization fallback will engage automatically if needed."
+            );
+        } else if (rawBps > 9600000LL) {
+            report.warnings.push_back(
+                "Uncompressed PCM exceeds 9.6 Mbps; MLP packs this stream within the 9.6 Mbps DVD-Audio ceiling."
+            );
+        }
     }
 
     return report;

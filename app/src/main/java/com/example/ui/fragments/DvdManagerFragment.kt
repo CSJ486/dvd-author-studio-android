@@ -154,7 +154,7 @@ class DvdManagerFragment : Fragment() {
             proj.capacityPreset.coreCode,
             proj.customCapacityBytes,
             totalVideoSec,
-            proj.videoDefaults.audioBitrateKbps,
+            proj.videoDefaults.effectiveAudioBitrateKbps(),
             if (proj.subtitles.isNotEmpty()) 32 else 0,
             audioBytes,
             if (proj.videoDefaults.autoFitBitrate) 0 else proj.videoDefaults.videoBitrateKbps

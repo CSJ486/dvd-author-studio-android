@@ -2,6 +2,8 @@ package com.example.service
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process
+import android.os.SystemClock
 import com.example.data.MenuAndSubtitleRenderer
 import com.example.data.ProjectRepository
 import com.example.data.StorageHelper
@@ -11,8 +13,10 @@ import com.example.nativebridge.ToolRunner
 import com.example.nativebridge.XmlMenuButtonInput
 import com.example.nativebridge.XmlTitleInput
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -28,11 +32,30 @@ class AuthoringPipeline(
         resumeFromCheckpoint: Boolean,
         onProgress: (BuildQueueState) -> Unit,
         onCheckpointSave: (BuildCheckpoint) -> Unit
+    ): BuildQueueState = withContext(Dispatchers.IO) {
+        val prevPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrDefault(Process.THREAD_PRIORITY_DEFAULT)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+        try {
+            executeBuild(initialProject, resumeFromCheckpoint, onProgress, onCheckpointSave)
+        } finally {
+            runCatching { Process.setThreadPriority(prevPriority) }
+        }
+    }
+
+    private suspend fun executeBuild(
+        initialProject: DvdProject,
+        resumeFromCheckpoint: Boolean,
+        onProgress: (BuildQueueState) -> Unit,
+        onCheckpointSave: (BuildCheckpoint) -> Unit
     ): BuildQueueState {
         toolRunner.resetCancel()
         val startMs = System.currentTimeMillis()
         val logs = mutableListOf<String>()
         val warnings = mutableListOf<String>()
+        var lastUiEmitAt = 0L
+        var lastNotifEmitAt = 0L
+        var lastNotifPct = -1
+        var lastStage = ""
 
         fun emit(
             pct: Int,
@@ -40,34 +63,57 @@ class AuthoringPipeline(
             file: String,
             folderOut: String = "",
             isoOut: String = "",
-            logLine: String? = null
+            logLine: String? = null,
+            force: Boolean = false
         ) {
             if (!logLine.isNullOrBlank()) {
-                logs.add(logLine)
-                if (logs.size > 400) logs.removeAt(0)
+                synchronized(logs) {
+                    logs.add(logLine)
+                    if (logs.size > 400) logs.removeAt(0)
+                }
             }
-            val elapsed = System.currentTimeMillis() - startMs
-            val eta = if (pct in 5..99) ((elapsed.toDouble() * (100 - pct)) / pct.toDouble()).toLong() else 0L
-            onProgress(
-                BuildQueueState(
-                    status = JobStatus.RUNNING,
-                    taskName = "${initialProject.mode.label}: ${initialProject.name}",
-                    stageLabel = stage,
-                    currentFile = file,
-                    progressPercent = pct.coerceIn(0, 99),
-                    elapsedMs = elapsed,
-                    etaMs = eta,
-                    warnings = warnings.toList(),
-                    logLines = logs.toList(),
-                    folderOutputPath = folderOut,
-                    isoOutputPath = isoOut
+            val now = SystemClock.elapsedRealtime()
+            val stageChanged = stage != lastStage
+            val clampedPct = pct.coerceIn(0, 99)
+            if (force || stageChanged || now - lastUiEmitAt >= 250L) {
+                lastUiEmitAt = now
+                lastStage = stage
+                val elapsed = System.currentTimeMillis() - startMs
+                val eta = if (clampedPct in 5..99) {
+                    ((elapsed.toDouble() * (100 - clampedPct)) / clampedPct.toDouble()).toLong()
+                } else 0L
+                val snapWarnings = synchronized(warnings) { warnings.toList() }
+                val snapLogs = synchronized(logs) { logs.toList() }
+                onProgress(
+                    BuildQueueState(
+                        status = JobStatus.RUNNING,
+                        taskName = "${initialProject.mode.label}: ${initialProject.name}",
+                        stageLabel = stage,
+                        currentFile = file,
+                        progressPercent = clampedPct,
+                        elapsedMs = elapsed,
+                        etaMs = eta,
+                        warnings = snapWarnings,
+                        logLines = snapLogs,
+                        folderOutputPath = folderOut,
+                        isoOutputPath = isoOut
+                    )
                 )
-            )
-            AuthoringService.updateProgress(context, "DVD Author: ${initialProject.name}", "$stage ($pct%)", pct)
+            }
+            if (force || stageChanged || (clampedPct != lastNotifPct && now - lastNotifEmitAt >= 1000L)) {
+                lastNotifEmitAt = now
+                lastNotifPct = clampedPct
+                AuthoringService.updateProgress(
+                    context,
+                    "DVD Author: ${initialProject.name}",
+                    "$stage ($clampedPct%)",
+                    clampedPct
+                )
+            }
         }
 
         val inventory = toolRunner.inventory()
-        emit(2, "Checking environment & binaries", inventory.summaryLine(), logLine = "Tools: ${inventory.summaryLine()}")
+        emit(2, "Checking environment & binaries", inventory.summaryLine(), logLine = "Tools: ${inventory.summaryLine()}", force = true)
 
         val safeName = initialProject.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVD_Project" }
         val discOutDir = File(repository.outputDir, "${safeName}_DISC").apply { mkdirs() }
@@ -140,7 +186,7 @@ class AuthoringPipeline(
                 initialProject.capacityPreset.coreCode,
                 initialProject.customCapacityBytes,
                 totalVideoSec,
-                initialProject.videoDefaults.audioBitrateKbps,
+                initialProject.videoDefaults.effectiveAudioBitrateKbps(),
                 if (initialProject.subtitles.isNotEmpty()) 32 else 0,
                 0L,
                 if (initialProject.videoDefaults.autoFitBitrate) 0 else initialProject.videoDefaults.videoBitrateKbps
@@ -192,14 +238,14 @@ class AuthoringPipeline(
                         aspectCode = title.settings.aspectCode(),
                         videoKbps = titleBitrate,
                         audioCodecCode = title.settings.audioCodecCode(),
-                        audioKbps = title.settings.audioBitrateKbps,
+                        audioKbps = title.settings.effectiveAudioBitrateKbps(),
                         audioChannels = title.settings.audioChannelsInt(),
                         pulldown23976 = title.settings.pulldown23976,
                         palSpeedup4Pct = title.settings.palSpeedup4Pct,
                         remuxCopy = title.remuxEnabled && title.remuxCompatible,
                         chaptersCsv = forceKeysCsv
                     )
-                    emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}")
+                    emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}", force = true)
                     val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
                         val blended = (basePct + (subPct * 40 / initialProject.videoTitles.size.coerceAtLeast(1)) / 100).coerceAtMost(54)
                         emit(blended, "Title $titleNum: $status", title.fileName)
@@ -356,56 +402,197 @@ class AuthoringPipeline(
             val maxTracks = grouped.values.maxOfOrNull { it.size } ?: 0
             for (track in initialProject.audioTracks) {
                 val audioCheck = DvdCore.checkAudioCompliance(
-                    grouped.size, maxTracks, track.sampleRateHz, track.bitDepth, track.channels
+                    grouped.size, maxTracks, track.sampleRateHz, track.bitDepth, track.channels, track.codec.code
                 )
                 if (audioCheck.hardBlocked || !audioCheck.valid) {
                     throw IllegalStateException("${track.title}: ${audioCheck.errors.joinToString("\n")}")
                 }
+                audioCheck.warnings.forEach { warnings.add("${track.title}: $it") }
             }
 
             val dvdaWork = File(workDir, "dvda_stage").apply { mkdirs() }
-            // Provide a blank dvda-author.conf in cwd as fallback alongside -W (--disable-lexer)
             val fallbackConf = File(dvdaWork, "dvda-author.conf")
             if (!fallbackConf.exists()) {
                 fallbackConf.writeText("", Charsets.UTF_8)
             }
-            // Use uppercase -W (--disable-lexer) so dvda-author skips reading build-host dvda-author.conf
+            // -W (--disable-lexer) skips reading build-host conf; -n = no-videozone ONLY when VIDEO_TS absent
             val dvdaArgs = mutableListOf("-W", "-o", discOutDir.absolutePath)
-            if (hasVideo && File(discOutDir, "VIDEO_TS").exists()) {
+            val videoTsOut = File(discOutDir, "VIDEO_TS")
+            if (hasVideo && videoTsOut.exists()) {
+                dvdaArgs.addAll(listOf("-V", videoTsOut.absolutePath))
+            } else {
                 dvdaArgs.add("-n")
             }
+
+            fun measureMlpBps(mlpFile: File, trackDurMs: Long): Long {
+                val probed = toolRunner.probeMediaFile(mlpFile)
+                val durMs = probed.durationMs.takeIf { it > 0L } ?: trackDurMs.coerceAtLeast(1000L)
+                val fileBps = if (mlpFile.length() > 0L) (mlpFile.length() * 8L * 1000L) / durMs else 0L
+                return maxOf(fileBps, probed.bitrateKbps.toLong() * 1000L)
+            }
+
             var trackIndexGlobal = 0
+            val downmixSources = mutableListOf<Triple<AudioTrack, File, String>>()
+
             grouped.forEach { (groupNo, tracks) ->
                 val groupDir = File(dvdaWork, "group_$groupNo").apply { mkdirs() }
-                val wavPaths = mutableListOf<String>()
+                val groupPaths = mutableListOf<String>()
                 tracks.sortedBy { it.trackNumber }.forEach { track ->
                     currentCoroutineContext().ensureActive()
                     trackIndexGlobal++
-                    val wavOut = File(groupDir, String.format(Locale.US, "g%d_t%02d.wav", groupNo, track.trackNumber))
-                    val wavKey = "dvda_wav_${track.id}"
-                    if (!completedSteps.contains(wavKey) || !wavOut.exists()) {
-                        val src = storage.resolveOrCopyToWorkFile(
-                            track.sourceUri,
-                            File(workDir, "audio_sources"),
-                            track.fileName.ifBlank { "track_$trackIndexGlobal.wav" }
-                        )
-                        val convArgs = DvdCore.buildDvdaWavArgs(
-                            src.absolutePath, wavOut.absolutePath,
-                            track.sampleRateHz, track.bitDepth, track.channels
-                        )
-                        emit(76, "Preparing LPCM WAV (Group $groupNo Track ${track.trackNumber})", track.fileName)
-                        val convRes = toolRunner.runFfmpegWithProgress(convArgs, track.durationMs.coerceAtLeast(1000L), tvStd) { _, _ -> }
-                        if (convRes.cancelled) throw CancellationException("Cancelled")
-                        if (convRes.exitCode != 0 || !wavOut.exists()) {
-                            throw IllegalStateException("FFmpeg WAV conversion failed for ${track.title}: ${convRes.stderr.takeLast(300)}")
+                    val src = storage.resolveOrCopyToWorkFile(
+                        track.sourceUri,
+                        File(workDir, "audio_sources"),
+                        track.fileName.ifBlank { "track_$trackIndexGlobal.wav" }
+                    )
+
+                    if (track.codec == DvdaAudioCodecOption.MLP) {
+                        val mlpOut = File(groupDir, String.format(Locale.US, "g%d_t%02d.mlp", groupNo, track.trackNumber))
+                        val mlpKey = "dvda_mlp_${track.id}"
+                        if (!completedSteps.contains(mlpKey) || !mlpOut.exists()) {
+                            emit(76, "Encoding MLP (~5 ms restart blocks, G$groupNo T${track.trackNumber})", track.fileName, force = true)
+                            var chosenSr = track.sampleRateHz
+                            var chosenBits = track.bitDepth
+                            var chosenCh = track.channels
+                            var chosenLossy = false
+                            var lastRes = toolRunner.runFfmpegWithProgress(
+                                DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, chosenSr, chosenBits, chosenCh, 6, false),
+                                track.durationMs.coerceAtLeast(1000L),
+                                tvStd
+                            ) { subPct, _ ->
+                                val blended = 76 + (subPct / 20)
+                                emit(blended, "Encoding MLP G$groupNo T${track.trackNumber}", track.fileName)
+                            }
+                            if (lastRes.cancelled) throw CancellationException("Cancelled")
+                            if (lastRes.exitCode != 0 || !mlpOut.exists() || mlpOut.length() <= 0L) {
+                                throw IllegalStateException("FFmpeg MLP encoding failed for ${track.title}: ${lastRes.stderr.takeLast(350)}")
+                            }
+
+                            var actualBps = measureMlpBps(mlpOut, track.durationMs)
+                            if (actualBps > 9_600_000L) {
+                                if (!initialProject.dvdaMlpAutoFallback) {
+                                    throw IllegalStateException(
+                                        "${track.title} MLP bitrate (${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps) exceeds 9.6 Mbps ceiling."
+                                    )
+                                }
+                                data class MlpFallbackStep(val sr: Int, val bits: Int, val ch: Int, val lossy: Boolean, val desc: String)
+                                val candidates = mutableListOf<MlpFallbackStep>()
+                                candidates.add(MlpFallbackStep(chosenSr, chosenBits, chosenCh, true, "ultrasonic bandlimit preprocessing"))
+                                if (chosenBits > 20) candidates.add(MlpFallbackStep(chosenSr, 20, chosenCh, true, "20-bit quantization fallback"))
+                                if (chosenBits > 16) candidates.add(MlpFallbackStep(chosenSr, 16, chosenCh, true, "16-bit quantization fallback"))
+                                val downSr = when (chosenSr) {
+                                    192000 -> 96000
+                                    176400 -> 88200
+                                    96000 -> 48000
+                                    88200 -> 44100
+                                    else -> 48000
+                                }
+                                if (downSr != chosenSr) {
+                                    candidates.add(MlpFallbackStep(downSr, chosenBits, chosenCh, false, "${downSr / 1000.0} kHz sample rate fallback"))
+                                    candidates.add(MlpFallbackStep(downSr, 16, chosenCh, true, "${downSr / 1000.0} kHz / 16-bit fallback"))
+                                }
+                                if (chosenCh > 2) {
+                                    candidates.add(MlpFallbackStep(downSr, chosenBits, 2, false, "stereo (2.0) downmix fallback"))
+                                    candidates.add(MlpFallbackStep(downSr, 16, 2, true, "stereo (2.0) / 16-bit fallback"))
+                                }
+                                for (step in candidates) {
+                                    currentCoroutineContext().ensureActive()
+                                    emit(78, "MLP >9.6 Mbps — trying ${step.desc}", track.fileName, force = true)
+                                    lastRes = toolRunner.runFfmpegWithProgress(
+                                        DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, step.sr, step.bits, step.ch, 6, step.lossy),
+                                        track.durationMs.coerceAtLeast(1000L),
+                                        tvStd
+                                    ) { _, _ -> }
+                                    if (lastRes.cancelled) throw CancellationException("Cancelled")
+                                    if (lastRes.exitCode == 0 && mlpOut.exists() && mlpOut.length() > 0L) {
+                                        actualBps = measureMlpBps(mlpOut, track.durationMs)
+                                        if (actualBps <= 9_600_000L) {
+                                            chosenSr = step.sr
+                                            chosenBits = step.bits
+                                            chosenCh = step.ch
+                                            chosenLossy = step.lossy
+                                            warnings.add("${track.title}: Applied MLP ${step.desc} (${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps <= 9.60 Mbps).")
+                                            break
+                                        }
+                                    }
+                                }
+                                if (actualBps > 9_600_000L) {
+                                    throw IllegalStateException("${track.title} remains above 9.6 Mbps after all MLP fallbacks.")
+                                }
+                            }
+                            logs.add(
+                                "MLP G$groupNo·T${track.trackNumber}: ${chosenSr}Hz ${chosenBits}-bit ${chosenCh}ch " +
+                                    "(restart=6 AUs/~5ms, lossyPre=$chosenLossy, ${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps)"
+                            )
+                            markDone(mlpKey)
                         }
-                        markDone(wavKey)
+                        groupPaths.add(mlpOut.absolutePath)
+                        if (initialProject.dvdaMlpStereoDownmix && track.channels > 2) {
+                            downmixSources.add(Triple(track, src, mlpOut.name))
+                        }
+                    } else {
+                        val effectiveBits = if (track.bitDepth == 20) {
+                            warnings.add("${track.title}: LPCM uses 16-bit or 24-bit WAV; promoted 20-bit to 24-bit.")
+                            24
+                        } else {
+                            track.bitDepth
+                        }
+                        val wavOut = File(groupDir, String.format(Locale.US, "g%d_t%02d.wav", groupNo, track.trackNumber))
+                        val wavKey = "dvda_wav_${track.id}"
+                        if (!completedSteps.contains(wavKey) || !wavOut.exists()) {
+                            val convArgs = DvdCore.buildDvdaWavArgs(
+                                src.absolutePath, wavOut.absolutePath,
+                                track.sampleRateHz, effectiveBits, track.channels
+                            )
+                            emit(76, "Preparing LPCM WAV (Group $groupNo Track ${track.trackNumber})", track.fileName, force = true)
+                            val convRes = toolRunner.runFfmpegWithProgress(convArgs, track.durationMs.coerceAtLeast(1000L), tvStd) { _, _ -> }
+                            if (convRes.cancelled) throw CancellationException("Cancelled")
+                            if (convRes.exitCode != 0 || !wavOut.exists()) {
+                                throw IllegalStateException("FFmpeg WAV conversion failed for ${track.title}: ${convRes.stderr.takeLast(300)}")
+                            }
+                            markDone(wavKey)
+                        }
+                        groupPaths.add(wavOut.absolutePath)
                     }
-                    wavPaths.add(wavOut.absolutePath)
                 }
-                if (wavPaths.isNotEmpty()) {
+                if (groupPaths.isNotEmpty()) {
                     dvdaArgs.add("-g")
-                    dvdaArgs.addAll(wavPaths)
+                    dvdaArgs.addAll(groupPaths)
+                }
+            }
+
+            if (downmixSources.isNotEmpty() && grouped.size < 9) {
+                val downmixGroup = (1..9).firstOrNull { !grouped.containsKey(it) }
+                if (downmixGroup != null) {
+                    val dmDir = File(dvdaWork, "group_$downmixGroup").apply { mkdirs() }
+                    val dmPaths = mutableListOf<String>()
+                    downmixSources.sortedBy { it.first.trackNumber }.take(99).forEachIndexed { dmIdx, (track, src, _) ->
+                        currentCoroutineContext().ensureActive()
+                        val dmOut = File(dmDir, String.format(Locale.US, "g%d_t%02d_stereo.mlp", downmixGroup, dmIdx + 1))
+                        val dmKey = "dvda_mlp_dm_${track.id}"
+                        if (!completedSteps.contains(dmKey) || !dmOut.exists()) {
+                            emit(80, "Packing Stereo 2.0 MLP companion (G$downmixGroup T${dmIdx + 1})", track.fileName, force = true)
+                            val dmRes = toolRunner.runFfmpegWithProgress(
+                                DvdCore.buildDvdaMlpArgs(src.absolutePath, dmOut.absolutePath, track.sampleRateHz, track.bitDepth, 2, 6, false),
+                                track.durationMs.coerceAtLeast(1000L),
+                                tvStd
+                            ) { _, _ -> }
+                            if (dmRes.cancelled) throw CancellationException("Cancelled")
+                            if (dmRes.exitCode != 0 || !dmOut.exists() || dmOut.length() <= 0L) {
+                                warnings.add("${track.title}: Stereo downmix MLP group skipped (${dmRes.stderr.takeLast(120)}).")
+                            } else {
+                                markDone(dmKey)
+                            }
+                        }
+                        if (dmOut.exists() && dmOut.length() > 0L) {
+                            dmPaths.add(dmOut.absolutePath)
+                        }
+                    }
+                    if (dmPaths.isNotEmpty()) {
+                        dvdaArgs.add("-g")
+                        dvdaArgs.addAll(dmPaths)
+                        logs.add("Packed Group $downmixGroup stereo (2.0) MLP downmix companion (${dmPaths.size} track(s)).")
+                    }
                 }
             }
 
@@ -415,9 +602,12 @@ class AuthoringPipeline(
                 if (audioTsDir.exists() && !File(audioTsDir, "AUDIO_TS.IFO").exists()) {
                     audioTsDir.deleteRecursively()
                 }
-                emit(82, "Authoring AUDIO_TS with dvda-author", "AUDIO_TS.IFO", logLine = "dvda-author ${dvdaArgs.joinToString(" ")}")
+                emit(82, "Authoring AUDIO_TS with dvda-author", "AUDIO_TS.IFO", logLine = "dvda-author ${dvdaArgs.joinToString(" ")}", force = true)
                 val daRes = toolRunner.runBinary(inventory.dvdaAuthor!!, dvdaArgs, tvStd, dvdaWork) { line ->
-                    logs.add(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
+                    synchronized(logs) {
+                        logs.add(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
+                        if (logs.size > 400) logs.removeAt(0)
+                    }
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
                 if (daRes.exitCode != 0 || !audioTsDir.exists()) {

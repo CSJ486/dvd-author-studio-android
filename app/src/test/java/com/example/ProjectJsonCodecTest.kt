@@ -34,10 +34,25 @@ class ProjectJsonCodecTest {
             outputMode = BuildOutputMode.BOTH,
             capacityPreset = DiscCapacityPreset.DVD_9,
             hybridVideoTs = true,
+            dvdaCodec = DvdaAudioCodecOption.MLP,
+            dvdaMlpStereoDownmix = true,
+            dvdaMlpAutoFallback = false,
             outputFolderUri = "content://com.android.externalstorage.documents/tree/primary%3ADVDs",
             menuConfig = MenuConfig(enabled = false),
             videoTitles = listOf(title),
-            audioTracks = listOf(AudioTrack(groupNumber = 1, trackNumber = 1, fileName = "hi.flac", sourceUri = "u", title = "Intro", sampleRateHz = 96000, bitDepth = 24, channels = 2)),
+            audioTracks = listOf(
+                AudioTrack(
+                    groupNumber = 1,
+                    trackNumber = 1,
+                    fileName = "hi.flac",
+                    sourceUri = "u",
+                    title = "Intro",
+                    sampleRateHz = 96000,
+                    bitDepth = 20,
+                    channels = 6,
+                    codec = DvdaAudioCodecOption.MLP
+                )
+            ),
             chapters = listOf(ChapterEntry(titleId = "t1", name = "Opening", timestampMs = 0L)),
             checkpoint = BuildCheckpoint(workDirPath = "/tmp/w", completedSteps = listOf("video_title_t1"))
         )
@@ -49,17 +64,24 @@ class ProjectJsonCodecTest {
         assertEquals(ProjectMode.HYBRID, restored.mode)
         assertEquals(DiscCapacityPreset.DVD_9, restored.capacityPreset)
         assertTrue(restored.hybridVideoTs)
+        assertEquals(DvdaAudioCodecOption.MLP, restored.dvdaCodec)
+        assertTrue(restored.dvdaMlpStereoDownmix)
+        assertFalse(restored.dvdaMlpAutoFallback)
         assertEquals(proj.outputFolderUri, restored.outputFolderUri)
         assertEquals("content://com.android.providers.downloads.documents/document/42", restored.savedFilePath)
         assertFalse(restored.menuConfig.enabled)
         assertEquals(1, restored.videoTitles.size)
         assertEquals(2, restored.videoTitles.first().audioStreams.size)
         assertEquals(1, restored.audioTracks.size)
+        assertEquals(DvdaAudioCodecOption.MLP, restored.audioTracks.first().codec)
+        assertEquals(20, restored.audioTracks.first().bitDepth)
         assertEquals(listOf("video_title_t1"), restored.checkpoint.completedSteps)
 
-        // Legacy JSON missing menuConfig.enabled must default to true
+        // Legacy JSON missing menuConfig.enabled or dvdaCodec must use safe defaults
         json.getJSONObject("menuConfig").remove("enabled")
+        json.remove("dvdaCodec")
         val legacyRestored = ProjectJsonCodec.fromJson(json)
         assertTrue(legacyRestored.menuConfig.enabled)
+        assertEquals(DvdaAudioCodecOption.LPCM, legacyRestored.dvdaCodec)
     }
 }

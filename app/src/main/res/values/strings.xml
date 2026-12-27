@@ -70,6 +70,10 @@
     <string name="btn_licenses">Open-Source Licenses</string>
 
     <!-- Notices -->
+    <string name="vs_lpcm_fixed_info_stereo">Fixed 16-bit 48 kHz LPCM stereo (1536 kbps uncompressed)</string>
+    <string name="vs_lpcm_fixed_info_mono">Fixed 16-bit 48 kHz LPCM mono (768 kbps uncompressed)</string>
+    <string name="dvda_mlp_downmix_label">Pack Stereo 2.0 MLP companion group alongside surround tracks</string>
+    <string name="dvda_mlp_fallback_label">Auto-apply quantization / rate fallback to stay &lt;= 9.6 Mbps</string>
     <string name="dvda_universal_notice">DVD-Audio requires a DVD-Audio or universal player; enable Hybrid mode to also generate a playable VIDEO_TS zone for standard DVD-Video players.</string>
     <string name="fat32_warning">Warning: Images larger than 4 GiB fail on FAT32 storage; use exFAT/ext4 or export Disc Folder (1 GiB split VOBs).</string>
 

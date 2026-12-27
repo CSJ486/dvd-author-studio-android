@@ -151,7 +151,7 @@ class VideoBuildTabFragment : Fragment() {
                         videoKbps = d.videoBitrateKbps,
                         audioCodecCode = d.audioCodecCode(),
                         audioSampleRateHz = first?.sourceAudioRateHz ?: 48000,
-                        audioKbps = d.audioBitrateKbps,
+                        audioKbps = d.effectiveAudioBitrateKbps(),
                         audioChannels = d.audioChannelsInt(),
                         titleCount = proj.videoTitles.size,
                         audioTrackCount = first?.audioStreams?.size ?: 1,
@@ -170,7 +170,7 @@ class VideoBuildTabFragment : Fragment() {
                         proj.capacityPreset.coreCode,
                         proj.customCapacityBytes,
                         totalSec,
-                        d.audioBitrateKbps,
+                        d.effectiveAudioBitrateKbps(),
                         0,
                         0L,
                         if (d.autoFitBitrate) 0 else d.videoBitrateKbps

@@ -34,6 +34,21 @@ int main() {
     assert(!goodAudio.hardBlocked);
     assert(calculateLpcmBitrateBps(96000, 24, 2) == 4608000LL);
 
+    // MLP 96 kHz 20-bit & 6-channel (allowed under MLP, while >9.6 Mbps LPCM warns)
+    const auto mlpSurround = checkAudioCompliance(AudioComplianceInput{1, 1, 96000, 24, 6, DvdaAudioCodec::MLP});
+    assert(mlpSurround.valid);
+    assert(!mlpSurround.hardBlocked);
+    assert(!mlpSurround.warnings.empty());
+
+    const auto mlp20Bit = checkAudioCompliance(AudioComplianceInput{1, 1, 192000, 20, 2, DvdaAudioCodec::MLP});
+    assert(mlp20Bit.valid);
+    assert(!mlp20Bit.hardBlocked);
+
+    // 192 kHz 6-channel blocked even for MLP
+    const auto mlpBad192Surround = checkAudioCompliance(AudioComplianceInput{1, 1, 192000, 24, 6, DvdaAudioCodec::MLP});
+    assert(!mlpBad192Surround.valid);
+    assert(mlpBad192Surround.hardBlocked);
+
     // 3. Chapters normalization & force_key_frames
     const auto raw = std::vector<ChapterMarker>{
         {300100, "Scene 2"},
@@ -45,7 +60,7 @@ int main() {
     assert(buildChaptersCsv(norm) == "00:00:00.000,00:02:00.000,00:05:00.100");
     assert(buildForceKeyFramesExpr(norm) == "120.000,300.100");
 
-    // 4. Transcode presets (DVD-Video, remux, PAL speedup, DVD-Audio WAV)
+    // 4. Transcode presets (DVD-Video, LPCM 16-bit, remux, PAL speedup, DVD-Audio WAV & MLP)
     TranscodePresetInput tr;
     tr.inputPath = "/tmp/in.mp4";
     tr.outputPath = "/tmp/out.mpg";
@@ -58,6 +73,15 @@ int main() {
     assert(containsPair(palArgs, "-force_key_frames", "120.000"));
     assert(containsPair(palArgs, "-af", "atempo=1.0427083,aresample=48000"));
 
+    TranscodePresetInput lpcmTr;
+    lpcmTr.inputPath = "/tmp/in.mp4";
+    lpcmTr.outputPath = "/tmp/out.mpg";
+    lpcmTr.audioCodec = VideoAudioCodec::LPCM;
+    lpcmTr.audioChannels = 2;
+    const auto lpcmArgs = buildVideoTranscodeArgs(lpcmTr);
+    assert(containsPair(lpcmArgs, "-c:a", "pcm_dvd"));
+    assert(containsPair(lpcmArgs, "-sample_fmt", "s16"));
+
     tr.remuxCopy = true;
     const auto remuxArgs = buildVideoTranscodeArgs(tr);
     assert(containsPair(remuxArgs, "-c", "copy"));
@@ -66,6 +90,21 @@ int main() {
     const auto wavArgs = buildDvdaWavConvertArgs("/tmp/in.flac", "/tmp/out.wav", 96000, 24, 2);
     assert(containsPair(wavArgs, "-c:a", "pcm_s24le"));
     assert(containsPair(wavArgs, "-ar", "96000"));
+    assert(containsPair(wavArgs, "-flags", "+bitexact"));
+
+    const auto mlpArgs = buildDvdaMlpEncodeArgs("/tmp/in.flac", "/tmp/out.mlp", 96000, 20, 6, 6, true);
+    assert(containsPair(mlpArgs, "-c:a", "mlp"));
+    assert(containsPair(mlpArgs, "-max_interval", "6"));
+    assert(containsPair(mlpArgs, "-bits_per_raw_sample", "20"));
+    assert(containsPair(mlpArgs, "-f", "mlp"));
+    bool has51Back = false;
+    bool hasPreprocess = false;
+    for (const auto& a : mlpArgs) {
+        if (a.find("channel_layouts=5.1(back)") != std::string::npos) has51Back = true;
+        if (a.find("highpass=f=18") != std::string::npos) hasPreprocess = true;
+    }
+    assert(has51Back);
+    assert(hasPreprocess);
 
     // 5. XML escaping & dvdauthor / spumux generation
     DvdAuthorXmlInput xmlIn;

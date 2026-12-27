@@ -22,6 +22,9 @@ object ProjectJsonCodec {
         root.put("albumTitle", project.albumTitle)
         root.put("albumArtist", project.albumArtist)
         root.put("hybridVideoTs", project.hybridVideoTs)
+        root.put("dvdaCodec", project.dvdaCodec.name)
+        root.put("dvdaMlpStereoDownmix", project.dvdaMlpStereoDownmix)
+        root.put("dvdaMlpAutoFallback", project.dvdaMlpAutoFallback)
         root.put("outputFolderUri", project.outputFolderUri)
         root.put("videoDefaults", settingsToJson(project.videoDefaults))
 
@@ -81,6 +84,7 @@ object ProjectJsonCodec {
                 put("channels", a.channels)
                 put("fileSizeBytes", a.fileSizeBytes)
                 put("format", a.format)
+                put("codec", a.codec.name)
                 put("mlpExperimental", a.mlpExperimental)
             })
         }
@@ -241,6 +245,8 @@ object ProjectJsonCodec {
                         channels = o.optInt("channels", 2),
                         fileSizeBytes = o.optLong("fileSizeBytes", 0L),
                         format = o.optString("format", "WAV"),
+                        codec = runCatching { DvdaAudioCodecOption.valueOf(o.optString("codec")) }
+                            .getOrDefault(if (o.optBoolean("mlpExperimental", false)) DvdaAudioCodecOption.MLP else DvdaAudioCodecOption.LPCM),
                         mlpExperimental = o.optBoolean("mlpExperimental", false)
                     )
                 )
@@ -371,6 +377,10 @@ object ProjectJsonCodec {
             albumTitle = json.optString("albumTitle"),
             albumArtist = json.optString("albumArtist"),
             hybridVideoTs = json.optBoolean("hybridVideoTs", false),
+            dvdaCodec = runCatching { DvdaAudioCodecOption.valueOf(json.optString("dvdaCodec")) }
+                .getOrDefault(DvdaAudioCodecOption.LPCM),
+            dvdaMlpStereoDownmix = json.optBoolean("dvdaMlpStereoDownmix", true),
+            dvdaMlpAutoFallback = json.optBoolean("dvdaMlpAutoFallback", true),
             outputFolderUri = json.optString("outputFolderUri"),
             savedFilePath = savedFilePath,
             videoTitles = titles,

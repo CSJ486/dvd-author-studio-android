@@ -39,6 +39,11 @@ enum class VideoAudioCodecOption(val code: Int, val label: String) {
     LPCM(2, "LPCM")
 }
 
+enum class DvdaAudioCodecOption(val code: Int, val label: String) {
+    MLP(1, "MLP (Meridian Lossless Packing)"),
+    LPCM(0, "LPCM (Uncompressed WAV)")
+}
+
 enum class BuildOutputMode(val label: String) {
     DISC_FOLDER("Disc Folder Only"),
     ISO_IMAGE("ISO Image Only"),
@@ -100,6 +105,11 @@ data class VideoConversionSettings(
         audioChannelLayout.contains("5.1") -> 6
         audioChannelLayout.contains("Mono") -> 1
         else -> 2
+    }
+    fun effectiveAudioBitrateKbps(): Int = if (audioCodecCode() == 2) {
+        if (audioChannelsInt() <= 1) 768 else 1536
+    } else {
+        audioBitrateKbps
     }
 }
 
@@ -184,6 +194,7 @@ data class AudioTrack(
     val channels: Int = 2,
     val fileSizeBytes: Long = 0L,
     val format: String = "WAV",
+    val codec: DvdaAudioCodecOption = DvdaAudioCodecOption.LPCM,
     val mlpExperimental: Boolean = false
 )
 
@@ -264,6 +275,9 @@ data class DvdProject(
     val albumTitle: String = "",
     val albumArtist: String = "",
     val hybridVideoTs: Boolean = false,
+    val dvdaCodec: DvdaAudioCodecOption = DvdaAudioCodecOption.MLP,
+    val dvdaMlpStereoDownmix: Boolean = true,
+    val dvdaMlpAutoFallback: Boolean = true,
     val outputFolderUri: String = "",
     val savedFilePath: String = "",
     val videoTitles: List<VideoTitle> = emptyList(),

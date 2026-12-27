@@ -274,7 +274,7 @@ def patch_dvda_author(src_dir: Path) -> None:
         txt = re.sub(r"^CPPFLAGS\s*:=", "CPPFLAGS +=", txt, flags=re.MULTILINE)
         write_if_changed(f, txt)
 
-    # 2. Stub out legacy FFmpeg MLP headers & functions in src/include/mlp.h and src/mlp.c
+    # 2. Replace FFmpeg-linked MLP helpers with self-contained pure-C raw .mlp parser in src/mlp.c
     mlp_h = src_dir / "src" / "include" / "mlp.h"
     if mlp_h.exists():
         write_if_changed(
@@ -299,20 +299,151 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals);
     if mlp_c.exists():
         write_if_changed(
             mlp_c,
-            """#include "mlp.h"
+            """/* Self-contained pure-C raw .mlp bitstream layout scanner for Android dvda-author */
+#include "mlp.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+
+static uint32_t mlp_samples_from_rate(uint32_t sr) {
+    switch (sr) {
+        case 176400:
+        case 192000:
+            return 160;
+        case 88200:
+        case 96000:
+            return 80;
+        default:
+            return 40;
+    }
+}
+
+static uint32_t mlp_samples_from_sync_byte(uint8_t rate_byte, uint32_t fallback_sr) {
+    uint8_t g1 = (rate_byte >> 4) & 0x0f;
+    switch (g1) {
+        case 0x0:
+        case 0x8:
+            return 40;
+        case 0x1:
+        case 0x9:
+            return 80;
+        case 0x2:
+        case 0xa:
+            return 160;
+        default:
+            return mlp_samples_from_rate(fallback_sr);
+    }
+}
 
 int decode_mlp_file(fileinfo_t* info, globalData* globals) {
-    (void)info;
-    (void)globals;
-    fprintf(stderr, "MLP decoding is disabled in Android dvda-author build; convert input with ffmpeg first.\\n");
-    return -1;
+    if (!info || !info->filename) return -1;
+    if (globals && globals->decode) {
+        fprintf(stderr, "Standalone MLP->WAV decoding is disabled in Android dvda-author build; use ffmpeg.\\n");
+        return -1;
+    }
+
+    FILE* fp = fopen(info->filename, "rb");
+    if (!fp) {
+        fprintf(stderr, ERR "Could not open MLP file %s: %s\\n", info->filename, strerror(errno));
+        return -1;
+    }
+
+    uint32_t payload = info->lpcm_payload ? info->lpcm_payload : 2005;
+    uint32_t capacity = (info->file_size && payload) ? (uint32_t)(info->file_size / payload + 32) : 4096;
+    if (capacity < 64) capacity = 64;
+
+    info->mlp_layout = (struct MLP_LAYOUT*) calloc(capacity, sizeof(struct MLP_LAYOUT));
+    if (!info->mlp_layout) {
+        fclose(fp);
+        return -1;
+    }
+
+    uint32_t rank = 0;
+    uint32_t totnbsamples = 0;
+    unsigned long HEADER_OFFSET = 0;
+    unsigned long SECT_RANK = 0;
+    unsigned long SECT_RANK_OLD = 0;
+    uint64_t pkt_pos = 0;
+    uint64_t last_pkt_pos = 0;
+    uint32_t samples_per_au = mlp_samples_from_rate(info->samplerate);
+
+    uint8_t hdr[16];
+    while (fread(hdr, 1, 4, fp) == 4) {
+        uint32_t pkt_words = (((uint32_t)(hdr[0] & 0x0f)) << 8) | (uint32_t)hdr[1];
+        uint32_t pkt_size = pkt_words * 2u;
+        if (pkt_size < 4) break;
+
+        uint32_t rem = pkt_size - 4u;
+        if (rem >= 8) {
+            if (fread(hdr + 4, 1, 8, fp) != 8) break;
+            /* Major sync header: 0xF8 0x72 0x6F 0xBA/BB */
+            if (hdr[4] == 0xf8 && hdr[5] == 0x72 && hdr[6] == 0x6f && (hdr[7] & 0xfe) == 0xba) {
+                samples_per_au = mlp_samples_from_sync_byte(hdr[9], info->samplerate);
+            }
+            if (rem > 8 && fseek(fp, (long)(rem - 8u), SEEK_CUR) != 0) break;
+        } else if (rem > 0) {
+            if (fseek(fp, (long)rem, SEEK_CUR) != 0) break;
+        }
+
+        if (HEADER_OFFSET == 0) HEADER_OFFSET = 64;
+        unsigned long pkt_pos_sect = (unsigned long)pkt_pos + HEADER_OFFSET;
+        SECT_RANK_OLD = SECT_RANK;
+        SECT_RANK = (pkt_pos_sect > 0) ? ((pkt_pos_sect - 1) / 2048UL) : 0UL;
+        bool new_sector = (SECT_RANK != SECT_RANK_OLD);
+
+        if (new_sector || rank == 0) {
+            if (rank + 4 >= capacity) {
+                uint32_t next_cap = capacity * 2u;
+                struct MLP_LAYOUT* grown = (struct MLP_LAYOUT*) realloc(info->mlp_layout, next_cap * sizeof(struct MLP_LAYOUT));
+                if (!grown) {
+                    fclose(fp);
+                    return -1;
+                }
+                memset(grown + capacity, 0, (next_cap - capacity) * sizeof(struct MLP_LAYOUT));
+                info->mlp_layout = grown;
+                capacity = next_cap;
+            }
+            if (new_sector) HEADER_OFFSET += 43;
+            info->mlp_layout[rank].pkt_pos = (uint32_t)pkt_pos;
+            info->mlp_layout[rank].nb_samples = totnbsamples;
+            info->mlp_layout[rank].rank = (uint32_t)SECT_RANK;
+            ++rank;
+        }
+
+        last_pkt_pos = pkt_pos;
+        totnbsamples += samples_per_au;
+        pkt_pos += pkt_size;
+    }
+
+    if (rank + 1 >= capacity) {
+        uint32_t next_cap = capacity + 8u;
+        struct MLP_LAYOUT* grown = (struct MLP_LAYOUT*) realloc(info->mlp_layout, next_cap * sizeof(struct MLP_LAYOUT));
+        if (grown) {
+            info->mlp_layout = grown;
+            capacity = next_cap;
+        }
+    }
+    if (rank < capacity) {
+        info->mlp_layout[rank].pkt_pos = (uint32_t)last_pkt_pos;
+        info->mlp_layout[rank].nb_samples = totnbsamples;
+        info->mlp_layout[rank].rank = (uint32_t)SECT_RANK;
+        info->mlp_layout_size = rank + 1;
+    } else {
+        info->mlp_layout_size = rank;
+    }
+
+    fclose(fp);
+    if (globals && globals->maxverbose) {
+        fprintf(stderr, "** \\n Layout size: %d **\\n", info->mlp_layout_size);
+    }
+    return 0;
 }
 
 int encode_mlp_file(fileinfo_t* info, globalData* globals) {
     (void)info;
     (void)globals;
-    fprintf(stderr, "MLP encoding is disabled in Android dvda-author build.\\n");
+    fprintf(stderr, "Internal MLP encoding is handled by FFmpeg before dvda-author.\\n");
     return -1;
 }
 
@@ -362,7 +493,156 @@ void transport_to_mlp(fileinfo_t* info, globalData* globals) {
 
         write_if_changed(src_mk, mk)
 
+    # 4. Fix critical dvda-author runtime crashes & Android path/buffer issues
+    patch_dvda_author_runtime_bugs(src_dir)
+
     print(f"Patched dvda-author at {src_dir}")
+
+
+def patch_dvda_author_runtime_bugs(src_dir: Path) -> None:
+    # 4a. src/ats.c: fix out-of-bounds free_mlp_tracktable(&files[i]) where i == ntracks after loop
+    ats_c = src_dir / "src" / "ats.c"
+    if ats_c.exists():
+        txt = ats_c.read_text(encoding="utf-8", errors="replace")
+        new_txt = txt.replace(
+            "for (int j = 0; j <= i; ++j) free_mlp_tracktable(&files[i]);",
+            "for (int j = 0; j < ntracks; ++j) free_mlp_tracktable(&files[j]); /* ANDROID_ATS_OOB_FIX */",
+        )
+        write_if_changed(ats_c, new_txt)
+
+    # 4b. src/audio.c: close FILE* for AFMT_MLP as well as AFMT_WAVE in audio_close()
+    audio_c = src_dir / "src" / "audio.c"
+    if audio_c.exists():
+        txt = audio_c.read_text(encoding="utf-8", errors="replace")
+        new_txt = txt.replace(
+            "if (info->type == AFMT_WAVE)\n    {\n      fclose(info->fp);\n    }",
+            "if (info->type == AFMT_WAVE || info->type == AFMT_MLP)\n    {\n      if (info->fp) { fclose(info->fp); info->fp = NULL; }\n    } /* ANDROID_MLP_CLOSE_FIX */",
+        )
+        write_if_changed(audio_c, new_txt)
+
+    # 4c. src/launch_manager.c: fix uint8_t pathlength truncation (stack overflow) & unguarded videotsdir check
+    lm_c = src_dir / "src" / "launch_manager.c"
+    if lm_c.exists():
+        txt = lm_c.read_text(encoding="utf-8", errors="replace")
+        txt = txt.replace(
+            "uint8_t pathlength = strlen(globals->settings.outdir);",
+            "size_t pathlength = strlen(globals->settings.outdir); /* ANDROID_PATHLEN_FIX */",
+        )
+        txt = txt.replace(
+            'sprintf(audiotsdir, "%s"SEPARATOR"AUDIO_TS", globals->settings.outdir);',
+            'snprintf(audiotsdir, sizeof audiotsdir, "%s"SEPARATOR"AUDIO_TS", globals->settings.outdir);',
+        )
+        txt = txt.replace(
+            "ntotalfiles += count_dir_files(videotsdir, globals);",
+            "if (globals->videozone) ntotalfiles += count_dir_files(videotsdir, globals); /* ANDROID_VIDEOZONE_GUARD */",
+        )
+        write_if_changed(lm_c, txt)
+
+    # 4d. src/dvda-author.c: unbuffer stderr & line-buffer stdout so crash/diagnostic logs appear immediately
+    main_c = src_dir / "src" / "dvda-author.c"
+    if main_c.exists():
+        txt = main_c.read_text(encoding="utf-8", errors="replace")
+        if "ANDROID_SETVBUF_PATCH" not in txt:
+            txt = txt.replace(
+                "int main(int argc,  char *const argv[])\n{",
+                "int main(int argc,  char *const argv[])\n{\n  /* ANDROID_SETVBUF_PATCH */\n  setvbuf(stdout, NULL, _IOLBF, 0);\n  setvbuf(stderr, NULL, _IONBF, 0);",
+                1,
+            )
+            write_if_changed(main_c, txt)
+
+    # 4e. src/include/commonvars.h & src/auxiliary.c: avoid baked /usr/local/.../dvda-authhor.conf path
+    commonvars_h = src_dir / "src" / "include" / "commonvars.h"
+    if commonvars_h.exists():
+        txt = commonvars_h.read_text(encoding="utf-8", errors="replace")
+        txt = txt.replace(
+            'INSTALL_CONF_DIR "/dvda-author.conf"',
+            '"dvda-author.conf"',
+        )
+        write_if_changed(commonvars_h, txt)
+
+    aux_c = src_dir / "src" / "auxiliary.c"
+    if aux_c.exists():
+        txt = aux_c.read_text(encoding="utf-8", errors="replace")
+        txt = txt.replace(
+            '#define SETTINGSFILE "/usr/local/share/applications/dvda-author-dev/dvda-authhor.conf"',
+            '#define SETTINGSFILE "dvda-author.conf"',
+        )
+        txt = txt.replace(
+            '#define SETTINGSFILE "/usr/local/share/applications/dvda-author-dev/dvda-author.conf"',
+            '#define SETTINGSFILE "dvda-author.conf"',
+        )
+        write_if_changed(aux_c, txt)
+
+    # 4f. libutils/src/libc_utils.c: bounds-check read_info_chunk scan inside 255-byte haystack
+    libc_u = src_dir / "libutils" / "src" / "libc_utils.c"
+    if libc_u.exists():
+        txt = libc_u.read_text(encoding="utf-8", errors="replace")
+        if "ANDROID_INFO_CHUNK_BOUNDS" not in txt:
+            txt = txt.replace(
+                "while (! isprint(*pt)) pt++;",
+                "{ int _n = 0; while (_n < 32 && *pt != '\\0' && !isprint(*pt)) { pt++; _n++; } } /* ANDROID_INFO_CHUNK_BOUNDS */",
+            )
+            write_if_changed(libc_u, txt)
+
+    # 4g. libfixwav/src/manager.c: fix databasepath buffer overflow, pass-by-value FILE*, & virtual header_size reset
+    fw_mgr = src_dir / "libfixwav" / "src" / "manager.c"
+    if fw_mgr.exists():
+        txt = fw_mgr.read_text(encoding="utf-8", errors="replace")
+        txt = txt.replace(
+            "int l = strlen(info->database) + 10;\n      char databasepath[l];\n      sprintf(databasepath, \"%s%s\", info->database, SEPARATOR \"database\");",
+            "size_t l = strlen(info->database) + 32;\n      char databasepath[l];\n      snprintf(databasepath, sizeof(databasepath), \"%s%s\", info->database, SEPARATOR \"database\");",
+        )
+        txt = txt.replace(
+            'FILE* database = NULL;\n      secure_open(databasepath, "ab", database);',
+            'FILE* database = fopen(databasepath, "ab"); /* ANDROID_DB_OPEN_FIX */',
+        )
+        txt = txt.replace(
+            "          header->header_size_out = 0;\n          header->header_size_in = 0;",
+            "          header->header_size_out = header->header_size_in; /* ANDROID_KEEP_HDR_SIZE */",
+        )
+        write_if_changed(fw_mgr, txt)
+
+
+def patch_ffmpeg(src_dir: Path) -> None:
+    mlpenc = src_dir / "libavcodec" / "mlpenc.c"
+    if not mlpenc.exists():
+        raise FileNotFoundError(f"Missing {mlpenc}")
+    txt = mlpenc.read_text(encoding="utf-8", errors="replace")
+    if "ANDROID_MLP_5MS_PATCH" not in txt:
+        txt = txt.replace(
+            "#define MIN_HEADER_INTERVAL    8",
+            "#define MIN_HEADER_INTERVAL    6 /* ANDROID_MLP_5MS_PATCH */",
+            1,
+        )
+    if "ANDROID_MLP_20BIT_PATCH" not in txt:
+        txt = txt.replace(
+            "    /* TODO 20 bits: */\n"
+            "    case AV_SAMPLE_FMT_S32P:\n"
+            "        ctx->coded_sample_fmt[0] = BITS_24;\n"
+            "        ctx->wordlength = 24;\n"
+            "        avctx->bits_per_raw_sample = 24;\n"
+            "        break;",
+            "    /* ANDROID_MLP_20BIT_PATCH */\n"
+            "    case AV_SAMPLE_FMT_S32P:\n"
+            "        if (avctx->bits_per_raw_sample == 20) {\n"
+            "            ctx->coded_sample_fmt[0] = BITS_20;\n"
+            "            ctx->wordlength = 20;\n"
+            "        } else {\n"
+            "            ctx->coded_sample_fmt[0] = BITS_24;\n"
+            "            ctx->wordlength = 24;\n"
+            "            avctx->bits_per_raw_sample = 24;\n"
+            "        }\n"
+            "        break;",
+            1,
+        )
+        txt = txt.replace(
+            "            sample = is24 ? samples_32[i] >> 8 : samples_16[i] * 256;",
+            "            sample = is24 ? samples_32[i] >> 8 : samples_16[i] * 256;\n"
+            "            if (is24 && ctx->wordlength == 20) sample &= ~0xF;",
+            1,
+        )
+    write_if_changed(mlpenc, txt)
+    print(f"Patched ffmpeg at {src_dir}")
 
 
 _DVDA_MV_MARKER = "ANDROID_DVDA_MV_GUARD"
@@ -943,12 +1223,14 @@ def patch_cdrtools(src_dir: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--target", required=True, choices=["dvdauthor", "dvda-author", "cdrtools"])
+    parser.add_argument("--target", required=True, choices=["ffmpeg", "dvdauthor", "dvda-author", "cdrtools"])
     parser.add_argument("--src", required=True)
     args = parser.parse_args()
 
     src_path = Path(args.src).resolve()
-    if args.target == "dvdauthor":
+    if args.target == "ffmpeg":
+        patch_ffmpeg(src_path)
+    elif args.target == "dvdauthor":
         patch_dvdauthor(src_path)
     elif args.target == "dvda-author":
         patch_dvda_author(src_path)

@@ -24,9 +24,11 @@ class AuthoringService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
+        activeInstance = this
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         releaseWakeLock()
         super.onDestroy()
     }
@@ -35,6 +37,7 @@ class AuthoringService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                if (activeInstance === this) activeInstance = null
                 releaseWakeLock()
                 stopForeground(true)
                 stopSelf()
@@ -42,12 +45,14 @@ class AuthoringService : Service() {
             }
             ACTION_CANCEL -> {
                 (application as DvdAuthorApplication).container.cancelActiveBuild()
+                if (activeInstance === this) activeInstance = null
                 releaseWakeLock()
                 stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
+                activeInstance = this
                 acquireWakeLock()
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
                 val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Authoring disc..."
@@ -122,7 +127,20 @@ class AuthoringService : Service() {
         const val EXTRA_TEXT = "extra_text"
         const val EXTRA_PROGRESS = "extra_progress"
 
+        @Volatile
+        private var activeInstance: AuthoringService? = null
+
         fun updateProgress(context: Context, title: String, text: String, progress: Int) {
+            val running = activeInstance
+            if (running != null) {
+                val nm = running.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                if (nm != null) {
+                    runCatching {
+                        nm.notify(NOTIF_ID, running.buildNotification(title, text, progress))
+                    }
+                    return
+                }
+            }
             val intent = Intent(context, AuthoringService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)

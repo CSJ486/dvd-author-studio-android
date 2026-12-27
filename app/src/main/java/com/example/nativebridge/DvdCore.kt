@@ -142,12 +142,13 @@ object DvdCore {
         maxTracksInGroup: Int,
         sampleRateHz: Int,
         bitsPerSample: Int,
-        channels: Int
+        channels: Int,
+        audioCodecCode: Int = 0
     ): ComplianceCheckResult {
         val raw = if (nativeAvailable) {
-            nativeCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels)
+            nativeCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels, audioCodecCode)
         } else {
-            jvmCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels)
+            jvmCheckAudioCompliance(groupCount, maxTracksInGroup, sampleRateHz, bitsPerSample, channels, audioCodecCode)
         }
         val lines = raw.lines().filter { it.isNotBlank() }
         val header = lines.firstOrNull().orEmpty()
@@ -209,12 +210,66 @@ object DvdCore {
         val ch = channels.coerceIn(1, 6)
         return listOf(
             "-y", "-i", inputPath, "-vn",
+            "-map_metadata", "-1",
+            "-flags", "+bitexact",
             "-c:a", if (bits == 16) "pcm_s16le" else "pcm_s24le",
             "-ar", sr.toString(),
             "-ac", ch.toString(),
             "-f", "wav",
             outputWavPath
         )
+    }
+
+    fun buildDvdaMlpArgs(
+        inputPath: String,
+        outputMlpPath: String,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int,
+        restartIntervalFrames: Int = 6,
+        lossyFallback: Boolean = false
+    ): List<String> {
+        if (nativeAvailable) {
+            return nativeBuildDvdaMlpArgs(
+                inputPath, outputMlpPath, sampleRateHz, bitsPerSample,
+                channels, restartIntervalFrames, lossyFallback
+            ).toList()
+        }
+        val sr = if (sampleRateHz > 0) sampleRateHz else 96000
+        val bits = if (bitsPerSample == 16 || bitsPerSample == 20) bitsPerSample else 24
+        val ch = channels.coerceIn(1, 6)
+        val interval = restartIntervalFrames.coerceIn(6, 128)
+        val layout = when (ch) {
+            1 -> "mono"
+            2 -> "stereo"
+            3 -> "3.0"
+            4 -> "quad"
+            5 -> "5.0(back)"
+            else -> "5.1(back)"
+        }
+        val sfmt = if (bits == 16) "s16p" else "s32p"
+        val af = buildString {
+            if (lossyFallback) {
+                val lpHz = if (sr >= 88200) 28000 else 18500
+                append("highpass=f=18,lowpass=f=").append(lpHz).append(',')
+            }
+            append("aresample=").append(sr).append(",aformat=sample_fmts=").append(sfmt).append(":channel_layouts=").append(layout)
+        }
+        val args = mutableListOf(
+            "-y", "-i", inputPath, "-vn",
+            "-map_metadata", "-1",
+            "-af", af,
+            "-c:a", "mlp",
+            "-strict", "-2",
+            "-sample_fmt", sfmt,
+            "-ar", sr.toString(),
+            "-max_interval", interval.toString()
+        )
+        if (bits != 16) {
+            args.addAll(listOf("-bits_per_raw_sample", bits.toString()))
+        }
+        args.addAll(listOf("-f", "mlp", outputMlpPath))
+        return args
     }
 
     fun buildStandaloneConvertArgs(
@@ -481,10 +536,13 @@ object DvdCore {
             }
         }
         if (audioSampleRateHz != 48000) warnings.add("DVD-Video audio requires 48 kHz; FFmpeg will resample automatically.")
+        val effectiveAudioKbps = if (audioCodecCode == 2) {
+            if (audioChannels <= 1) 768 else 1536
+        } else audioKbps
         if (videoKbps > 9800) errors.add("Video bitrate exceeds DVD-Video maximum of 9800 kbps.")
-        if (videoKbps + audioKbps > 10080) errors.add("Combined video + audio bitrate exceeds DVD-Video 10.08 Mbps mux limit.")
-        if (audioCodecCode == 2 && audioChannels > 2 && videoKbps > 6000) {
-            warnings.add("High-channel LPCM leaves tight headroom; consider AC-3 or lower video bitrate.")
+        if (videoKbps + effectiveAudioKbps > 10080) errors.add("Combined video + audio bitrate exceeds DVD-Video 10.08 Mbps mux limit.")
+        if (audioCodecCode == 2 && audioChannels > 2) {
+            warnings.add("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3.")
         }
         return buildString {
             appendLine(if (errors.isEmpty()) "OK" else "ERR")
@@ -498,26 +556,47 @@ object DvdCore {
         maxTracksInGroup: Int,
         sampleRateHz: Int,
         bitsPerSample: Int,
-        channels: Int
+        channels: Int,
+        audioCodecCode: Int
     ): String {
+        val isMlp = (audioCodecCode == 1)
         val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
         val validRate = sampleRateHz in listOf(44100, 48000, 88200, 96000, 176400, 192000)
         if (groupCount !in 1..9) errors.add("DVD-Audio supports 1 to 9 audio groups.")
         if (maxTracksInGroup !in 1..99) errors.add("Each DVD-Audio group allows 1 to 99 tracks.")
         if (!validRate) errors.add("DVD-Audio sample rate must be 44.1, 48, 88.2, 96, 176.4, or 192 kHz.")
-        if (bitsPerSample != 16 && bitsPerSample != 24) errors.add("DVD-Audio supports 16-bit or 24-bit LPCM.")
-        if (channels !in 1..6) errors.add("DVD-Audio supports 1 to 6 LPCM channels.")
+        if (isMlp) {
+            if (bitsPerSample != 16 && bitsPerSample != 20 && bitsPerSample != 24) {
+                errors.add("MLP supports 16-, 20-, or 24-bit audio.")
+            }
+        } else {
+            if (bitsPerSample != 16 && bitsPerSample != 24) {
+                errors.add("Uncompressed LPCM supports 16-bit or 24-bit (select MLP for 20-bit).")
+            }
+        }
+        if (channels !in 1..6) errors.add("DVD-Audio supports 1 to 6 channels (mono up to 5.1 surround).")
         if ((sampleRateHz == 176400 || sampleRateHz == 192000) && channels > 2) {
             errors.add("176.4 kHz and 192 kHz DVD-Audio tracks are limited to mono or stereo (<= 2 channels).")
         }
         val bps = sampleRateHz.toLong() * bitsPerSample.toLong() * channels.toLong()
-        if (bps > 9600000L) {
-            val mbps = String.format(Locale.US, "%.2f", bps / 1_000_000.0)
-            errors.add("Uncompressed LPCM stream rate ($mbps Mbps) exceeds the DVD-Audio 9.6 Mbps hardware ceiling. Downsample to 96 kHz / 24-bit stereo (4.61 Mbps) or 48 kHz / 24-bit 5.1 (6.91 Mbps).")
+        if (!isMlp) {
+            if (bps > 9600000L) {
+                val mbps = String.format(Locale.US, "%.2f", bps / 1_000_000.0)
+                errors.add("Uncompressed LPCM stream rate ($mbps Mbps) exceeds the DVD-Audio 9.6 Mbps hardware ceiling. Switch to MLP lossless packing or lower rate/channels.")
+            }
+        } else {
+            val estMlpBps = (bps * 62L) / 100L
+            if (estMlpBps > 9600000L) {
+                warnings.add("Estimated MLP stream rate approaches 9.6 Mbps ceiling; lossy quantization fallback will engage automatically if needed.")
+            } else if (bps > 9600000L) {
+                warnings.add("Uncompressed PCM exceeds 9.6 Mbps; MLP packs this stream within the 9.6 Mbps DVD-Audio ceiling.")
+            }
         }
         return buildString {
             append(if (errors.isEmpty()) "OK" else "BLOCKED").append('|').appendLine(bps)
             errors.forEach { appendLine("E:$it") }
+            warnings.forEach { appendLine("W:$it") }
         }
     }
 
@@ -570,7 +649,7 @@ object DvdCore {
         }
         when (audioCodecCode) {
             1 -> args.addAll(listOf("-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(128, 384)}k", "-ar", "48000", "-ac", min(ch, 2).toString()))
-            2 -> args.addAll(listOf("-c:a", "pcm_dvd", "-ar", "48000", "-ac", min(ch, 2).toString()))
+            2 -> args.addAll(listOf("-c:a", "pcm_dvd", "-sample_fmt", "s16", "-ar", "48000", "-ac", min(ch, 2).toString()))
             else -> args.addAll(listOf("-c:a", "ac3", "-b:a", "${audioKbps.coerceIn(128, 448)}k", "-ar", "48000", "-ac", ch.toString()))
         }
         if (chaptersCsv.isNotBlank()) args.addAll(listOf("-force_key_frames", chaptersCsv))
@@ -706,7 +785,8 @@ object DvdCore {
         maxTracksInGroup: Int,
         sampleRateHz: Int,
         bitsPerSample: Int,
-        channels: Int
+        channels: Int,
+        audioCodecCode: Int
     ): String
 
     private external fun nativeGenerateIntervalChapters(durationMs: Long, intervalSeconds: Int): String
@@ -733,6 +813,16 @@ object DvdCore {
         sampleRateHz: Int,
         bitsPerSample: Int,
         channels: Int
+    ): Array<String>
+
+    private external fun nativeBuildDvdaMlpArgs(
+        inputPath: String,
+        outputMlpPath: String,
+        sampleRateHz: Int,
+        bitsPerSample: Int,
+        channels: Int,
+        restartIntervalFrames: Int,
+        lossyFallback: Boolean
     ): Array<String>
 
     private external fun nativeBuildStandaloneConvertArgs(

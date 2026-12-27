@@ -118,4 +118,55 @@ class DvdCoreTest {
             assertTrue(dvdXml.contains("<button name=\"${b.name}\">"))
         }
     }
+
+    @Test
+    fun `dvd video lpcm forces 16-bit pcm_dvd sample format`() {
+        val lpcmArgs = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/in.mp4", "/tmp/out.mpg",
+            0, 0, 5000, 2, 1536, 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false, chaptersCsv = ""
+        )
+        val cIdx = lpcmArgs.indexOf("-c:a")
+        assertTrue(cIdx >= 0 && lpcmArgs[cIdx + 1] == "pcm_dvd")
+        val sfIdx = lpcmArgs.indexOf("-sample_fmt")
+        assertTrue(sfIdx >= 0 && lpcmArgs[sfIdx + 1] == "s16")
+    }
+
+    @Test
+    fun `dvd audio mlp compliance and ffmpeg args cover 16-20-24 bit, 5ms restart blocks, and 5_1 back`() {
+        // 96 kHz / 24-bit / 6ch = 13.824 Mbps raw: allowed for MLP (warns about packing <= 9.6 Mbps)
+        val mlpSurround = DvdCore.checkAudioCompliance(
+            groupCount = 1,
+            maxTracksInGroup = 4,
+            sampleRateHz = 96000,
+            bitsPerSample = 24,
+            channels = 6,
+            audioCodecCode = 1
+        )
+        assertTrue(mlpSurround.valid)
+        assertFalse(mlpSurround.hardBlocked)
+        assertTrue(mlpSurround.warnings.isNotEmpty())
+
+        // 20-bit valid for MLP, invalid for LPCM
+        val mlp20 = DvdCore.checkAudioCompliance(1, 2, 192000, 20, 2, audioCodecCode = 1)
+        assertTrue(mlp20.valid)
+        val lpcm20 = DvdCore.checkAudioCompliance(1, 2, 96000, 20, 2, audioCodecCode = 0)
+        assertFalse(lpcm20.valid)
+
+        // 192 kHz / 6ch always blocked (> 2ch max at 192 kHz)
+        val mlp192Surround = DvdCore.checkAudioCompliance(1, 2, 192000, 24, 6, audioCodecCode = 1)
+        assertFalse(mlp192Surround.valid)
+        assertTrue(mlp192Surround.hardBlocked)
+
+        val args = DvdCore.buildDvdaMlpArgs(
+            "/tmp/in.flac", "/tmp/out.mlp",
+            sampleRateHz = 96000, bitsPerSample = 20, channels = 6,
+            restartIntervalFrames = 6, lossyFallback = true
+        )
+        assertTrue(args.contains("-c:a") && args[args.indexOf("-c:a") + 1] == "mlp")
+        assertTrue(args.contains("-max_interval") && args[args.indexOf("-max_interval") + 1] == "6")
+        assertTrue(args.contains("-bits_per_raw_sample") && args[args.indexOf("-bits_per_raw_sample") + 1] == "20")
+        assertTrue(args.any { it.contains("channel_layouts=5.1(back)") })
+        assertTrue(args.any { it.contains("highpass=f=18") })
+    }
 }
