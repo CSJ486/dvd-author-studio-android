@@ -178,6 +178,9 @@ set(SCHILY_INS_BASE "/usr")
 set(SCHILY_INS_RBASE "")
 set(SCHILY_TEXT_DOMAIN "mkisofs")
 set(SCHILY_MAGIC "/etc/magic")
+set(SCHILY_DEV_NULL "/dev/null")
+set(SCHILY_DEV_TTY "/dev/tty")
+set(SCHILY_DEV_ZERO "/dev/zero")
 
 set(SCHILY_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_include")
 file(MAKE_DIRECTORY "${SCHILY_GENERATED_INCLUDE_DIR}")
@@ -209,6 +212,15 @@ file(WRITE "${SCHILY_GENERATED_INCLUDE_DIR}/schily_build_defs.h"
 #ifndef MAGIC
 #define MAGIC \"${SCHILY_MAGIC}\"
 #endif
+#ifndef DEV_NULL
+#define DEV_NULL \"${SCHILY_DEV_NULL}\"
+#endif
+#ifndef DEV_TTY
+#define DEV_TTY \"${SCHILY_DEV_TTY}\"
+#endif
+#ifndef DEV_ZERO
+#define DEV_ZERO \"${SCHILY_DEV_ZERO}\"
+#endif
 
 #endif
 ")
@@ -224,8 +236,10 @@ int main(void) {
     const char *rbase = INS_RBASE;
     const char *dom = TEXT_DOMAIN;
     const char *mag = MAGIC;
+    const char *devnull = DEV_NULL;
     return (cpu[0] == '\0') + (vendor[0] == '\0') + (os[0] == '\0')
-         + (base[0] == '\0') + (rbase[0] != '\0') + (dom[0] == '\0') + (mag[0] == '\0');
+         + (base[0] == '\0') + (rbase[0] != '\0') + (dom[0] == '\0') + (mag[0] == '\0')
+         + (devnull[0] == '\0');
 }
 ]])
 

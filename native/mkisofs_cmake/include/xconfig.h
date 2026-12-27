@@ -326,4 +326,19 @@
 #define MAGIC "/etc/magic"
 #endif
 
+/* POSIX device nodes available on Android */
+#define HAVE__DEV_TTY 1
+#define HAVE__DEV_NULL 1
+#define HAVE__DEV_ZERO 1
+
+#ifndef DEV_NULL
+#define DEV_NULL "/dev/null"
+#endif
+#ifndef DEV_TTY
+#define DEV_TTY "/dev/tty"
+#endif
+#ifndef DEV_ZERO
+#define DEV_ZERO "/dev/zero"
+#endif
+
 #endif

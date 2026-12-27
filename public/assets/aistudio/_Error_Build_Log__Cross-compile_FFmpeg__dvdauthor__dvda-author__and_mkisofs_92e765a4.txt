@@ -1,0 +1,663 @@
+﻿=== Building cdrtools mkisofs (arm64-v8a) ===
+-- The C compiler identification is Clang 19.0.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Looking for futimens
+-- Looking for futimens - found
+-- Looking for utimensat
+-- Looking for utimensat - found
+-- Performing Test PLATFORM_HAS_STRUCT_TIMEZONE
+-- Performing Test PLATFORM_HAS_STRUCT_TIMEZONE - Success
+-- Performing Test PLATFORM_HAS_STRUCT_TIMESPEC
+-- Performing Test PLATFORM_HAS_STRUCT_TIMESPEC - Success
+-- Looking for getrusage
+-- Looking for getrusage - found
+-- Performing Test PLATFORM_HAS_STRUCT_RUSAGE
+-- Performing Test PLATFORM_HAS_STRUCT_RUSAGE - Success
+-- Platform time probes: futimens=1, utimensat=1, struct_timezone=1, struct_timespec=1
+-- Platform resource probes: getrusage=1, struct_rusage=1
+-- Platform provides native futimens(); skipping libschily/futimens.c fallback
+-- Target triplet defs: HOST_CPU=aarch64, HOST_VENDOR=android, HOST_OS=linux-android
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/mkisofs/arm64-v8a
+[1/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/dat.c.o
+[2/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fdown.c.o
+[3/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fcons.c.o
+[4/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/cvmod.c.o
+[5/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fdup.c.o
+[6/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/ffileread.c.o
+[7/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/ffilewrite.c.o
+[8/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fgetaline.c.o
+[9/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/file_getraise.c.o
+[10/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fgetstr.c.o
+[11/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fgetline.c.o
+[12/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/file_raise.c.o
+[13/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileclose.c.o
+[14/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filemopen.c.o
+[15/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileopen.c.o
+[16/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileluopen.c.o
+[17/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filepos.c.o
+[18/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileseek.c.o
+[19/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileread.c.o
+[20/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filereopen.c.o
+[21/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filesize.c.o
+[22/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filestat.c.o
+[23/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filewrite.c.o
+[24/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/flag.c.o
+[25/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/flush.c.o
+[26/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/getdelim.c.o
+[27/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fpipe.c.o
+[28/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/niread.c.o
+[29/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/niwrite.c.o
+[30/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/nixread.c.o
+[31/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/nixwrite.c.o
+[32/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/openfd.c.o
+[33/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/peekc.c.o
+[34/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fdup64.c.o
+[35/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fcons64.c.o
+[36/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileluopen64.c.o
+[37/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileopen64.c.o
+[38/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filemopen64.c.o
+[39/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filepos64.c.o
+[40/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filereopen64.c.o
+[41/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/fileseek64.c.o
+[42/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filestat64.c.o
+[43/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/filesize64.c.o
+[44/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/stdio/openfd64.c.o
+[45/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoll.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoll.c:108:28: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  108 |                 maxval = ((ULlong)(-1 * (TYPE_MINVAL(Llong)+1))) + 1;
+      |                                          ^~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoll.c:110:12: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  110 |                 maxval = TYPE_MAXVAL(Llong);
+      |                          ^~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:89:40: note: expanded from macro 'TYPE_MAXVAL'
+   89 | #define TYPE_MAXVAL(t)          ((t)(~((t)0) - TYPE_MINVAL(t)))
+      |                                                ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoll.c:158:8: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  158 |                 *l = TYPE_MINVAL(Llong);
+      |                      ^~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoll.c:160:8: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  160 |                 *l = TYPE_MAXVAL(Llong);
+      |                      ^~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:89:40: note: expanded from macro 'TYPE_MAXVAL'
+   89 | #define TYPE_MAXVAL(t)          ((t)(~((t)0) - TYPE_MINVAL(t)))
+      |                                                ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+4 warnings generated.
+[46/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:85:9: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+   85 |                         *i = TYPE_MINVAL(int);
+      |                              ^~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:87:9: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+   87 |                         *i = TYPE_MAXVAL(int);
+      |                              ^~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:89:40: note: expanded from macro 'TYPE_MAXVAL'
+   89 | #define TYPE_MAXVAL(t)          ((t)(~((t)0) - TYPE_MINVAL(t)))
+      |                                                ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:148:35: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  148 |                 maxval = ((unsigned long)(-1 * (TYPE_MINVAL(long)+1))) + 1;
+      |                                                 ^~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:150:12: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  150 |                 maxval = TYPE_MAXVAL(long);
+      |                          ^~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:89:40: note: expanded from macro 'TYPE_MAXVAL'
+   89 | #define TYPE_MAXVAL(t)          ((t)(~((t)0) - TYPE_MINVAL(t)))
+      |                                                ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:198:8: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  198 |                 *l = TYPE_MINVAL(long);
+      |                      ^~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoi.c:200:8: warning: shifting a negative signed value is undefined [-Wshift-negative-value]
+  200 |                 *l = TYPE_MAXVAL(long);
+      |                      ^~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:89:40: note: expanded from macro 'TYPE_MAXVAL'
+   89 | #define TYPE_MAXVAL(t)          ((t)(~((t)0) - TYPE_MINVAL(t)))
+      |                                                ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:87:11: note: expanded from macro 'TYPE_MINVAL'
+   87 |                                     ? TYPE_MSBVAL(t)                    \
+      |                                       ^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include/schily/stdint.h:85:38: note: expanded from macro 'TYPE_MSBVAL'
+   85 | #define TYPE_MSBVAL(t)          ((t)(~((t)0) << (sizeof (t)*CHAR_BIT - 1)))
+      |                                      ~~~~~~~ ^
+6 warnings generated.
+[47/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/abspath.c.o
+[48/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoul.c.o
+[49/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/astoull.c.o
+[50/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/basename.c.o
+[51/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/breakline.c.o
+[52/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/checkerr.c.o
+[53/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/chown.c.o
+[54/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fcomerr.c.o
+[55/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/comerr.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/comerr.c:272:23: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+  272 |                 js_fprintf(f, "%s: %r", prognam, msg, args);
+      |                                    ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/comerr.c:272:36: warning: data argument not used by format string [-Wformat-extra-args]
+  272 |                 js_fprintf(f, "%s: %r", prognam, msg, args);
+      |                               ~~~~~~~~           ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/comerr.c:280:27: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+  280 |                 js_fprintf(f, "%s: %s. %r", prognam, errnam, msg, args);
+      |                                        ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/comerr.c:280:48: warning: data argument not used by format string [-Wformat-extra-args]
+  280 |                 js_fprintf(f, "%s: %s. %r", prognam, errnam, msg, args);
+      |                               ~~~~~~~~~~~~                   ^
+4 warnings generated.
+[56/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/cmpbytes.c.o
+[57/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/cmpmbytes.c.o
+[58/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/dirent.c.o
+[59/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/cmpnullbytes.c.o
+[60/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/dirname.c.o
+[61/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/diropen.c.o
+[62/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/dlfcn.c.o
+[63/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/eaccess.c.o
+[64/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/error.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/error.c:59:29: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+   59 |         ret = js_fprintf(stderr, "%r", fmt, args);
+      |                                   ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/error.c:59:38: warning: data argument not used by format string [-Wformat-extra-args]
+   59 |         ret = js_fprintf(stderr, "%r", fmt, args);
+      |                                  ~~~~       ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/error.c:85:29: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+   85 |         ret = js_fprintf(stderr, "%r", fmt, args);
+      |                                   ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/error.c:85:38: warning: data argument not used by format string [-Wformat-extra-args]
+   85 |         ret = js_fprintf(stderr, "%r", fmt, args);
+      |                                  ~~~~       ^
+4 warnings generated.
+[65/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fchdir.c.o
+[66/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/faccessat.c.o
+[67/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fchmodat.c.o
+[68/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fchownat.c.o
+[69/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fdopendir.c.o
+[70/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fillbytes.c.o
+[71/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/findinpath.c.o
+[72/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fexec.c.o
+[73/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/findbytes.c.o
+[74/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/findline.c.o
+[75/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fnmatch.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fnmatch.c:376:6: warning: add explicit braces to avoid dangling else [-Wdangling-else]
+  376 |                                         else if (strcmp(class, "lower") == 0)
+      |                                         ^
+1 warning generated.
+[76/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fstatat.c.o
+[77/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fstream.c.o
+[78/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/futimesat.c.o
+[79/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fprformat.c.o
+[80/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/format.c.o
+[81/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getav0.c.o
+[82/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/geterrno.c.o
+[83/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fconv.c.o
+In file included from /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fconv.c:189:
+In file included from /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/cvt.c:58:
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:424:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+  424 |         if (rv = freelist[k]) {
+      |             ~~~^~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:424:9: note: place parentheses around the assignment to silence this warning
+  424 |         if (rv = freelist[k]) {
+      |                ^            
+      |             (               )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:424:9: note: use '==' to turn this assignment into an equality comparison
+  424 |         if (rv = freelist[k]) {
+      |                ^
+      |                ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:612:7: warning: logical not is only applied to the left hand side of this bitwise operator [-Wlogical-not-parentheses]
+  612 |                 if (!x & 1)
+      |                     ^  ~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:612:7: note: add parentheses after the '!' to evaluate the bitwise operator first
+  612 |                 if (!x & 1)
+      |                     ^     
+      |                      (    )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:612:7: note: add parentheses around left hand side expression to silence this warning
+  612 |                 if (!x & 1)
+      |                     ^
+      |                     ( )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:672:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+  672 |                 if (y = *xb & 0xffff) {
+      |                     ~~^~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:672:9: note: place parentheses around the assignment to silence this warning
+  672 |                 if (y = *xb & 0xffff) {
+      |                       ^             
+      |                     (               )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:672:9: note: use '==' to turn this assignment into an equality comparison
+  672 |                 if (y = *xb & 0xffff) {
+      |                       ^
+      |                       ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:686:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+  686 |                 if (y = *xb >> 16) {
+      |                     ~~^~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:686:9: note: place parentheses around the assignment to silence this warning
+  686 |                 if (y = *xb >> 16) {
+      |                       ^          
+      |                     (            )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:686:9: note: use '==' to turn this assignment into an equality comparison
+  686 |                 if (y = *xb >> 16) {
+      |                       ^
+      |                       ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:737:8: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+  737 |         if (i = k & 3)
+      |             ~~^~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:737:8: note: place parentheses around the assignment to silence this warning
+  737 |         if (i = k & 3)
+      |               ^      
+      |             (        )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:737:8: note: use '==' to turn this assignment into an equality comparison
+  737 |         if (i = k & 3)
+      |               ^
+      |               ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:800:11: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+  800 |                 if (*x1 = z)
+      |                     ~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:800:11: note: place parentheses around the assignment to silence this warning
+  800 |                 if (*x1 = z)
+      |                         ^  
+      |                     (      )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:800:11: note: use '==' to turn this assignment into an equality comparison
+  800 |                 if (*x1 = z)
+      |                         ^
+      |                         ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:971:37: warning: operator '<<' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+  971 |                         word1(a) = L >= 31 ? 1 : 1 << 31 - L;
+      |                                                    ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:971:37: note: place parentheses around the '-' expression to silence this warning
+  971 |                         word1(a) = L >= 31 ? 1 : 1 << 31 - L;
+      |                                                          ^  
+      |                                                       (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1006:27: warning: operator '>>' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 1006 |                 d0 = Exp_1 | y >> Ebits - k;
+      |                                ~~ ~~~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1006:27: note: place parentheses around the '-' expression to silence this warning
+ 1006 |                 d0 = Exp_1 | y >> Ebits - k;
+      |                                   ~~~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1008:24: warning: operator '<<' has lower precedence than '+'; '+' will be evaluated first [-Wshift-op-parentheses]
+ 1008 |                 d1 = y << (32-Ebits) + k | w >> Ebits - k;
+      |                        ~~ ~~~~~~~~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1008:24: note: place parentheses around the '+' expression to silence this warning
+ 1008 |                 d1 = y << (32-Ebits) + k | w >> Ebits - k;
+      |                                      ^
+      |                           (             )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1008:41: warning: operator '>>' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 1008 |                 d1 = y << (32-Ebits) + k | w >> Ebits - k;
+      |                                              ~~ ~~~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1008:41: note: place parentheses around the '-' expression to silence this warning
+ 1008 |                 d1 = y << (32-Ebits) + k | w >> Ebits - k;
+      |                                                 ~~~~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1013:33: warning: operator '>>' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 1013 |                 d0 = Exp_1 | y << k | z >> 32 - k;
+      |                                         ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1013:33: note: place parentheses around the '-' expression to silence this warning
+ 1013 |                 d0 = Exp_1 | y << k | z >> 32 - k;
+      |                                               ^  
+      |                                            (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1015:25: warning: operator '>>' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 1015 |                 d1 = z << k | y >> 32 - k;
+      |                                 ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1015:25: note: place parentheses around the '-' expression to silence this warning
+ 1015 |                 d1 = z << k | y >> 32 - k;
+      |                                       ^  
+      |                                    (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1083:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 1083 |         if (de = (int)(d0 >> Exp_shift))
+      |             ~~~^~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1083:9: note: place parentheses around the assignment to silence this warning
+ 1083 |         if (de = (int)(d0 >> Exp_shift))
+      |                ^                       
+      |             (                          )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1083:9: note: use '==' to turn this assignment into an equality comparison
+ 1083 |         if (de = (int)(d0 >> Exp_shift))
+      |                ^
+      |                ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1087:8: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 1087 |         if (y = d1) {
+      |             ~~^~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1087:8: note: place parentheses around the assignment to silence this warning
+ 1087 |         if (y = d1) {
+      |               ^   
+      |             (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1087:8: note: use '==' to turn this assignment into an equality comparison
+ 1087 |         if (y = d1) {
+      |               ^
+      |               ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1088:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 1088 |                 if (k = lo0bits(&y)) {
+      |                     ~~^~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1088:9: note: place parentheses around the assignment to silence this warning
+ 1088 |                 if (k = lo0bits(&y)) {
+      |                       ^            
+      |                     (              )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1088:9: note: use '==' to turn this assignment into an equality comparison
+ 1088 |                 if (k = lo0bits(&y)) {
+      |                       ^
+      |                       ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1089:23: warning: operator '<<' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 1089 |                         x[0] = y | z << 32 - k;
+      |                                      ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1089:23: note: place parentheses around the '-' expression to silence this warning
+ 1089 |                         x[0] = y | z << 32 - k;
+      |                                            ^  
+      |                                         (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1440:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 1440 |                 if (i = e1 & 15)
+      |                     ~~^~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1440:9: note: place parentheses around the assignment to silence this warning
+ 1440 |                 if (i = e1 & 15)
+      |                       ^        
+      |                     (          )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1440:9: note: use '==' to turn this assignment into an equality comparison
+ 1440 |                 if (i = e1 & 15)
+      |                       ^
+      |                       ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1486:9: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 1486 |                 if (i = e1 & 15)
+      |                     ~~^~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1486:9: note: place parentheses around the assignment to silence this warning
+ 1486 |                 if (i = e1 & 15)
+      |                       ^        
+      |                     (          )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:1486:9: note: use '==' to turn this assignment into an equality comparison
+ 1486 |                 if (i = e1 & 15)
+      |                       ^
+      |                       ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2035:8: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 2035 |         if (i = (int)(word0(d) >> Exp_shift1 & (Exp_mask>>Exp_shift1))) {
+      |             ~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2035:8: note: place parentheses around the assignment to silence this warning
+ 2035 |         if (i = (int)(word0(d) >> Exp_shift1 & (Exp_mask>>Exp_shift1))) {
+      |               ^                                                       
+      |             (                                                         )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2035:8: note: use '==' to turn this assignment into an equality comparison
+ 2035 |         if (i = (int)(word0(d) >> Exp_shift1 & (Exp_mask>>Exp_shift1))) {
+      |               ^
+      |               ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2079:32: warning: operator '<<' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 2079 |                 x = i > 32  ? word0(d) << 64 - i | word1(d) >> i - 32
+      |                                        ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2079:32: note: place parentheses around the '-' expression to silence this warning
+ 2079 |                 x = i > 32  ? word0(d) << 64 - i | word1(d) >> i - 32
+      |                                              ^
+      |                                           (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2079:52: warning: operator '>>' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 2079 |                 x = i > 32  ? word0(d) << 64 - i | word1(d) >> i - 32
+      |                                                             ~~ ~~^~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2079:52: note: place parentheses around the '-' expression to silence this warning
+ 2079 |                 x = i > 32  ? word0(d) << 64 - i | word1(d) >> i - 32
+      |                                                                  ^   
+      |                                                                (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2080:25: warning: operator '<<' has lower precedence than '-'; '-' will be evaluated first [-Wshift-op-parentheses]
+ 2080 |                             : word1(d) << 32 - i;
+      |                                        ~~ ~~~^~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2080:25: note: place parentheses around the '-' expression to silence this warning
+ 2080 |                             : word1(d) << 32 - i;
+      |                                              ^  
+      |                                           (     )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2180:15: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 2180 |                 else if (j1 = -k) {
+      |                          ~~~^~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2180:15: note: place parentheses around the assignment to silence this warning
+ 2180 |                 else if (j1 = -k) {
+      |                             ^   
+      |                          (      )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2180:15: note: use '==' to turn this assignment into an equality comparison
+ 2180 |                 else if (j1 = -k) {
+      |                             ^
+      |                             ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2345:10: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 2345 |                         if (j = b5 - m5)
+      |                             ~~^~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2345:10: note: place parentheses around the assignment to silence this warning
+ 2345 |                         if (j = b5 - m5)
+      |                               ^        
+      |                             (          )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2345:10: note: use '==' to turn this assignment into an equality comparison
+ 2345 |                         if (j = b5 - m5)
+      |                               ^
+      |                               ==
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2380:8: warning: using the result of an assignment as a condition without parentheses [-Wparentheses]
+ 2380 |         if (i = ((s5 ? 32 - hi0bits(S->x[S->wds-1]) : 1) + s2) & 0x1f)
+      |             ~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2380:8: note: place parentheses around the assignment to silence this warning
+ 2380 |         if (i = ((s5 ? 32 - hi0bits(S->x[S->wds-1]) : 1) + s2) & 0x1f)
+      |               ^                                                      
+      |             (                                                        )
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strtod.c:2380:8: note: use '==' to turn this assignment into an equality comparison
+ 2380 |         if (i = ((s5 ? 32 - hi0bits(S->x[S->wds-1]) : 1) + s2) & 0x1f)
+      |               ^
+      |               ==
+25 warnings generated.
+[84/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getfp.c.o
+[85/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getexecpath.c.o
+[86/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getgrent.c.o
+[87/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getdtablesize.c.o
+[88/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getdomainname.c.o
+[89/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/gethostid.c.o
+[90/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/gethostname.c.o
+[91/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getpagesize.c.o
+[92/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getlogin.c.o
+[93/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getnum.c.o
+[94/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/gettnum.c.o
+[95/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getxnum.c.o
+[96/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getargs.c.o
+[97/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getxtnum.c.o
+[98/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getnstimeofday.c.o
+[99/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getpwent.c.o
+[100/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/getperm.c.o
+[101/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/gettimeofday.c.o
+[102/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/gid.c.o
+[103/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/jsdprintf.c.o
+[104/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/jsprintf.c.o
+[105/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/handlecond.c.o
+[106/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/jssnprintf.c.o
+[107/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/kill.c.o
+[108/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/jssprintf.c.o
+[109/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/lchmod.c.o
+[110/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/lutimens.c.o
+[111/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/lxchdir.c.o
+[112/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/linkat.c.o
+[113/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/match.c.o
+[114/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/matchl.c.o
+[115/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/matchmb.c.o
+[116/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/matchmbl.c.o
+[117/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/movecbytes.c.o
+[118/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/movebytes.c.o
+[119/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/matchwl.c.o
+[120/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkdirat.c.o
+[121/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/matchw.c.o
+[122/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkfifo.c.o
+[123/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkdirs.c.o
+[124/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkfifoat.c.o
+[125/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkgmtime.c.o
+[126/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mkstemp.c.o
+[127/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mknodat.c.o
+[128/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/mem.c.o
+[129/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/openat.c.o
+[130/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/jmem.c.o
+[131/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/fjmem.c.o
+[132/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/permtostr.c.o
+[133/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/procnameat.c.o
+[134/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/raisecond.c.o
+[135/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/readlinkat.c.o
+[136/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/rename.c.o
+[137/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/renameat.c.o
+[138/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/saveargs.c.o
+[139/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/savewd.c.o
+[140/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/resolvepath.c.o
+[141/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/searchinpath.c.o
+[142/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/seterrno.c.o
+[143/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/serrmsg.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/serrmsg.c:102:40: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+  102 |                 ret = js_snprintf(buf, maxcnt, "%s: %r", prognam, msg, args);
+      |                                                     ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/serrmsg.c:102:53: warning: data argument not used by format string [-Wformat-extra-args]
+  102 |                 ret = js_snprintf(buf, maxcnt, "%s: %r", prognam, msg, args);
+      |                                                ~~~~~~~~           ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/serrmsg.c:111:15: warning: invalid conversion specifier 'r' [-Wformat-invalid-specifier]
+  111 |                                 "%s: %s. %r", prognam, errnam, msg, args);
+      |                                          ~^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/serrmsg.c:111:36: warning: data argument not used by format string [-Wformat-extra-args]
+  111 |                                 "%s: %s. %r", prognam, errnam, msg, args);
+      |                                 ~~~~~~~~~~~~                   ^
+4 warnings generated.
+[144/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/setfp.c.o
+[145/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/sleep.c.o
+[146/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/setnstimeofday.c.o
+[147/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/snprintf.c.o
+[148/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcasecmp.c.o
+[149/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strncasecmp.c.o
+[150/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/spawn.c.o
+[151/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcasemap.c.o
+[152/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcat.c.o
+[153/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcatl.c.o
+[154/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strchr.c.o
+[155/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcmp.c.o
+[156/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcpy.c.o
+[157/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strdup.c.o
+[158/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strcspn.c.o
+[159/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strlen.c.o
+[160/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/streql.c.o
+[161/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strlcat.c.o
+[162/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strlcpy.c.o
+[163/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strlcatl.c.o
+[164/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strncat.c.o
+[165/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strnlen.c.o
+[166/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strncpy.c.o
+[167/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strncmp.c.o
+[168/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strndup.c.o
+[169/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strrchr.c.o
+[170/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strspn.c.o
+[171/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/strstr.c.o
+[172/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/swabbytes.c.o
+[173/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/timegm.c.o
+[174/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/uid.c.o
+[175/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/symlinkat.c.o
+[176/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/unlinkat.c.o
+[177/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/uname.c.o
+[178/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/usleep.c.o
+[179/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/utimens.c.o
+[180/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/utimensat.c.o
+[181/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcscat.c.o
+[182/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcscatl.c.o
+[183/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcschr.c.o
+[184/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcscpy.c.o
+[185/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcscmp.c.o
+[186/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsdup.c.o
+[187/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcscspn.c.o
+[188/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcslen.c.o
+[189/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcseql.c.o
+[190/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcslcat.c.o
+[191/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcslcatl.c.o
+[192/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcslcpy.c.o
+[193/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsncat.c.o
+[194/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsncmp.c.o
+[195/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsncpy.c.o
+[196/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsnlen.c.o
+[197/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsndup.c.o
+[198/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsrchr.c.o
+[199/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsstr.c.o
+[200/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wcsspn.c.o
+[201/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wctype.c.o
+[202/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/wdabort.c.o
+[203/256] Building C object CMakeFiles/schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily/zerobytes.c.o
+[204/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/block.c.o
+[205/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/data.c.o
+[206/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/gdata.c.o
+[207/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/btree.c.o
+[208/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/file.c.o
+[209/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/low.c.o
+[210/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/record.c.o
+[211/256] Building C object CMakeFiles/deflt.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libdeflt/default.c.o
+[212/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/node.c.o
+[213/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/hfs.c.o
+[214/256] Building C object CMakeFiles/hfs_iso.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso/volume.c.o
+[215/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/fetchdir.c.o
+[216/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/walk.c.o
+[217/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/find_misc.c.o
+[218/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/cmpdir.c.o
+[219/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/find_main.c.o
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/find_main.c:178:57: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+  178 |                 "sfind release %s (%s-%s-%s) Copyright (C) 2004-2010 J<F6>rg Schilling\n",
+      |                                                                       ^~~~
+1 warning generated.
+[220/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/find_list.c.o
+[221/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/idcache.c.o
+[222/256] Building C object CMakeFiles/find_schily.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind/find.c.o
+[223/256] Building C object CMakeFiles/file_magic.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfile/file.c.o
+[224/256] Building C object CMakeFiles/siconv.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libsiconv/sic_nls.c.o
+[225/256] Linking C static library libschily.a
+[226/256] Linking C static library libhfs_iso.a
+[227/256] Linking C static library libdeflt.a
+[228/256] Building C object CMakeFiles/file_magic.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfile/softmagic.c.o
+[229/256] Linking C static library libsiconv.a
+[230/256] Linking C static library libfind_schily.a
+[231/256] Building C object CMakeFiles/file_magic.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfile/apprentice.c.o
+[232/256] Linking C static library libfile_magic.a
+[233/256] Building C object CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c.o
+FAILED: [code=1] CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c.o 
+/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang --target=aarch64-none-linux-android23 --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot -DABORT_DEEP_ISO_ONLY -DAPPLE_HYB -DDVD_AUD_VID -DDVD_VIDEO -DHAVE_GETRUSAGE=1 -DHAVE_STRUCT_RUSAGE=1 -DJOLIET -DPROTOTYPES -DROCK -DSORTING -DUDF -DUSE_FIND -DUSE_ICONV -DUSE_LARGEFILES="" -DUSE_LIBSCHILY -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -D_LARGEFILE64_SOURCE -D_LARGEFILE_SOURCE -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/mkisofs/arm64-v8a/generated_include -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/mkisofs_cmake/include -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/compat -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/include -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libschily -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libhfs_iso -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libunls -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libdeflt -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfind -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libsiconv -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs -I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/libfile -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -O3 -DNDEBUG  -fPIE -fPIE -O2 -include /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/mkisofs/arm64-v8a/generated_include/schily_build_defs.h -include /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/arm64-v8a/include/compat/android_api23_shims.h -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-deprecated-non-prototype -Wno-incompatible-pointer-types -Wno-unused-parameter -Wno-sign-compare -std=gnu99 -MD -MT CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c.o -MF CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c.o.d -o CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c.o -c /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c:2253:13: error: use of undeclared identifier 'DEV_NULL'
+ 2253 |                 outfile = DEV_NULL;
+      |                           ^
+/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/mkisofs.c:3324:21: error: use of undeclared identifier 'DEV_NULL'
+ 3324 |                 discimage = fopen(DEV_NULL, "wb");
+      |                                   ^
+2 errors generated.
+[234/256] Building C object CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/hash.c.o
+[235/256] Building C object CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/tree.c.o
+[236/256] Building C object CMakeFiles/mkisofs_bin.dir/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.src/cdrtools/mkisofs/write.c.o
+ninja: build stopped: subcommand failed.
+ERROR: Process completed with exit code
