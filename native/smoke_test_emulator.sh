@@ -67,7 +67,7 @@ adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel
 adb shell "test -s /data/local/tmp/dvdtest/ac3_51.ac3"
 adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=48000 -t 0.2 -af surround=chl_out=5.1 -c:a dca -strict -2 -b:a 768k -ar 48000 -ac 6 -f dts /data/local/tmp/dvdtest/dca_51.dts"
 adb shell "test -s /data/local/tmp/dvdtest/dca_51.dts"
-adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=96000 -t 0.2 -af 'surround=chl_out=5.1,aresample=96000,aformat=sample_fmts=s32p:channel_layouts=5.1(back)' -c:a mlp -strict -2 -sample_fmt s32p -ar 96000 -max_interval 6 -bits_per_raw_sample 24 -f mlp /data/local/tmp/dvdtest/test.mlp"
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=96000 -t 0.2 -af 'surround=chl_out=5.1,aresample=96000,aformat=sample_fmts=s32p:channel_layouts=5.1' -c:a mlp -strict -2 -sample_fmt s32p -ar 96000 -max_interval 6 -bits_per_raw_sample 24 -f mlp /data/local/tmp/dvdtest/test.mlp"
 adb shell "test -s /data/local/tmp/dvdtest/test.mlp"
 
 adb shell "rm -rf /data/local/tmp/dvdtest"

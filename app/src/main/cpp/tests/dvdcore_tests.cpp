@@ -145,7 +145,7 @@ int main() {
     bool has51Back = false;
     bool hasPreprocess = false;
     for (const auto& a : mlpArgs) {
-        if (a.find("channel_layouts=5.1(back)") != std::string::npos) has51Back = true;
+        if (a.find("channel_layouts=5.1") != std::string::npos) has51Back = true;
         if (a.find("highpass=f=18") != std::string::npos) hasPreprocess = true;
     }
     assert(has51Back);

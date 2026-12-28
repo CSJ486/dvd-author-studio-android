@@ -207,8 +207,8 @@ std::string mlpChannelLayoutForCount(int channels) {
         case 2: return "stereo";
         case 3: return "3.0";
         case 4: return "quad";
-        case 5: return "5.0(back)";
-        case 6: return "5.1(back)";
+        case 5: return "5.0";
+        case 6: return "5.1";
         default: return "stereo";
     }
 }

@@ -166,7 +166,7 @@ class DvdCoreTest {
         assertTrue(args.contains("-c:a") && args[args.indexOf("-c:a") + 1] == "mlp")
         assertTrue(args.contains("-max_interval") && args[args.indexOf("-max_interval") + 1] == "6")
         assertTrue(args.contains("-bits_per_raw_sample") && args[args.indexOf("-bits_per_raw_sample") + 1] == "20")
-        assertTrue(args.any { it.contains("channel_layouts=5.1(back)") })
+        assertTrue(args.any { it.contains("channel_layouts=5.1") })
         assertTrue(args.any { it.contains("highpass=f=18") })
     }
 

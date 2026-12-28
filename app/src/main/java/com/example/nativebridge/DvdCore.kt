@@ -276,8 +276,8 @@ object DvdCore {
             2 -> "stereo"
             3 -> "3.0"
             4 -> "quad"
-            5 -> "5.0(back)"
-            else -> "5.1(back)"
+            5 -> "5.0"
+            else -> "5.1"
         }
         val sfmt = if (bits == 16) "s16p" else "s32p"
         val useSurroundUpmix = (ch == 6 && sourceChannels in 1..2)

@@ -1,0 +1,454 @@
+﻿﻿2026-12-28T10:24:32.5066345Z ##[group]Run reactivecircus/android-emulator-runner@v2
+with:
+  api-level: 30
+  target: default
+  arch: x86_64
+  profile: pixel
+  emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
+  disable-animations: true
+  script: bash native/smoke_test_emulator.sh
+  cores: 2
+  avd-name: test
+  force-avd-creation: true
+  emulator-boot-timeout: 600
+  emulator-port: 5554
+  disable-spellchecker: false
+  disable-linux-hw-accel: auto
+  enable-hw-keyboard: false
+  channel: stable
+Configure emulator
+API level: 30
+System image API level: 30
+target: default
+CPU architecture: x86_64
+Hardware profile: pixel
+Cores: 2
+RAM size: 
+Heap size: 
+SD card path or size: 
+Disk size: 
+AVD name: test
+force avd creation: true
+Emulator boot timeout: 600
+emulator port: 5554
+emulator options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
+disable animations: true
+disable spellchecker: false
+disable Linux hardware acceleration: false
+enable hardware keyboard: false
+Channel: 0 (stable)
+Script:
+bash native/smoke_test_emulator.sh
+Pre emulator launch script:
+Install Android SDK
+/usr/bin/sh -c \yes | sdkmanager --licenses > /dev/null
+Installing latest build tools, platform tools, and platform.
+/usr/bin/sh -c \sdkmanager --install 'build-tools;37.0.0' platform-tools 'platforms;android-30'> /dev/null
+Installing latest emulator.
+/usr/bin/sh -c \sdkmanager --install emulator --channel=0 > /dev/null
+Installing system images.
+/usr/bin/sh -c \sdkmanager --install 'system-images;android-30;default;x86_64' --channel=0 > /dev/null
+Create AVD
+Creating AVD.
+/usr/bin/sh -c \echo no | avdmanager create avd --force -n test --package 'system-images;android-30;default;x86_64' --device 'pixel'
+Loading local repository...                                                     
+[=========                              ] 25% Loading local repository...       
+Auto-selecting single ABI x86_64
+/usr/bin/sh -c \printf 'hw.cpu.ncore=2\n' >> /home/runner/.android/avd/test.avd/config.ini
+Launch Emulator
+Starting emulator.
+/usr/bin/sh -c \/usr/local/lib/android/sdk/emulator/emulator -port 5554 -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics &
+INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+INFO         | Graphics backend: gfxstream
+INFO         | Found systemPath /usr/local/lib/android/sdk/system-images/android-30/default/x86_64/
+INFO         | Saving last run QEMU version for the AVD to 2
+WARNING      | Please update the emulator to one that supports the feature(s): Vulkan
+INFO         | Guest GLES Driver: Auto (ext controls)
+INFO         | emuglConfig_init: vulkan_mode_selected:swiftshader gles_mode_selected:swiftshader
+INFO         | Checking system compatibility:
+INFO         |   Checking: hasSufficientDiskSpace
+INFO         |      Ok: Disk space requirements to run avd: `test` are met
+INFO         |   Checking: hasSufficientHwGpu
+INFO         |      Ok: Hardware GPU compatibility checks are not required
+INFO         |   Checking: hasSufficientSystem
+INFO         |      Ok: System requirements to run avd: `test` are met
+WARNING      | Feature QuickbootFileBacked is disabled due to stability issues, if you really want that, the environment variable ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED need to set to 1
+WARNING      | FeatureControl is requesting a non existing feature.
+ERROR        | Unable to connect to adb daemon on port: 5037
+INFO         | Storing crashdata in: /tmp/android-runner/emu-crash-37.3.10.db, detection is enabled for process: 2812
+INFO         | Initializing gfxstream backend
+INFO         | startOpenglesRendererImpl: gpu info
+INFO         | 
+INFO         | initIcdPaths: ICD set to 'swiftshader', using Swiftshader ICD
+INFO         | Setting ICD filenames for the loader = /usr/local/lib/android/sdk/emulator/lib64/vulkan/vk_swiftshader_icd.json
+INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so]
+INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so.1]
+INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so]
+INFO         | Added library: /usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so
+INFO         | Selecting Vulkan device: SwiftShader Device (Subzero), Version: 1.3.0
+INFO         | Using Vulkan externalMemoryMode: OpaqueFd for VkEmulation
+INFO         | Format VK_FORMAT_G10X6_B10X6R10X6_2PLANE_422_UNORM_3PACK16 does not support YCbCr sampler conversion
+INFO         | SharedLibrary::open for [libX11]
+WARNING      | Could not open libX11.so, try libX11.so.6
+INFO         | SharedLibrary::open for [libX11.so.6]
+INFO         | SharedLibrary::open for [libX11-xcb]
+WARNING      | Could not open libX11-xcb.so, try libX11-xcb.so.1
+INFO         | SharedLibrary::open for [libX11-xcb.so.1]
+INFO         | queryConfigs: Host EGL config 0x10 was not added
+INFO         | queryConfigs: Host EGL config 0x11 was not added
+INFO         | queryConfigs: Host EGL config 0x12 was not added
+INFO         | queryConfigs: Host EGL config 0x13 was not added
+INFO         | queryConfigs: Host EGL config 0x14 was not added
+INFO         | queryConfigs: Host EGL config 0x15 was not added
+INFO         | queryConfigs: Host EGL config 0x17 was not added
+INFO         | queryConfigs: Host EGL config 0x18 was not added
+INFO         | queryConfigs: Host EGL config 0x19 was not added
+INFO         | queryConfigs: Host EGL config 0x1a was not added
+INFO         | queryConfigs: Host EGL config 0x1b was not added
+INFO         | queryConfigs: Host EGL config 0x1c was not added
+INFO         | queryConfigs: Host EGL config 0x1d was not added
+INFO         | queryConfigs: Host EGL config 0x1e was not added
+INFO         | queryConfigs: Host EGL config 0x1f was not added
+INFO         | queryConfigs: Host EGL config 0x21 was not added
+INFO         | queryConfigs: Host EGL config 0x22 was not added
+INFO         | queryConfigs: Host EGL config 0x23 was not added
+INFO         | queryConfigs: Host EGL config 0x24 was not added
+INFO         | queryConfigs: Host EGL config 0x25 was not added
+INFO         | queryConfigs: Host EGL config 0x26 was not added
+INFO         | queryConfigs: Host EGL config 0x27 was not added
+INFO         | queryConfigs: Host EGL config 0x28 was not added
+INFO         | queryConfigs: Host EGL config 0x29 was not added
+INFO         | queryConfigs: Host EGL config 0x2a was not added
+INFO         | queryConfigs: Host EGL config 0x2b was not added
+INFO         | queryConfigs: Host EGL config 0x2c was not added
+INFO         | queryConfigs: Host EGL config 0x2d was not added
+INFO         | queryConfigs: Host EGL config 0x2e was not added
+INFO         | queryConfigs: Host EGL config 0x2f was not added
+INFO         | queryConfigs: Host EGL config 0x30 was not added
+INFO         | queryConfigs: Host EGL config 0x31 was not added
+INFO         | queryConfigs: Host EGL config 0x32 was not added
+INFO         | queryConfigs: Host EGL config 0x33 was not added
+INFO         | queryConfigs: Host EGL config 0x35 was not added
+INFO         | queryConfigs: Host EGL config 0x36 was not added
+INFO         | queryConfigs: Host EGL config 0x37 was not added
+INFO         | queryConfigs: Host EGL config 0x38 was not added
+INFO         | queryConfigs: Host EGL config 0x39 was not added
+INFO         | queryConfigs: Host EGL config 0x3a was not added
+INFO         | queryConfigs: Host EGL config 0x3b was not added
+INFO         | queryConfigs: Host EGL config 0x3c was not added
+INFO         | queryConfigs: Host EGL config 0x3d was not added
+INFO         | queryConfigs: Host EGL config 0x3f was not added
+INFO         | queryConfigs: Host EGL config 0x40 was not added
+INFO         | queryConfigs: Host EGL config 0x41 was not added
+INFO         | queryConfigs: Host EGL config 0x42 was not added
+INFO         | queryConfigs: Host EGL config 0x43 was not added
+INFO         | queryConfigs: Host EGL config 0x44 was not added
+INFO         | queryConfigs: Host EGL config 0x45 was not added
+INFO         | queryConfigs: Host EGL config 0x46 was not added
+INFO         | queryConfigs: Host EGL config 0x47 was not added
+INFO         | queryConfigs: Host EGL config 0x48 was not added
+INFO         | queryConfigs: Host EGL config 0x49 was not added
+INFO         | queryConfigs: Host EGL config 0x4a was not added
+INFO         | queryConfigs: Host EGL config 0x4b was not added
+INFO         | queryConfigs: Host EGL config 0x1 was not added
+INFO         | queryConfigs: Host EGL config 0x2 was not added
+INFO         | queryConfigs: Host EGL config 0x3 was not added
+INFO         | queryConfigs: Host EGL config 0x5 was not added
+INFO         | queryConfigs: Host EGL config 0x6 was not added
+INFO         | queryConfigs: Host EGL config 0x7 was not added
+INFO         | queryConfigs: Host EGL config 0x8 was not added
+INFO         | queryConfigs: Host EGL config 0xa was not added
+INFO         | queryConfigs: Host EGL config 0xb was not added
+INFO         | queryConfigs: Host EGL config 0xc was not added
+INFO         | queryConfigs: Host EGL config 0xd was not added
+INFO         | queryConfigs: Host EGL config 0xe was not added
+INFO         | queryConfigs: Host EGL config 0xf was not added
+INFO         | Initializing VkEmulation features:
+INFO         |     glInteropSupported: false
+INFO         |     useDeferredCommands: true
+INFO         |     createResourceWithRequirements: true
+INFO         |     useVulkanComposition: false
+INFO         |     useVulkanNativeSwapchain: false
+INFO         |     enable guestRenderDoc: false
+INFO         |     enable Ycbcr emulation: false
+INFO         |     guestVulkanOnly: false
+INFO         |     useDedicatedAllocations: false
+INFO         |     guestVulkanMaxApiVersion: 1.3.0
+INFO         |     enableProtectedMemoryEmulation: false
+INFO         |     VulkanDisableShaderFloatControls2: disabled ((vk_util::extensionSupported(mDeviceInfo.extensions, VK_KHR_SHADER_FLOAT_CONTROLS_2_EXTENSION_NAME) || mDeviceInfo.physdevProps.apiVersion >= VK_API_VERSION_1_4) && mDeviceInfo.physdevProps.vendorID == 0x1010)
+INFO         | Graphics Adapter Vendor Google (Google Inc.)
+INFO         | Graphics Adapter Android Emulator OpenGL ES Translator (Google SwiftShader)
+INFO         | Graphics API Version OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+INFO         | Graphics API Extensions GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_tWARNING: cannnot unmap ptr 0x7f6c04601000 as it is in the protected range from 0x7f6b84600000 to 0x7f6c04800000
+exture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 
+INFO         | Graphics Device Extensions N/A
+INFO         | Disabling sparse binding feature support
+INFO         | Userspace boot properties:
+INFO         |   android.bootanim=0
+INFO         |   android.qemud=1
+INFO         |   androidboot.boot_devices=pci0000:00/0000:00:03.0 pci0000:00/0000:00:06.0
+INFO         |   androidboot.hardware=ranchu
+INFO         |   androidboot.hardware.vulkan=ranchu
+INFO         |   androidboot.serialno=EMULATOR37X3X10X0
+INFO         |   androidboot.vbmeta.digest=aa516f360594014de86105695b13f1df5e00b81539011aafdd58e68e859134a1
+INFO         |   androidboot.vbmeta.hash_alg=sha256
+INFO         |   androidboot.vbmeta.size=6144
+INFO         |   qemu=1
+INFO         |   qemu.avd_name=test
+INFO         |   qemu.camera_hq_edge_processing=0
+INFO         |   qemu.camera_protocol_ver=1
+INFO         |   qemu.dalvik.vm.heapsize=512m
+INFO         |   qemu.encrypt=1
+INFO         |   qemu.gles=1
+INFO         |   qemu.gltransport=pipe
+INFO         |   qemu.gltransport.drawFlushInterval=800
+INFO         |   qemu.hwcodec.avcdec=2
+INFO         |   qemu.hwcodec.hevcdec=2
+INFO         |   qemu.hwcodec.vpxdec=2
+INFO         |   qemu.opengles.version=196608
+INFO         |   qemu.settings.system.screen_off_timeout=2147483647
+INFO         |   qemu.skin=1080x1920
+INFO         |   qemu.uirenderer=skiagl
+INFO         |   qemu.vsync=60
+INFO         |   qemu.wifi=1
+INFO         | Monitoring duration of emulator setup.
+INFO         | Setting display: 0 configuration to: 1080x1920, dpi: 420x420 
+INFO         | setDisplayActiveConfig: id:0, 1080x1920
+INFO         | emulatorSetupEnvironment: Environment scene is not required
+USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+* daemon not running; starting now at tcp:5037
+* daemon started successfully
+adb: device offline
+The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+adb: device offline
+The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+adb: device offline
+The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+
+INFO         | Boot completed in 26349 ms
+INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+1
+Emulator booted.
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell input keyevent 82
+Disabling animations.
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global window_animation_scale 0.0
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global transition_animation_scale 0.0
+/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global animator_duration_scale 0.0
+/usr/bin/sh -c bash native/smoke_test_emulator.sh
+app/src/main/jniLibs/x86_64/libdvda_author.so: 1 file pushed, 0 skipped. 2.7 MB/s (357080 bytes in 0.127s)
+app/src/main/jniLibs/x86_64/libdvdauthor.so: 1 file pushed, 0 skipped. 147.0 MB/s (1419464 bytes in 0.009s)
+app/src/main/jniLibs/x86_64/libffmpeg.so: 1 file pushed, 0 skipped. 44.3 MB/s (28621672 bytes in 0.616s)
+app/src/main/jniLibs/x86_64/libffprobe.so: 1 file pushed, 0 skipped. 90.1 MB/s (28424664 bytes in 0.301s)
+app/src/main/jniLibs/x86_64/libmkisofs.so: 1 file pushed, 0 skipped. 122.5 MB/s (353640 bytes in 0.003s)
+app/src/main/jniLibs/x86_64/libspumux.so: 1 file pushed, 0 skipped. 129.8 MB/s (1580352 bytes in 0.012s)
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+ V.S..D mpeg2video           MPEG-2 video
+ A....D ac3                  ATSC A/52A (AC-3)
+ A....D mp2                  MP2 (MPEG audio layer 2)
+ A....D pcm_dvd              PCM signed 16|20|24-bit big-endian for DVD media
+ A..X.D dca                  DCA (DTS Coherent Acoustics) (codec dts)
+ A....D flac                 FLAC (Free Lossless Audio Codec)
+ A..X.D mlp                  MLP (Meridian Lossless Packing)
+ VF...D png                  PNG (Portable Network Graphics) image
+ D  lavfi           Libavfilter virtual input device
+  E  dvd             MPEG-2 PS (DVD VOB)
+  E  mlp             raw MLP
+ .. scale             V->V       Scale the input video size and/or convert the image format.
+ TS bwdif             V->V       Deinterlace the input image.
+ .. tinterlace        V->V       Perform temporal field interlacing.
+ .. setfield          V->V       Force field for the output video frame.
+ .. aresample         A->A       Resample audio data.
+ .S surround          A->A       Apply audio surround upmix filter.
+ffprobe version n8.1.2 Copyright (c) 2007-2026 the FFmpeg developers
+configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+=== Running end-to-end DVD-Video authoring + mkisofs smoke test ===
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+  configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+  libavutil      60. 26.102 / 60. 26.102
+  libavcodec     62. 28.102 / 62. 28.102
+  libavformat    62. 12.102 / 62. 12.102
+  libavdevice    62.  3.102 / 62.  3.102
+  libavfilter    11. 14.102 / 11. 14.102
+  libswscale      9.  5.102 /  9.  5.102
+  libswresample   6.  3.102 /  6.  3.102
+Input #0, lavfi, from 'testsrc=duration=1:size=720x480:rate=30000/1001':
+  Duration: N/A, start: 0.000000, bitrate: N/A
+  Stream #0:0: Video: wrapped_avframe, rgb24, 720x480 [SAR 1:1 DAR 3:2], 29.97 fps, 29.97 tbr, 29.97 tbn
+Input #1, lavfi, from 'anullsrc=channel_layout=stereo:sample_rate=48000':
+  Duration: N/A, start: 0.000000, bitrate: 768 kb/s
+  Stream #1:0: Audio: pcm_u8, 48000 Hz, stereo, u8, 768 kb/s
+[vost#0:0 @ 0x744dee5b6740] Multiple -codec/-c/-acodec/-vcodec/-scodec/-dcodec options specified for stream 0, only the last option '-codec:v mpeg2video' will be used.
+[vost#0:0/mpeg2video @ 0x744dee5b6740] Multiple -pix_fmt options specified for stream 0, only the last option '-pix_fmt yuv420p' will be used.
+[aost#0:1 @ 0x744dee5b2280] Multiple -codec/-c/-acodec/-vcodec/-scodec/-dcodec options specified for stream 1, only the last option '-codec:a ac3' will be used.
+[aost#0:1/ac3 @ 0x744dee5b2280] Multiple -ar options specified for stream 1, only the last option '-ar 48000' will be used.
+Stream mapping:
+  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> mpeg2video (native))
+  Stream #1:0 -> #0:1 (pcm_u8 (native) -> ac3 (native))
+Press [q] to stop, [?] for help
+Output #0, dvd, to '/data/local/tmp/dvdtest/title.mpg':
+  Metadata:
+    encoder         : Lavf62.12.102
+  Stream #0:0: Video: mpeg2video (Main), yuv420p(tv, progressive), 720x480 [SAR 32:27 DAR 16:9], q=2-31, 4000 kb/s, 29.97 fps, 90k tbn
+    Metadata:
+      encoder         : Lavc62.28.102 mpeg2video
+    Side data:
+      CPB properties: bitrate max/min/avg: 9000000/0/4000000 buffer size: 1835008 vbv_delay: N/A
+  Stream #0:1: Audio: ac3, 48000 Hz, stereo, fltp, 192 kb/s
+    Metadata:
+      encoder         : Lavc62.28.102 ac3
+[out#0/dvd @ 0x744dae5aa480] video:103KiB audio:24KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 8.517893%
+frame=   30 fps=0.0 q=2.0 Lsize=     138KiB time=00:00:00.96 bitrate=1168.3kbits/s speed=17.7x elapsed=0:00:00.05    
+DVDAuthor::dvdauthor, version 0.7.2.
+Build options: gnugetopt iconv
+Send bug reports to <dvdauthor-users@lists.sourceforge.net>
+
+INFO: default video format is NTSC
+INFO: dvdauthor creating VTS
+STAT: Picking VTS 01
+
+STAT: Processing /data/local/tmp/dvdtest/title.mpg...
+
+INFO: Video pts = 0.533 .. 1.534
+INFO: Audio[0] pts = 0.528 .. 1.552
+STAT: VOBU 2 at 0MB, 1 PGCs
+CHAPTERS: VTS[1/1] 0.000
+INFO: Generating VTS with the following video attributes:
+INFO: MPEG version: mpeg2
+INFO: TV standard: ntsc
+INFO: Aspect ratio: 16:9
+INFO: Resolution: 720x480
+INFO: Audio ch 0 format: ac3/2ch,  48khz drc, 'en'
+
+STAT: fixed 2 VOBUs                         
+INFO: dvdauthor creating table of contents
+INFO: Scanning /data/local/tmp/dvdtest/disc/VIDEO_TS/VTS_01_0.IFO
+total 216
+drwxrwxrwx 2 shell shell   4096 2026-12-28 10:25 .
+drwxrwxrwx 4 shell shell   4096 2026-12-28 10:25 ..
+-rw-rw-rw- 1 shell shell   6144 2026-12-28 10:25 VIDEO_TS.BUP
+-rw-rw-rw- 1 shell shell   6144 2026-12-28 10:25 VIDEO_TS.IFO
+-rw-rw-rw- 1 shell shell  12288 2026-12-28 10:25 VTS_01_0.BUP
+-rw-rw-rw- 1 shell shell  12288 2026-12-28 10:25 VTS_01_0.IFO
+-rw-rw-rw- 1 shell shell 141312 2026-12-28 10:25 VTS_01_1.VOB
+The pad was 26 for file VIDEO_TS.IFO
+Total translation table size: 0
+Total rockridge attributes bytes: 0
+Total directory bytes: 4096
+Path table size(bytes): 42
+541 extents written (1 MB)
+Smoke-test DVD-Video ISO size: 1107968 bytes
+=== Verifying tinterlace=6, 5.1 surround upmix (AC-3 / DCA / MLP) on emulator ===
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+  configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+  libavutil      60. 26.102 / 60. 26.102
+  libavcodec     62. 28.102 / 62. 28.102
+  libavformat    62. 12.102 / 62. 12.102
+  libavdevice    62.  3.102 / 62.  3.102
+  libavfilter    11. 14.102 / 11. 14.102
+  libswscale      9.  5.102 /  9.  5.102
+  libswresample   6.  3.102 /  6.  3.102
+Input #0, lavfi, from 'testsrc=duration=0.2:size=720x480:rate=25':
+  Duration: N/A, start: 0.000000, bitrate: N/A
+  Stream #0:0: Video: wrapped_avframe, rgb24, 720x480 [SAR 1:1 DAR 3:2], 25 fps, 25 tbr, 25 tbn
+Stream mapping:
+  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> mpeg2video (native))
+Press [q] to stop, [?] for help
+Output #0, mpeg2video, to '/data/local/tmp/dvdtest/tff_test.m2v':
+  Metadata:
+    encoder         : Lavf62.12.102
+  Stream #0:0: Video: mpeg2video (Main), yuv420p(tv, top coded first (swapped)), 720x480 [SAR 1:1 DAR 3:2], q=2-31, 2000 kb/s, 50 fps, 50 tbn
+    Metadata:
+      encoder         : Lavc62.28.102 mpeg2video
+    Side data:
+      CPB properties: bitrate max/min/avg: 0/0/2000000 buffer size: 0 vbv_delay: N/A
+[out#0/mpeg2video @ 0x7cc79ef1ba00] video:58KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.000000%
+frame=    8 fps=0.0 q=2.0 Lsize=      58KiB time=00:00:00.14 bitrate=3414.5kbits/s speed=8.31x elapsed=0:00:00.01    
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+  configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+  libavutil      60. 26.102 / 60. 26.102
+  libavcodec     62. 28.102 / 62. 28.102
+  libavformat    62. 12.102 / 62. 12.102
+  libavdevice    62.  3.102 / 62.  3.102
+  libavfilter    11. 14.102 / 11. 14.102
+  libswscale      9.  5.102 /  9.  5.102
+  libswresample   6.  3.102 /  6.  3.102
+Input #0, lavfi, from 'anullsrc=channel_layout=stereo:sample_rate=48000':
+  Duration: N/A, start: 0.000000, bitrate: 768 kb/s
+  Stream #0:0: Audio: pcm_u8, 48000 Hz, stereo, u8, 768 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_u8 (native) -> ac3 (native))
+Press [q] to stop, [?] for help
+Output #0, ac3, to '/data/local/tmp/dvdtest/ac3_51.ac3':
+  Metadata:
+    encoder         : Lavf62.12.102
+  Stream #0:0: Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s
+    Metadata:
+      encoder         : Lavc62.28.102 ac3
+[out#0/ac3 @ 0x79b6597af200] video:0KiB audio:10KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.000000%
+size=      10KiB time=00:00:00.19 bitrate= 441.9kbits/s speed=25.3x elapsed=0:00:00.00    
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+  configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+  libavutil      60. 26.102 / 60. 26.102
+  libavcodec     62. 28.102 / 62. 28.102
+  libavformat    62. 12.102 / 62. 12.102
+  libavdevice    62.  3.102 / 62.  3.102
+  libavfilter    11. 14.102 / 11. 14.102
+  libswscale      9.  5.102 /  9.  5.102
+  libswresample   6.  3.102 /  6.  3.102
+Input #0, lavfi, from 'anullsrc=channel_layout=stereo:sample_rate=48000':
+  Duration: N/A, start: 0.000000, bitrate: 768 kb/s
+  Stream #0:0: Audio: pcm_u8, 48000 Hz, stereo, u8, 768 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_u8 (native) -> dts (dca))
+Press [q] to stop, [?] for help
+Output #0, dts, to '/data/local/tmp/dvdtest/dca_51.dts':
+  Metadata:
+    encoder         : Lavf62.12.102
+  Stream #0:0: Audio: dts, 48000 Hz, 5.1(side), s32, 768 kb/s
+    Metadata:
+      encoder         : Lavc62.28.102 dca
+[out#0/dts @ 0x7fea299dd5c0] video:0KiB audio:19KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.000000%
+size=      19KiB time=00:00:00.20 bitrate= 778.2kbits/s speed=10.7x elapsed=0:00:00.01    
+ffmpeg version n8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+  configuration: --prefix=/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64 --target-os=android --arch=x86_64 --cpu=x86-64 --enable-cross-compile --cross-prefix=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android- --cc=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang --cxx=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang++ --ar=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar --ranlib=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib --strip=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --nm=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm --pkg-config=pkg-config --pkg-config-flags=--static --sysroot=/usr/local/lib/android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot --enable-static --disable-shared --enable-pic --enable-pthreads --enable-zlib --enable-gpl --enable-version3 --enable-libdav1d --enable-ffmpeg --enable-ffprobe --disable-ffplay --disable-doc --enable-avdevice --disable-indevs --disable-outdevs --enable-indev=lavfi --extra-cflags='-I/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/include -fPIE -O2' --extra-ldflags='-L/home/runner/work/dvd-author-studio-android/dvd-author-studio-android/native/.build/sysroot/x86_64/lib -pie -Wl,-z,max-page-size=16384'
+  libavutil      60. 26.102 / 60. 26.102
+  libavcodec     62. 28.102 / 62. 28.102
+  libavformat    62. 12.102 / 62. 12.102
+  libavdevice    62.  3.102 / 62.  3.102
+  libavfilter    11. 14.102 / 11. 14.102
+  libswscale      9.  5.102 /  9.  5.102
+  libswresample   6.  3.102 /  6.  3.102
+Input #0, lavfi, from 'anullsrc=channel_layout=stereo:sample_rate=96000':
+  Duration: N/A, start: 0.000000, bitrate: 1536 kb/s
+  Stream #0:0: Audio: pcm_u8, 96000 Hz, stereo, u8, 1536 kb/s
+[Parsed_aformat_2 @ 0x76fe9d720a40] Unable to parse "channel_layouts" option value "5.1(back)" as channel layout
+[fc#-1 @ 0x76fefd71ed00] Error applying option 'channel_layouts' to filter 'aformat': Invalid argument
+Error opening output file /data/local/tmp/dvdtest/test.mlp.
+Error opening output files: Invalid argument
+ERROR: The process '/usr/bin/sh' failed with exit code 234
+Terminate Emulator
+USER_INFO    | Snapshots have been disabled by the user, save request is ignored.
+INFO         | Saving snapshot 'default_boot' took 0 ms
+WARNING      | Emulator client has not yet been configured.. Call configure me first!
+INFO         | remove
