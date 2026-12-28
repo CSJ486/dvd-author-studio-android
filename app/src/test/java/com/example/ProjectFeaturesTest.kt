@@ -273,4 +273,36 @@ class ProjectFeaturesTest {
         )
         assertFalse(resWithSaf.warnings.any { it.section.contains("Output Folder", ignoreCase = true) })
     }
+
+    @Test
+    fun `4_3 standard aspect ratio maps to code 1 and round-trips across defaults, menu, and titles`() {
+        val settings43 = VideoConversionSettings(aspectRatio = "4:3")
+        assertEquals(1, settings43.aspectCode())
+        assertEquals(0, VideoConversionSettings(aspectRatio = "16:9").aspectCode())
+
+        val proj = DvdProject(
+            name = "Aspect43Test",
+            videoDefaults = settings43,
+            menuConfig = com.example.domain.MenuConfig(aspectRatio = "4:3"),
+            videoTitles = listOf(
+                VideoTitle(
+                    id = "t43",
+                    titleNumber = 1,
+                    titleName = "Classic 4:3",
+                    fileName = "classic.mp4",
+                    sourceUri = "content://ok/classic.mp4",
+                    sourceDar = "16:9",
+                    remuxCompatible = true,
+                    remuxEnabled = false,
+                    settings = settings43
+                )
+            )
+        )
+        val decoded = ProjectJsonCodec.fromJson(ProjectJsonCodec.toJson(proj))
+        assertEquals("4:3", decoded.videoDefaults.aspectRatio)
+        assertEquals(1, decoded.videoDefaults.aspectCode())
+        assertEquals("4:3", decoded.menuConfig.aspectRatio)
+        assertEquals("4:3", decoded.videoTitles.first().settings.aspectRatio)
+        assertEquals(1, decoded.videoTitles.first().settings.aspectCode())
+    }
 }

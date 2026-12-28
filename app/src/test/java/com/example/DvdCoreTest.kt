@@ -307,4 +307,71 @@ class DvdCoreTest {
         assertTrue(dcaCompliance.valid)
         assertTrue(dcaCompliance.warnings.any { it.contains("DCA/DTS") })
     }
+
+    @Test
+    fun `4_3 standard aspect ratio enforces -aspect 4_3, DAR, SAR, and dvdauthor xml aspect attribute`() {
+        val ntsc43Args = DvdCore.buildVideoTranscodeArgs(
+            inputPath = "/tmp/wide.mp4",
+            outputPath = "/tmp/out_ntsc_43.mpg",
+            tvStdCode = 0,
+            aspectCode = 1,
+            videoKbps = 5000,
+            audioCodecCode = 0,
+            audioKbps = 224,
+            audioChannels = 2,
+            pulldown23976 = false,
+            palSpeedup4Pct = false,
+            remuxCopy = false,
+            chaptersCsv = ""
+        )
+        assertTrue(ntsc43Args.contains("-aspect") && ntsc43Args[ntsc43Args.indexOf("-aspect") + 1] == "4:3")
+        val ntscVf = ntsc43Args[ntsc43Args.indexOf("-vf") + 1]
+        assertTrue(ntscVf.contains("setsar=8/9"))
+        assertTrue(ntscVf.contains("setdar=4/3"))
+        assertFalse(ntscVf.contains("16/9"))
+
+        val pal43Multi = DvdCore.buildVideoTranscodeMultiAudioArgs(
+            inputPath = "/tmp/wide.mkv",
+            outputPath = "/tmp/out_pal_43.mpg",
+            tvStdCode = 1,
+            aspectCode = 1,
+            fitModeCode = 1, // Cover
+            videoKbps = 4500,
+            pulldown23976 = false,
+            palSpeedup4Pct = false,
+            remuxCopy = false,
+            chaptersCsv = "",
+            audioStreams = listOf(
+                com.example.nativebridge.AudioStreamPresetInput(0, 0, 224, 2, 2, 48000, 0, "en", true)
+            )
+        )
+        assertTrue(pal43Multi.contains("-aspect") && pal43Multi[pal43Multi.indexOf("-aspect") + 1] == "4:3")
+        val palVf = pal43Multi[pal43Multi.indexOf("-vf") + 1]
+        assertTrue(palVf.contains("setsar=16/15"))
+        assertTrue(palVf.contains("setdar=4/3"))
+        assertTrue(palVf.contains("crop=720:576"))
+
+        val slide43 = DvdCore.buildSlideshowArgs(
+            concatListPath = "/tmp/list.txt",
+            audioPath = "",
+            outputMpgPath = "/tmp/slide_43.mpg",
+            tvStdCode = 0,
+            aspectCode = 1,
+            videoKbps = 4500,
+            totalSeconds = 10.0
+        )
+        assertTrue(slide43.contains("-aspect") && slide43[slide43.indexOf("-aspect") + 1] == "4:3")
+
+        val xml43 = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc43",
+            tvStdCode = 1,
+            aspectCode = 1,
+            audioCodecCode = 0,
+            menuMpgPath = "/tmp/menu_43.mpg",
+            titles = listOf(XmlTitleInput("/tmp/out_pal_43.mpg", "00:00:00.000")),
+            buttons = listOf(XmlMenuButtonInput("btn_1", 1, 80, 180, 420, 224))
+        )
+        assertTrue(xml43.contains("aspect=\"4:3\""))
+        assertFalse(xml43.contains("aspect=\"16:9\""))
+    }
 }

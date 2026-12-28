@@ -292,7 +292,12 @@ class AuthoringPipeline(
                         )
                     }
                     val hasDca = streamPresets.any { it.codecCode == 3 }
+                    val targetAspectRatio = initialProject.videoDefaults.aspectRatio.ifBlank { title.settings.aspectRatio }
+                    val targetAspectCode = if (targetAspectRatio.startsWith("4:3")) 1 else 0
+                    val targetAspectShort = if (targetAspectCode == 1) "4:3" else "16:9"
+                    val sourceMatchesAspect = title.sourceDar.isNotBlank() && title.sourceDar.startsWith(targetAspectShort)
                     val canRemux = title.remuxEnabled && title.remuxCompatible &&
+                        sourceMatchesAspect &&
                         !wantsFilter && streamPresets.size == 1 && !hasDca &&
                         streamPresets.first().delayMs == 0
 
@@ -300,7 +305,7 @@ class AuthoringPipeline(
                         inputPath = srcFile!!.absolutePath,
                         outputPath = mpgOut.absolutePath,
                         tvStdCode = tvStdCode,
-                        aspectCode = title.settings.aspectCode(),
+                        aspectCode = targetAspectCode,
                         fitModeCode = fitMode.code,
                         videoKbps = titleBitrate,
                         pulldown23976 = title.settings.pulldown23976,
@@ -346,12 +351,13 @@ class AuthoringPipeline(
                                 warnings.add("Title $titleNum subtitle '${subTrack.trackName.ifBlank { subTrack.fileName }}': custom font missing; fell back to default sans-serif.")
                             }
                             val shiftedCues = SrtAssParser.applySyncOffset(subTrack.cues, subTrack.syncOffsetMs)
+                            val subAspect = initialProject.videoDefaults.aspectRatio.ifBlank { title.settings.aspectRatio }
                             val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(
                                 cues = shiftedCues,
                                 standard = tvStd,
                                 style = subTrack.style,
                                 outDir = subDir,
-                                aspectRatio = title.settings.aspectRatio,
+                                aspectRatio = subAspect,
                                 forceDisplay = subTrack.isForced
                             )
                             val spuXmlFile = File(subDir, "spumux.xml")
@@ -399,9 +405,12 @@ class AuthoringPipeline(
                 val menuKey = "menu_mux_v2"
                 if (!completedSteps.contains(menuKey) || !menuMpgWithButtons.exists()) {
                     emit(60, "Rendering DVD menu PNGs & <=4-color SPU overlays", "menu_bg.png")
+                    val effectiveMenuConfig = initialProject.menuConfig.copy(
+                        aspectRatio = if (aspectCode == 1) "4:3" else "16:9"
+                    )
                     val assets = MenuAndSubtitleRenderer.renderMenuAssets(
                         context = context,
-                        config = initialProject.menuConfig,
+                        config = effectiveMenuConfig,
                         standard = tvStd,
                         outDir = menuDir,
                         thumbnailFiles = titleThumbFiles
@@ -419,11 +428,18 @@ class AuthoringPipeline(
                     } else {
                         menuFfmpegArgs.addAll(listOf("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-t", "5"))
                     }
+                    val menuDar = if (aspectCode == 1) "4/3" else "16/9"
+                    val menuSar = if (tvStd == TvStandard.PAL) {
+                        if (aspectCode == 1) "16/15" else "64/45"
+                    } else {
+                        if (aspectCode == 1) "8/9" else "32/27"
+                    }
                     menuFfmpegArgs.addAll(
                         listOf(
                             "-target", if (tvStd == TvStandard.PAL) "pal-dvd" else "ntsc-dvd",
                             "-c:v", "mpeg2video", "-b:v", "4500k",
                             "-aspect", if (aspectCode == 1) "4:3" else "16:9",
+                            "-vf", "setsar=$menuSar,setdar=$menuDar",
                             "-pix_fmt", "yuv420p",
                             "-c:a", "ac3", "-b:a", "224k", "-ar", "48000", "-ac", "2",
                             "-f", "dvd", menuRawMpg.absolutePath

@@ -166,6 +166,25 @@ class VideoSettingsTabFragment : Fragment() {
         spAudCodec.onItemSelectedListener = audioListener
         spAudCh.onItemSelectedListener = audioListener
 
+        rgAspect.setOnCheckedChangeListener { _, checkedId ->
+            if (isUpdatingUi) return@setOnCheckedChangeListener
+            val chosenAspect = if (checkedId == R.id.rb_vs_4_3) "4:3" else "16:9"
+            if (app.project.value.videoDefaults.aspectRatio != chosenAspect ||
+                app.project.value.menuConfig.aspectRatio != chosenAspect
+            ) {
+                app.updateProject { p ->
+                    val nextDefaults = p.videoDefaults.copy(aspectRatio = chosenAspect)
+                    p.copy(
+                        videoDefaults = nextDefaults,
+                        menuConfig = p.menuConfig.copy(aspectRatio = chosenAspect),
+                        videoTitles = p.videoTitles.map { t ->
+                            t.copy(settings = t.settings.copy(aspectRatio = chosenAspect))
+                        }
+                    )
+                }
+            }
+        }
+
         spFitMode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
@@ -259,6 +278,7 @@ class VideoSettingsTabFragment : Fragment() {
                     customCapacityBytes = customBytes,
                     outputMode = outMode,
                     videoDefaults = updatedSettings,
+                    menuConfig = p.menuConfig.copy(aspectRatio = updatedSettings.aspectRatio),
                     videoTitles = p.videoTitles.map { t -> t.copy(settings = updatedSettings) }
                 )
             }
@@ -292,7 +312,11 @@ class VideoSettingsTabFragment : Fragment() {
                 .setItems(names) { _, idx ->
                     val chosen = saved[idx].settings
                     app.updateProject { p ->
-                        p.copy(videoDefaults = chosen, videoTitles = p.videoTitles.map { it.copy(settings = chosen) })
+                        p.copy(
+                            videoDefaults = chosen,
+                            menuConfig = p.menuConfig.copy(aspectRatio = chosen.aspectRatio),
+                            videoTitles = p.videoTitles.map { it.copy(settings = chosen) }
+                        )
                     }
                     Toast.makeText(requireContext(), "Loaded '${names[idx]}'", Toast.LENGTH_SHORT).show()
                 }

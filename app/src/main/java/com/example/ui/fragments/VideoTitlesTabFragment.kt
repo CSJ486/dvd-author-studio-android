@@ -122,6 +122,8 @@ class VideoTitlesTabFragment : Fragment() {
                             )
                         }
 
+                        val targetAspectShort = if (cur.videoDefaults.aspectCode() == 1) "4:3" else "16:9"
+                        val aspectMatches = probe.sourceDar.isNotBlank() && probe.sourceDar.startsWith(targetAspectShort)
                         val title = VideoTitle(
                             titleNumber = titleNum,
                             titleName = name.substringBeforeLast('.').ifBlank { "Title $titleNum" },
@@ -143,7 +145,7 @@ class VideoTitlesTabFragment : Fragment() {
                             detectedSubtitleStreams = probe.detectedSubtitleStreams,
                             audioStreams = initialAudio,
                             remuxCompatible = remuxOk,
-                            remuxEnabled = remuxOk && cur.videoDefaults.preferRemux && initialAudio.size <= 1,
+                            remuxEnabled = remuxOk && aspectMatches && cur.videoDefaults.preferRemux && initialAudio.size <= 1,
                             settings = cur.videoDefaults
                         )
                         addedTitles.add(title)
@@ -701,10 +703,12 @@ class VideoTitlesTabFragment : Fragment() {
             holder.nameTxt.setOnClickListener { onRename(item) }
             val sarDar = if (item.sourceDar.isNotBlank()) " · DAR ${item.sourceDar}" else ""
             holder.metaTxt.text = "${item.width}×${item.height}$sarDar · ${Formatters.formatDurationShort(item.durationMs)} · ${Formatters.formatBytes(item.fileSizeBytes)}\nAudio: ${item.audioStreams.size}/8 · Subs: $subs/32 · Ch: $chaps/99"
+            val targetAspectShort = if (item.settings.aspectCode() == 1) "4:3" else "16:9"
+            val aspectMatches = item.sourceDar.isNotBlank() && item.sourceDar.startsWith(targetAspectShort)
             holder.remuxBadge.text = when {
-                item.remuxEnabled && item.remuxCompatible && item.audioStreams.size <= 1 -> "Remux copy (No re-encode)"
-                item.remuxCompatible && item.audioStreams.size <= 1 -> "Compliant · Click to Remux"
-                else -> "Transcode -> MPEG-2 (${item.settings.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
+                item.remuxEnabled && item.remuxCompatible && aspectMatches && item.audioStreams.size <= 1 -> "Remux copy ($targetAspectShort)"
+                item.remuxCompatible && aspectMatches && item.audioStreams.size <= 1 -> "Compliant · Click to Remux ($targetAspectShort)"
+                else -> "Transcode -> MPEG-2 ($targetAspectShort · ${item.settings.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
             }
             holder.remuxBadge.setOnClickListener { onToggleRemux(item) }
             holder.streamsBtn.contentDescription = holder.itemView.context.getString(R.string.cd_audio_tracks)
