@@ -93,7 +93,7 @@ jobs:
               test -f "$BIN"
               file "$BIN"
               PHDRS="$("$READELF" -l -W "$BIN")"
-              grep -q "INTERP" <<< "$PHDRS"
+              grep "INTERP" <<< "$PHDRS" >/dev/null
               LOAD_ALIGNS="$(awk '/^[[:space:]]*LOAD[[:space:]]/{print $NF}' <<< "$PHDRS")"
               test -n "$LOAD_ALIGNS"
               while IFS= read -r align; do
@@ -258,7 +258,7 @@ jobs:
           LISTING="$(unzip -l "$APK")"
           for ABI in arm64-v8a armeabi-v7a x86_64; do
             for SO in libffmpeg.so libffprobe.so libdvdauthor.so libspumux.so libdvda_author.so libmkisofs.so libdvdcore.so; do
-              echo "$LISTING" | grep -q "lib/${ABI}/${SO}"
+              printf '%s\n' "$LISTING" | grep "lib/${ABI}/${SO}" >/dev/null
             done
           done
 

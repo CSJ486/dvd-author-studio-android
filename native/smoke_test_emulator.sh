@@ -23,13 +23,21 @@ for flt in scale bwdif tinterlace setfield aresample surround; do
   echo "$FILTERS" | grep -E "[[:space:]]${flt}[[:space:]]"
 done
 adb shell "/data/local/tmp/dvdtools/libffprobe.so -version" | tr -d '\r' | grep -i "ffprobe"
-adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | tr -d '\r' | grep -qi "dvdauthor"
-adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | tr -d '\r' | grep -qi "spumux"
-adb shell "/data/local/tmp/dvdtools/libdvda_author.so -h 2>&1 || true" | tr -d '\r' | grep -qi "dvda-author"
-adb shell "/data/local/tmp/dvdtools/libmkisofs.so -version" | tr -d '\r' | grep -qi "mkisofs"
+DVDAUTHOR_HELP="$(adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | tr -d '\r')"
+printf '%s\n' "$DVDAUTHOR_HELP" | grep -i "dvdauthor" >/dev/null
+echo "dvdauthor: OK"
+SPUMUX_HELP="$(adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | tr -d '\r')"
+printf '%s\n' "$SPUMUX_HELP" | grep -i "spumux" >/dev/null
+echo "spumux: OK"
+DVDA_HELP="$(adb shell "/data/local/tmp/dvdtools/libdvda_author.so -h 2>&1 || true" | tr -d '\r')"
+printf '%s\n' "$DVDA_HELP" | grep -i "dvda-author" >/dev/null
+echo "dvda-author: OK"
+MKISOFS_VER="$(adb shell "/data/local/tmp/dvdtools/libmkisofs.so -version 2>&1 || true" | tr -d '\r')"
+printf '%s\n' "$MKISOFS_VER" | grep -i "mkisofs" >/dev/null
+echo "mkisofs: OK"
 MKISOFS_HELP="$(adb shell "/data/local/tmp/dvdtools/libmkisofs.so -help 2>&1 || true" | tr -d '\r')"
-echo "$MKISOFS_HELP" | grep -q -- "-dvd-video"
-echo "$MKISOFS_HELP" | grep -q -- "-dvd-audio"
+printf '%s\n' "$MKISOFS_HELP" | grep -- "-dvd-video" >/dev/null
+printf '%s\n' "$MKISOFS_HELP" | grep -- "-dvd-audio" >/dev/null
 
 echo "=== Running end-to-end DVD-Video authoring + mkisofs smoke test ==="
 adb shell "rm -rf /data/local/tmp/dvdtest && mkdir -p /data/local/tmp/dvdtest/disc"
