@@ -105,7 +105,7 @@ extern "C" {
 
 JNIEXPORT jstring JNICALL
 Java_com_example_nativebridge_DvdCore_nativeVersion(JNIEnv* env, jobject /* thiz */) {
-    return env->NewStringUTF("libdvdcore 1.1.0 (C++17)");
+    return env->NewStringUTF("libdvdcore 1.1.0_3 (C++17)");
 }
 
 JNIEXPORT jlongArray JNICALL

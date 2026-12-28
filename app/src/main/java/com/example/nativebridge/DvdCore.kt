@@ -87,7 +87,7 @@ object DvdCore {
     fun version(): String = if (nativeAvailable) {
         nativeVersion()
     } else {
-        "libdvdcore 1.1.0 (JVM fallback)"
+        "libdvdcore 1.1.0_3 (JVM fallback)"
     }
 
     fun calculateCapacity(

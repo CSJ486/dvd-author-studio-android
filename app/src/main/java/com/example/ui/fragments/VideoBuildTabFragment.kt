@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.BuildCheckpoint
 import com.example.domain.BuildOutputMode
 import com.example.domain.Formatters
 import com.example.domain.JobStatus
@@ -24,8 +25,10 @@ import com.example.domain.ProjectValidationResult
 import com.example.domain.ProjectValidator
 import com.example.domain.ValidationSeverity
 import com.example.nativebridge.DvdCore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class VideoBuildTabFragment : Fragment() {
@@ -197,7 +200,7 @@ class VideoBuildTabFragment : Fragment() {
 
         btnValidate.setOnClickListener { runValidation(showToast = true) }
 
-        btnBuild.setOnClickListener {
+        fun proceedWithSafOrBuild() {
             if (!hasWritableSafOutput()) {
                 AlertDialog.Builder(requireContext())
                     .setTitle(R.string.saf_not_set_build_title)
@@ -213,6 +216,33 @@ class VideoBuildTabFragment : Fragment() {
                     .show()
             } else {
                 app.startBuildJob(resumeFromCheckpoint = false)
+            }
+        }
+
+        btnBuild.setOnClickListener {
+            validationJob?.cancel()
+            validationJob = viewLifecycleOwner.lifecycleScope.launch {
+                val res = app.validateCurrentProject()
+                renderValidationSummary(res)
+                if (!res.canBuild) {
+                    val details = buildString {
+                        res.errors.forEachIndexed { idx, issue ->
+                            appendLine("${idx + 1}. [${issue.section}] ${issue.message}")
+                        }
+                        if (res.warnings.isNotEmpty()) {
+                            appendLine()
+                            appendLine("Warnings:")
+                            res.warnings.forEach { appendLine("• [${it.section}] ${it.message}") }
+                        }
+                    }.trim()
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Cannot Build Disc (${res.errors.size} Error(s))")
+                        .setMessage(details)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                } else {
+                    proceedWithSafOrBuild()
+                }
             }
         }
         btnResume.setOnClickListener {
@@ -255,17 +285,39 @@ class VideoBuildTabFragment : Fragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            var lastProjectFingerprint: com.example.domain.DvdProject? = null
+            var lastRenderedLogs = ""
+            var cachedSafUri = ""
+            var cachedSafHasPerm = false
+            var cachedSafDesc = ""
+
             launch {
                 app.project.collect { proj ->
                     if (cbVerify.isChecked != proj.verifyAfterBuild) {
                         cbVerify.isChecked = proj.verifyAfterBuild
                     }
+                    val fingerprint = proj.copy(
+                        checkpoint = BuildCheckpoint(),
+                        trackedAssets = emptyList(),
+                        updatedAtMs = 0L
+                    )
+                    if (fingerprint == lastProjectFingerprint) return@collect
+                    lastProjectFingerprint = fingerprint
+
                     if (proj.outputFolderUri.isBlank()) {
+                        cachedSafUri = ""
+                        cachedSafHasPerm = false
+                        cachedSafDesc = ""
                         tvSafFolder.text = getString(R.string.saf_output_default)
                         btnClearSaf.visibility = View.GONE
                     } else {
-                        val hasPerm = app.storage.hasTreeUriWritePermission(proj.outputFolderUri)
-                        val label = app.storage.describeTreeUri(proj.outputFolderUri)
+                        val (hasPerm, label) = withContext(Dispatchers.IO) {
+                            app.storage.hasTreeUriWritePermission(proj.outputFolderUri) to
+                                app.storage.describeTreeUri(proj.outputFolderUri)
+                        }
+                        cachedSafUri = proj.outputFolderUri
+                        cachedSafHasPerm = hasPerm
+                        cachedSafDesc = label
                         tvSafFolder.text = if (hasPerm) {
                             "SAF: $label"
                         } else {
@@ -277,7 +329,10 @@ class VideoBuildTabFragment : Fragment() {
                     runValidation(showToast = false)
 
                     val d = proj.videoDefaults
-                    val space = app.storage.checkFreeSpaceForBuild(app.repository.outputDir, proj.targetCapacityBytes())
+                    val capBytes = proj.targetCapacityBytes()
+                    val space = withContext(Dispatchers.IO) {
+                        app.storage.checkFreeSpaceForBuild(app.repository.outputDir, capBytes)
+                    }
                     val totalSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
                     val maxAudioSum = proj.videoTitles.maxOfOrNull { t ->
                         if (t.audioStreams.isEmpty()) d.effectiveAudioBitrateKbps()
@@ -305,33 +360,44 @@ class VideoBuildTabFragment : Fragment() {
             launch {
                 app.queueState.collect { q ->
                     val running = q.status == JobStatus.RUNNING
+                    val cancelling = running && q.stageLabel.startsWith("Cancelling", ignoreCase = true)
                     btnBuild.isEnabled = !running
-                    btnCancel.isEnabled = running
+                    btnCancel.isEnabled = running && !cancelling
+                    btnCancel.text = getString(if (cancelling) R.string.btn_cancelling else R.string.btn_cancel)
                     btnResume.visibility = if (!running && q.canResume) View.VISIBLE else View.GONE
                     btnRetry.visibility = if (!running && q.status == JobStatus.FAILED) View.VISIBLE else View.GONE
-                    pb.progress = q.progressPercent
-                    tvPct.text = "${q.progressPercent}% (${q.status.name})"
-                    tvStage.text = q.stageLabel
-                    tvElapsed.text = if (q.etaMs > 0L) {
+                    if (pb.progress != q.progressPercent) pb.progress = q.progressPercent
+                    val pctLabel = "${q.progressPercent}% (${q.status.name})"
+                    if (tvPct.text.toString() != pctLabel) tvPct.text = pctLabel
+                    if (tvStage.text.toString() != q.stageLabel) tvStage.text = q.stageLabel
+                    val elapsedLabel = if (q.etaMs > 0L) {
                         "Elapsed: ${Formatters.formatDurationShort(q.elapsedMs)} · ETA: ${Formatters.formatDurationShort(q.etaMs)}"
                     } else {
                         "Elapsed: ${Formatters.formatDurationShort(q.elapsedMs)}"
                     }
-                    val proj = app.project.value
-                    val idlePlaceholder = when {
-                        !proj.outputFolderUri.startsWith("content://") ->
-                            "Nothing built yet. No SAF (content://) output folder placed yet — tap Choose Folder (SAF) above, then Build Disc."
-                        !app.storage.hasTreeUriWritePermission(proj.outputFolderUri) ->
-                            "Nothing built yet. SAF output folder permission lost — tap Choose Folder (SAF) again."
-                        else ->
-                            "Nothing built yet. Ready to export directly to SAF: ${app.storage.describeTreeUri(proj.outputFolderUri)}"
-                    }
-                    val logText = buildString {
+                    if (tvElapsed.text.toString() != elapsedLabel) tvElapsed.text = elapsedLabel
+
+                    val rawLogText = buildString {
                         q.errors.forEach { appendLine("ERROR: $it") }
                         q.warnings.forEach { appendLine("WARN: $it") }
                         q.logLines.takeLast(50).forEach { appendLine(it) }
-                    }.trim().ifEmpty { idlePlaceholder }
-                    tvLogs.text = logText
+                    }.trim()
+                    val logText = if (rawLogText.isNotEmpty()) {
+                        rawLogText
+                    } else {
+                        when {
+                            !cachedSafUri.startsWith("content://") ->
+                                "Nothing built yet. No SAF (content://) output folder placed yet — tap Choose Folder (SAF) above, then Build Disc."
+                            !cachedSafHasPerm ->
+                                "Nothing built yet. SAF output folder permission lost — tap Choose Folder (SAF) again."
+                            else ->
+                                "Nothing built yet. Ready to export directly to SAF: $cachedSafDesc"
+                        }
+                    }
+                    if (logText != lastRenderedLogs) {
+                        lastRenderedLogs = logText
+                        tvLogs.text = logText
+                    }
                 }
             }
         }

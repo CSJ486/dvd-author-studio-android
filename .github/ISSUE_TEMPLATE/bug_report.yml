@@ -76,8 +76,8 @@ body:
     id: app_version
     attributes:
       label: App Version
-      description: Shown in Settings / About (e.g. 1.0.0)
-      placeholder: "1.0.0"
+      description: Shown in Settings / About (e.g. 1.1.0_3)
+      placeholder: "1.1.0_3"
     validations:
       required: true
 

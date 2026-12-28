@@ -110,11 +110,23 @@ class VideoSettingsTabFragment : Fragment() {
             val hints = mutableListOf<String>()
             if (autoFit) hints.add(getString(R.string.vs_autofit_bitrate_hint))
             if (isCbr) hints.add(getString(R.string.vs_cbr_twopass_note))
+            val rawTarget = etVideoKbps.text.toString().toIntOrNull()
+            val rawMin = etMinKbps.text.toString().toIntOrNull()
+            val rawMax = etMaxKbps.text.toString().toIntOrNull()
+            if (!autoFit && rawTarget != null && rawTarget > 9800) {
+                hints.add("Error: Target bitrate ($rawTarget kbps) exceeds 9800 kbps DVD limit.")
+            }
+            if (!isCbr && rawMax != null && rawMax > 9800) {
+                hints.add("Error: Max bitrate ($rawMax kbps) exceeds 9800 kbps DVD limit.")
+            }
+            if (!autoFit && !isCbr && rawTarget != null && rawMin != null && rawMin > rawTarget) {
+                hints.add("Warning: Min bitrate ($rawMin kbps) exceeds target ($rawTarget kbps); will clamp.")
+            }
             if (hints.isEmpty()) {
                 tvBitrateHint.visibility = View.GONE
             } else {
                 tvBitrateHint.visibility = View.VISIBLE
-                tvBitrateHint.text = hints.joinToString(" · ")
+                tvBitrateHint.text = hints.joinToString("\n")
             }
         }
 
@@ -443,16 +455,27 @@ class VideoSettingsTabFragment : Fragment() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (isUpdatingUi) return
-                val text = s?.toString().orEmpty()
-                if (text.length >= 3) {
+                updateBitrateAndStandardControls()
+                val text = s?.toString()?.trim().orEmpty()
+                if (text == "0" || text.length >= 3) {
                     persistSettingsFromUi()
                 }
+            }
+        }
+        val persistOnFocusLost = View.OnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus && !isUpdatingUi) {
+                updateBitrateAndStandardControls()
+                persistSettingsFromUi()
             }
         }
         etCustomMb.addTextChangedListener(numericWatcher)
         etVideoKbps.addTextChangedListener(numericWatcher)
         etMinKbps.addTextChangedListener(numericWatcher)
         etMaxKbps.addTextChangedListener(numericWatcher)
+        etCustomMb.onFocusChangeListener = persistOnFocusLost
+        etVideoKbps.onFocusChangeListener = persistOnFocusLost
+        etMinKbps.onFocusChangeListener = persistOnFocusLost
+        etMaxKbps.onFocusChangeListener = persistOnFocusLost
 
         view.findViewById<Button>(R.id.btn_vs_apply).setOnClickListener {
             persistSettingsFromUi(syncTitles = true)
@@ -535,8 +558,9 @@ class VideoSettingsTabFragment : Fragment() {
                     cbPulldown.isChecked = d.pulldown23976
                     cbPalSpeedup.isChecked = d.palSpeedup4Pct
                     cbRemux.isChecked = d.preferRemux
-                    val presetIdx = VideoAudioPreset.values().indexOfFirst { it.name == d.audioPreset }
-                        .takeIf { it >= 0 } ?: VideoAudioPreset.CUSTOM.ordinal
+                    val presetIdx = VideoAudioPreset.values().indexOfFirst {
+                        it.name == d.audioPreset || it.label == d.audioPreset
+                    }.takeIf { it >= 0 } ?: VideoAudioPreset.CUSTOM.ordinal
                     spAudPreset.setSelection(presetIdx)
                     spAudCodec.setSelection(d.audioCodecCode())
                     spAudCh.setSelection(

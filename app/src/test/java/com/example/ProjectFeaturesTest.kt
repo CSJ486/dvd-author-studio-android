@@ -389,4 +389,61 @@ class ProjectFeaturesTest {
         assertTrue(vRes.infos.any { it.message.contains("CBR", ignoreCase = true) })
         assertTrue(vRes.errors.any { it.message.contains("9800", ignoreCase = true) })
     }
+
+    @Test
+    fun `tool runner cancel safely interrupts running process and is idempotent`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val runner = ToolRunner(ctx)
+        runner.resetCancel()
+        assertFalse(runner.isCancelled())
+
+        // Run a lightweight shell command that sleeps if cancelled, validating zero pipe/thread crashes
+        val sh = java.io.File("/bin/sh")
+        if (sh.exists()) {
+            val starter = Thread {
+                Thread.sleep(80L)
+                runner.cancelActiveProcess()
+                runner.cancelActiveProcess()
+            }
+            starter.start()
+            val res = runner.runBinary(sh, listOf("-c", "echo ready; sleep 5"))
+            starter.join(2000L)
+            assertTrue(res.cancelled)
+        } else {
+            runner.markCancelled()
+            runner.cancelActiveProcess()
+            runner.cancelActiveProcess()
+            assertTrue(runner.isCancelled())
+        }
+
+        val container = com.example.AppContainer(ctx)
+        container.cancelActiveBuild()
+        container.cancelActiveBuild()
+        assertTrue(container.toolRunner.isCancelled())
+    }
+
+    @Test
+    fun `removeAudioTrackAt keeps at least one track and promotes replacement default`() {
+        val s1 = VideoAudioStream(id = "a1", language = "en", isDefault = true)
+        val s2 = VideoAudioStream(id = "a2", language = "ja", isDefault = false)
+        val s3 = VideoAudioStream(id = "a3", language = "fr", isDefault = false)
+
+        // Removing the default track promotes the next remaining track to default
+        val afterDeleteDefault = com.example.ui.fragments.VideoTitlesTabFragment.removeAudioTrackAt(listOf(s1, s2, s3), 0)
+        assertEquals(2, afterDeleteDefault.size)
+        assertEquals("a2", afterDeleteDefault[0].id)
+        assertTrue(afterDeleteDefault[0].isDefault)
+        assertFalse(afterDeleteDefault[1].isDefault)
+
+        // Removing a non-default track leaves the existing default intact
+        val afterDeleteNonDefault = com.example.ui.fragments.VideoTitlesTabFragment.removeAudioTrackAt(afterDeleteDefault, 1)
+        assertEquals(1, afterDeleteNonDefault.size)
+        assertEquals("a2", afterDeleteNonDefault[0].id)
+        assertTrue(afterDeleteNonDefault[0].isDefault)
+
+        // Removing the final remaining track is blocked (keeps 1 track)
+        val unchanged = com.example.ui.fragments.VideoTitlesTabFragment.removeAudioTrackAt(afterDeleteNonDefault, 0)
+        assertEquals(1, unchanged.size)
+        assertEquals("a2", unchanged[0].id)
+    }
 }

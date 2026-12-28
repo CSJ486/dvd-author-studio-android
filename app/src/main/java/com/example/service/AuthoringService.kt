@@ -29,38 +29,74 @@ class AuthoringService : Service() {
 
     override fun onDestroy() {
         if (activeInstance === this) activeInstance = null
+        foregroundStarted = false
+        pendingForegroundStart = false
         releaseWakeLock()
+        cancelNotificationSafe(this)
         super.onDestroy()
     }
 
     @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureChannel()
         when (intent?.action) {
             ACTION_STOP -> {
-                if (activeInstance === this) activeInstance = null
-                releaseWakeLock()
-                stopForeground(true)
-                stopSelf()
+                stopRequested = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !foregroundStarted) {
+                    runCatching {
+                        startForeground(NOTIF_ID, buildNotification(getString(R.string.app_name), "Finishing...", 100))
+                    }
+                }
+                shutdownService()
                 return START_NOT_STICKY
             }
             ACTION_CANCEL -> {
-                (application as DvdAuthorApplication).container.cancelActiveBuild()
-                if (activeInstance === this) activeInstance = null
-                releaseWakeLock()
-                stopForeground(true)
-                stopSelf()
+                stopRequested = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !foregroundStarted) {
+                    runCatching {
+                        startForeground(NOTIF_ID, buildNotification(getString(R.string.app_name), "Cancelling...", 0))
+                    }
+                }
+                runCatching {
+                    (application as? DvdAuthorApplication)?.container?.cancelActiveBuild()
+                }
+                shutdownService()
                 return START_NOT_STICKY
             }
             else -> {
+                pendingForegroundStart = false
                 activeInstance = this
-                acquireWakeLock()
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
+                if (stopRequested) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !foregroundStarted) {
+                        runCatching {
+                            startForeground(NOTIF_ID, buildNotification(title, "Cancelling...", 0))
+                        }
+                    }
+                    shutdownService()
+                    return START_NOT_STICKY
+                }
+                acquireWakeLock()
                 val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Authoring disc..."
                 val pct = intent?.getIntExtra(EXTRA_PROGRESS, 0) ?: 0
-                startForeground(NOTIF_ID, buildNotification(title, text, pct))
+                runCatching {
+                    startForeground(NOTIF_ID, buildNotification(title, text, pct))
+                    foregroundStarted = true
+                }
             }
         }
         return START_NOT_STICKY
+    }
+
+    @Suppress("DEPRECATION")
+    private fun shutdownService() {
+        if (activeInstance === this) activeInstance = null
+        foregroundStarted = false
+        pendingForegroundStart = false
+        releaseWakeLock()
+        runCatching { stopForeground(true) }
+        cancelNotificationSafe(this)
+        runCatching { stopSelf() }
     }
 
     private fun acquireWakeLock() {
@@ -106,7 +142,7 @@ class AuthoringService : Service() {
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 getString(R.string.notif_channel_id),
                 getString(R.string.notif_channel_name),
@@ -114,7 +150,7 @@ class AuthoringService : Service() {
             ).apply {
                 description = getString(R.string.notif_channel_desc)
             }
-            nm.createNotificationChannel(channel)
+            runCatching { nm.createNotificationChannel(channel) }
         }
     }
 
@@ -129,10 +165,26 @@ class AuthoringService : Service() {
 
         @Volatile
         private var activeInstance: AuthoringService? = null
+        @Volatile
+        private var foregroundStarted: Boolean = false
+        @Volatile
+        private var pendingForegroundStart: Boolean = false
+        @Volatile
+        private var stopRequested: Boolean = false
+
+        fun beginSession() {
+            stopRequested = false
+        }
+
+        private fun cancelNotificationSafe(context: Context) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            runCatching { nm.cancel(NOTIF_ID) }
+        }
 
         fun updateProgress(context: Context, title: String, text: String, progress: Int) {
+            if (stopRequested) return
             val running = activeInstance
-            if (running != null) {
+            if (running != null && foregroundStarted) {
                 val nm = running.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 if (nm != null) {
                     runCatching {
@@ -141,24 +193,27 @@ class AuthoringService : Service() {
                     return
                 }
             }
+            if (pendingForegroundStart) return
+            pendingForegroundStart = true
             val intent = Intent(context, AuthoringService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_TEXT, text)
                 putExtra(EXTRA_PROGRESS, progress)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching { context.startForegroundService(intent) }
+            val launched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { context.startForegroundService(intent) }.isSuccess
             } else {
-                runCatching { context.startService(intent) }
+                runCatching { context.startService(intent) }.isSuccess
             }
+            if (!launched) pendingForegroundStart = false
         }
 
         fun stop(context: Context) {
-            runCatching {
-                context.startService(Intent(context, AuthoringService::class.java).apply {
-                    action = ACTION_STOP
-                })
+            stopRequested = true
+            cancelNotificationSafe(context)
+            if (activeInstance != null || pendingForegroundStart) {
+                runCatching { context.stopService(Intent(context, AuthoringService::class.java)) }
             }
         }
     }

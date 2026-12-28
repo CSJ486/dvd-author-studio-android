@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DVD Video/Audio Author</string>
     <string name="app_subtitle">On-Device DVD-Video, DVD-Audio &amp; ISO Authoring</string>
-    <string name="app_version_label">Version 1.1.0 (GPL-3.0)</string>
+    <string name="app_version_label">Version 1.1.0_3 (GPL-3.0)</string>
 
     <!-- Navigation Drawer Items -->
     <string name="nav_disc_manager">DVD Manager</string>
@@ -41,6 +41,7 @@
     <string name="btn_add">Add</string>
     <string name="btn_remove">Remove</string>
     <string name="btn_cancel">Cancel</string>
+    <string name="btn_cancelling">Cancelling…</string>
     <string name="btn_resume">Resume</string>
     <string name="btn_apply">Apply</string>
     <string name="btn_validate">Validate</string>
@@ -115,6 +116,7 @@
     <string name="btn_edit_cues">Edit Cues</string>
     <string name="btn_rename">Rename</string>
     <string name="cd_audio_tracks">Manage title audio tracks and metadata</string>
+    <string name="cd_delete_audio_track">Delete audio track</string>
     <string name="cd_edit_chapter">Edit chapter marker</string>
 
     <!-- About: Creator & Social Media (text & links only) -->

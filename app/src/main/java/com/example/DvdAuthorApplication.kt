@@ -176,33 +176,53 @@ class AppContainer(private val appContext: Context) {
     fun startBuildJob(resumeFromCheckpoint: Boolean = false) {
         val snapshot = _project.value
         activeJob?.cancel()
+        toolRunner.resetCancel()
+        AuthoringService.beginSession()
         activeJob = scope.launch {
             try {
                 val finalState = pipeline.runBuild(
                     initialProject = snapshot,
                     resumeFromCheckpoint = resumeFromCheckpoint,
-                    onProgress = { state -> _queueState.value = state },
+                    onProgress = { state ->
+                        if (!toolRunner.isCancelled()) {
+                            _queueState.value = state
+                        }
+                    },
                     onCheckpointSave = { cp ->
-                        val updated = _project.value.copy(checkpoint = cp)
-                        _project.value = updated
-                        repository.saveProjectLocal(updated)
+                        if (_project.value.id == snapshot.id) {
+                            val updated = _project.value.copy(checkpoint = cp)
+                            _project.value = updated
+                            repository.saveProjectLocal(updated)
+                        }
                     }
                 )
-                _queueState.value = finalState
+                if (!toolRunner.isCancelled()) {
+                    _queueState.value = finalState
+                }
             } catch (_: CancellationException) {
                 val cp = _project.value.checkpoint
+                val hasResume = cp.completedSteps.isNotEmpty() &&
+                    cp.workDirPath.isNotBlank() &&
+                    File(cp.workDirPath).exists()
                 _queueState.value = _queueState.value.copy(
                     status = JobStatus.CANCELLED,
-                    stageLabel = "Build cancelled. Completed steps saved for Resume.",
-                    canResume = cp.completedSteps.isNotEmpty() && File(cp.workDirPath).exists()
+                    stageLabel = if (hasResume) "Build cancelled. Completed steps saved for Resume." else "Build cancelled.",
+                    canResume = hasResume
                 )
             } catch (t: Throwable) {
                 val cp = _project.value.checkpoint
-                _queueState.value = _queueState.value.copy(
+                val hasResume = cp.completedSteps.isNotEmpty() &&
+                    cp.workDirPath.isNotBlank() &&
+                    File(cp.workDirPath).exists()
+                val msg = t.message?.takeIf { it.isNotBlank() } ?: "Unknown authoring failure"
+                val headline = msg.lineSequence().firstOrNull()?.take(90) ?: msg.take(90)
+                val prevState = _queueState.value
+                _queueState.value = prevState.copy(
                     status = JobStatus.FAILED,
-                    stageLabel = "Build failed",
-                    errors = listOf(t.message ?: "Unknown authoring failure"),
-                    canResume = cp.completedSteps.isNotEmpty() && File(cp.workDirPath).exists()
+                    stageLabel = "Build failed: $headline",
+                    errors = listOf(msg),
+                    logLines = (prevState.logLines + "ERROR: $msg").takeLast(400),
+                    canResume = hasResume
                 )
             } finally {
                 AuthoringService.stop(appContext)
@@ -220,6 +240,7 @@ class AppContainer(private val appContext: Context) {
     ) {
         toolRunner.resetCancel()
         activeJob?.cancel()
+        AuthoringService.beginSession()
         val startMs = System.currentTimeMillis()
         activeJob = scope.launch(Dispatchers.IO) {
             val prevPriority = runCatching {
@@ -244,13 +265,14 @@ class AppContainer(private val appContext: Context) {
                 val args = DvdCore.buildStandaloneConvertArgs(presetId, srcFile.absolutePath, outputFile.absolutePath, tvStandard.code)
                 val logBuffer = ArrayDeque<String>()
                 val res = toolRunner.runFfmpegWithProgress(args, durationMs.coerceAtLeast(1000L), tvStandard) { pct, line ->
+                    if (toolRunner.isCancelled()) return@runFfmpegWithProgress
                     synchronized(logBuffer) {
                         logBuffer.addLast(line)
                         while (logBuffer.size > 200) logBuffer.removeFirst()
                     }
                     val now = android.os.SystemClock.elapsedRealtime()
                     val clampedPct = if (pct >= 0) pct.coerceIn(0, 99) else _queueState.value.progressPercent
-                    if (now - lastUiMs >= 250L || pct == 100) {
+                    if (now - lastUiMs >= 450L || pct == 100) {
                         lastUiMs = now
                         val snapLogs = synchronized(logBuffer) { logBuffer.toList() }
                         _queueState.value = _queueState.value.copy(
@@ -260,7 +282,7 @@ class AppContainer(private val appContext: Context) {
                             logLines = snapLogs
                         )
                     }
-                    if (now - lastNotifMs >= 1000L) {
+                    if (now - lastNotifMs >= 1500L) {
                         lastNotifMs = now
                         AuthoringService.updateProgress(appContext, "Converting ${outputFile.name}", line, clampedPct)
                     }
@@ -322,8 +344,17 @@ class AppContainer(private val appContext: Context) {
     }
 
     fun cancelActiveBuild() {
-        toolRunner.cancelActiveProcess()
-        activeJob?.cancel()
+        toolRunner.markCancelled()
+        AuthoringService.stop(appContext)
+        val cur = _queueState.value
+        if (cur.status == JobStatus.RUNNING) {
+            _queueState.value = cur.copy(stageLabel = "Cancelling...")
+        }
+        val jobToCancel = activeJob
+        scope.launch(Dispatchers.IO) {
+            toolRunner.cancelActiveProcess()
+            jobToCancel?.cancel()
+        }
     }
 }
 

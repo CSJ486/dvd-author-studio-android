@@ -304,6 +304,9 @@ class DvdAudioFragment : Fragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            var lastRenderedTracks: List<AudioTrack>? = null
+            var lastSafUri: String? = null
+            var cachedSafDesc: String = ""
             launch {
                 app.project.collect { proj ->
                     syncingFromProject = true
@@ -326,16 +329,26 @@ class DvdAudioFragment : Fragment() {
                     } finally {
                         syncingFromProject = false
                     }
-                    if (proj.outputFolderUri.isBlank()) {
-                        tvSafFolder.text = getString(R.string.saf_output_default)
-                        btnClearSaf.visibility = View.GONE
-                    } else {
-                        val hasPerm = app.storage.hasTreeUriWritePermission(proj.outputFolderUri)
-                        val label = app.storage.describeTreeUri(proj.outputFolderUri)
-                        tvSafFolder.text = if (hasPerm) "SAF: $label" else "SAF: $label\n${getString(R.string.saf_output_permission_lost)}"
-                        btnClearSaf.visibility = View.VISIBLE
+                    if (proj.outputFolderUri != lastSafUri) {
+                        lastSafUri = proj.outputFolderUri
+                        if (proj.outputFolderUri.isBlank()) {
+                            cachedSafDesc = ""
+                            tvSafFolder.text = getString(R.string.saf_output_default)
+                            btnClearSaf.visibility = View.GONE
+                        } else {
+                            val (hasPerm, label) = withContext(Dispatchers.IO) {
+                                app.storage.hasTreeUriWritePermission(proj.outputFolderUri) to
+                                    app.storage.describeTreeUri(proj.outputFolderUri)
+                            }
+                            cachedSafDesc = label
+                            tvSafFolder.text = if (hasPerm) "SAF: $label" else "SAF: $label\n${getString(R.string.saf_output_permission_lost)}"
+                            btnClearSaf.visibility = View.VISIBLE
+                        }
                     }
-                    renderTracks(view, proj.audioTracks)
+                    if (lastRenderedTracks != proj.audioTracks) {
+                        lastRenderedTracks = proj.audioTracks
+                        renderTracks(view, proj.audioTracks)
+                    }
                 }
             }
             launch {
@@ -354,7 +367,7 @@ class DvdAudioFragment : Fragment() {
                         tvBuildStatus.text = if (!safUri.startsWith("content://")) {
                             "Not built yet · Choose a SAF (content://) output folder or tap Build DVD-Audio."
                         } else {
-                            "Not built yet · Ready to export to SAF: ${app.storage.describeTreeUri(safUri)}"
+                            "Not built yet · Ready to export to SAF: ${cachedSafDesc.ifBlank { safUri }}"
                         }
                     }
                 }

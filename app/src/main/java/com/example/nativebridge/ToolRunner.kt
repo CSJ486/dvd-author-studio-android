@@ -194,10 +194,26 @@ class ToolRunner(private val context: Context) {
         )
     }
 
+    fun markCancelled() {
+        cancelledFlag.set(true)
+    }
+
+    fun isCancelled(): Boolean = cancelledFlag.get()
+
     fun cancelActiveProcess() {
         cancelledFlag.set(true)
-        activeProcess.getAndSet(null)?.let { proc ->
-            runCatching { proc.destroy() }
+        val proc = activeProcess.getAndSet(null) ?: return
+        runCatching { proc.outputStream.close() }
+        runCatching { proc.inputStream.close() }
+        runCatching { proc.errorStream.close() }
+        runCatching { proc.destroy() }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            runCatching {
+                if (proc.isAlive) {
+                    proc.waitFor(250L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (proc.isAlive) proc.destroyForcibly()
+                }
+            }
         }
     }
 
@@ -210,6 +226,7 @@ class ToolRunner(private val context: Context) {
         args: List<String>,
         tvStandard: TvStandard = TvStandard.NTSC,
         workDir: File? = null,
+        captureStdout: Boolean = true,
         onLine: (String) -> Unit = {}
     ): ProcessExecResult {
         if (cancelledFlag.get()) {
@@ -243,27 +260,38 @@ class ToolRunner(private val context: Context) {
 
         val process = pb.start()
         activeProcess.set(process)
+        if (cancelledFlag.get()) {
+            activeProcess.compareAndSet(process, null)
+            runCatching { process.destroy() }
+            return ProcessExecResult(-1, true, "", "Cancelled")
+        }
 
         val stdoutBuf = StringBuilder()
         val stderrBuf = StringBuilder()
 
         val tOut = Thread {
-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val l = line ?: continue
-                    if (stdoutBuf.length < 262_144) stdoutBuf.appendLine(l)
-                    onLine(l)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runCatching {
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val l = line ?: continue
+                        if (captureStdout && stdoutBuf.length < 65_536) stdoutBuf.appendLine(l)
+                        if (!cancelledFlag.get()) onLine(l)
+                    }
                 }
             }
         }
         val tErr = Thread {
-            BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val l = line ?: continue
-                    if (stderrBuf.length < 262_144) stderrBuf.appendLine(l)
-                    onLine(l)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runCatching {
+                BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val l = line ?: continue
+                        if (stderrBuf.length < 65_536) stderrBuf.appendLine(l)
+                        if (!cancelledFlag.get()) onLine(l)
+                    }
                 }
             }
         }
@@ -271,10 +299,18 @@ class ToolRunner(private val context: Context) {
         tOut.start()
         tErr.start()
 
-        val exitCode = process.waitFor()
-        activeProcess.compareAndSet(process, null)
-        runCatching { tOut.join(3000) }
-        runCatching { tErr.join(3000) }
+        val exitCode = try {
+            process.waitFor()
+        } catch (_: InterruptedException) {
+            cancelledFlag.set(true)
+            runCatching { process.destroy() }
+            Thread.currentThread().interrupt()
+            -1
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+        runCatching { tOut.join(1500) }
+        runCatching { tErr.join(1500) }
 
         return ProcessExecResult(
             exitCode = exitCode,
@@ -285,7 +321,14 @@ class ToolRunner(private val context: Context) {
     }
 
     private val ffmpegThreadBudget: Int
-        get() = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+        get() {
+            val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+            return when {
+                cores <= 2 -> 1
+                cores <= 6 -> 2
+                else -> (cores / 3).coerceIn(2, 3)
+            }
+        }
 
     fun runFfmpegWithProgress(
         args: List<String>,
@@ -309,7 +352,8 @@ class ToolRunner(private val context: Context) {
 
         var lastEmitMs = 0L
         var lastSpeed = ""
-        return runBinary(bin, fullArgs, tvStandard) { line ->
+        return runBinary(bin, fullArgs, tvStandard, captureStdout = false) { line ->
+            if (cancelledFlag.get()) return@runBinary
             when {
                 line.startsWith("speed=") -> {
                     val sp = line.removePrefix("speed=").trim()
@@ -317,7 +361,7 @@ class ToolRunner(private val context: Context) {
                 }
                 line.startsWith("out_time_us=") -> {
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastEmitMs >= 200L) {
+                    if (now - lastEmitMs >= 400L) {
                         lastEmitMs = now
                         val us = line.removePrefix("out_time_us=").trim().toLongOrNull() ?: 0L
                         val pct = if (totalDurationMs > 0L) {
@@ -359,11 +403,17 @@ class ToolRunner(private val context: Context) {
 
         val process = pb.start()
         activeProcess.set(process)
+        if (cancelledFlag.get()) {
+            activeProcess.compareAndSet(process, null)
+            runCatching { process.destroy() }
+            return ProcessExecResult(-1, true, "", "Cancelled")
+        }
 
         val stderrBuf = StringBuilder()
         val copyError = AtomicReference<Throwable?>(null)
 
         val tIn = Thread {
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             runCatching {
                 inputMpg.inputStream().buffered(65536).use { src ->
                     process.outputStream.buffered(65536).use { dst ->
@@ -373,6 +423,7 @@ class ToolRunner(private val context: Context) {
             }.onFailure { copyError.compareAndSet(null, it) }
         }
         val tOut = Thread {
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             runCatching {
                 process.inputStream.buffered(65536).use { src ->
                     outputMpg.outputStream().buffered(65536).use { dst ->
@@ -382,12 +433,15 @@ class ToolRunner(private val context: Context) {
             }.onFailure { copyError.compareAndSet(null, it) }
         }
         val tErr = Thread {
-            BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val l = line ?: continue
-                    if (stderrBuf.length < 131_072) stderrBuf.appendLine(l)
-                    onLine(l)
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runCatching {
+                BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val l = line ?: continue
+                        if (stderrBuf.length < 65_536) stderrBuf.appendLine(l)
+                        if (!cancelledFlag.get()) onLine(l)
+                    }
                 }
             }
         }
@@ -396,15 +450,23 @@ class ToolRunner(private val context: Context) {
         tOut.start()
         tErr.start()
 
-        val exitCode = process.waitFor()
-        activeProcess.compareAndSet(process, null)
-        runCatching { tIn.join(3000) }
-        runCatching { tOut.join(3000) }
-        runCatching { tErr.join(3000) }
+        val exitCode = try {
+            process.waitFor()
+        } catch (_: InterruptedException) {
+            cancelledFlag.set(true)
+            runCatching { process.destroy() }
+            Thread.currentThread().interrupt()
+            -1
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+        runCatching { tIn.join(1500) }
+        runCatching { tOut.join(1500) }
+        runCatching { tErr.join(1500) }
 
         val ioErr = copyError.get()
-        if (ioErr != null && exitCode == 0) {
-            return ProcessExecResult(1, cancelledFlag.get(), "", "spumux stream error: ${ioErr.message}\n$stderrBuf")
+        if (ioErr != null && exitCode == 0 && !cancelledFlag.get()) {
+            return ProcessExecResult(1, false, "", "spumux stream error: ${ioErr.message}\n$stderrBuf")
         }
         return ProcessExecResult(exitCode, cancelledFlag.get(), "", stderrBuf.toString())
     }

@@ -240,7 +240,15 @@ class VideoTitlesTabFragment : Fragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
+            var lastRenderedKey: Triple<List<VideoTitle>, Int, Pair<Int, String>>? = null
             app.project.collect { proj ->
+                val key = Triple(
+                    proj.videoTitles,
+                    proj.chapters.size + proj.subtitles.size * 1000,
+                    proj.videoDefaults.standard.code to proj.videoDefaults.aspectRatio
+                )
+                if (key == lastRenderedKey) return@collect
+                lastRenderedKey = key
                 adapter.submitList(proj.videoTitles)
                 emptyCard.visibility = if (proj.videoTitles.isEmpty()) View.VISIBLE else View.GONE
                 val totalDur = proj.videoTitles.sumOf { it.durationMs }
@@ -330,10 +338,14 @@ class VideoTitlesTabFragment : Fragment() {
         root.addView(tracksContainer)
 
         var dialogRef: AlertDialog? = null
+        var btnAddRef: Button? = null
+        val touchPx = (48 * resources.displayMetrics.density).toInt()
+        val iconPadPx = (12 * resources.displayMetrics.density).toInt()
 
         fun refreshList() {
             tracksContainer.removeAllViews()
             val curTitle = app.project.value.videoTitles.firstOrNull { it.id == titleId } ?: return
+            btnAddRef?.text = "Add Audio Track (${curTitle.audioStreams.size}/8)"
             if (curTitle.audioStreams.isEmpty()) {
                 tracksContainer.addView(TextView(ctx).apply {
                     text = "No audio tracks configured. Tap Add Audio Track."
@@ -370,8 +382,47 @@ class VideoTitlesTabFragment : Fragment() {
                     text = "Orig: ${stream.originalCodec.ifBlank { curTitle.sourceAudioCodec.ifBlank { "?" } }} -> Out: ${stream.codec} · $chLabel · ${stream.sampleRateHz} Hz · ${stream.effectiveBitrateKbps()} kbps · $dur" +
                         if (stream.delayMs != 0) " · delay ${stream.delayMs} ms" else ""
                 }
-                card.addView(tvTitle)
-                card.addView(tvDetails)
+                val infoCol = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(tvTitle)
+                    addView(tvDetails)
+                }
+                val canDelete = curTitle.audioStreams.size > 1
+                val btnDeleteTrack = ImageButton(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(touchPx, touchPx)
+                    setPadding(iconPadPx, iconPadPx, iconPadPx, iconPadPx)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setImageResource(R.drawable.ic_delete)
+                    setColorFilter(androidx.core.content.ContextCompat.getColor(ctx, R.color.md_error))
+                    alpha = if (canDelete) 1.0f else 0.45f
+                    setBackgroundResource(R.drawable.bg_ripple_rect)
+                    contentDescription = getString(R.string.cd_delete_audio_track)
+                    setOnClickListener {
+                        if (curTitle.audioStreams.size <= 1) {
+                            Toast.makeText(ctx, "Keep at least 1 audio track per title.", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        app.updateProject { p ->
+                            p.copy(videoTitles = p.videoTitles.map { t ->
+                                if (t.id == titleId) {
+                                    t.copy(
+                                        audioStreams = removeAudioTrackAt(t.audioStreams, idx),
+                                        remuxEnabled = false
+                                    )
+                                } else t
+                            })
+                        }
+                        refreshList()
+                    }
+                }
+                val topRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(infoCol)
+                    addView(btnDeleteTrack)
+                }
+                card.addView(topRow)
 
                 val btnRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 val btnEdit = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
@@ -424,32 +475,10 @@ class VideoTitlesTabFragment : Fragment() {
                         refreshList()
                     }
                 }
-                val btnRemove = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
-                    text = "Remove"
-                    setOnClickListener {
-                        if (curTitle.audioStreams.size <= 1) {
-                            Toast.makeText(ctx, "Keep at least 1 audio track per title.", Toast.LENGTH_SHORT).show()
-                            return@setOnClickListener
-                        }
-                        app.updateProject { p ->
-                            p.copy(videoTitles = p.videoTitles.map { t ->
-                                if (t.id == titleId) {
-                                    val remaining = t.audioStreams.filterIndexed { i, _ -> i != idx }
-                                    val fixed = if (remaining.none { it.isDefault } && remaining.isNotEmpty()) {
-                                        remaining.mapIndexed { i, s -> s.copy(isDefault = i == 0) }
-                                    } else remaining
-                                    t.copy(audioStreams = fixed)
-                                } else t
-                            })
-                        }
-                        refreshList()
-                    }
-                }
                 btnRow.addView(btnEdit)
                 btnRow.addView(btnDefault)
                 btnRow.addView(btnUp)
                 btnRow.addView(btnDown)
-                btnRow.addView(btnRemove)
                 card.addView(btnRow)
                 tracksContainer.addView(card)
             }
@@ -487,10 +516,10 @@ class VideoTitlesTabFragment : Fragment() {
                         if (t.id == titleId) t.copy(audioStreams = t.audioStreams + newStream, remuxEnabled = false) else t
                     })
                 }
-                text = "Add Audio Track (${curTitle.audioStreams.size + 1}/8)"
                 refreshList()
             }
         }
+        btnAddRef = btnAdd
         root.addView(btnAdd)
 
         refreshList()
@@ -744,5 +773,20 @@ class VideoTitlesTabFragment : Fragment() {
         }
 
         override fun getItemCount(): Int = items.size
+    }
+
+    companion object {
+        internal fun removeAudioTrackAt(
+            streams: List<VideoAudioStream>,
+            indexToRemove: Int
+        ): List<VideoAudioStream> {
+            if (streams.size <= 1 || indexToRemove !in streams.indices) return streams
+            val remaining = streams.filterIndexed { i, _ -> i != indexToRemove }
+            return if (remaining.none { it.isDefault } && remaining.isNotEmpty()) {
+                remaining.mapIndexed { i, s -> s.copy(isDefault = i == 0) }
+            } else {
+                remaining
+            }
+        }
     }
 }

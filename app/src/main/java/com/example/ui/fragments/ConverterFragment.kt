@@ -88,7 +88,10 @@ class ConverterFragment : Fragment() {
             pickSourceLauncher.launch(arrayOf("*/*"))
         }
 
-        view.findViewById<Button>(R.id.btn_conv_run).setOnClickListener {
+        val btnRun = view.findViewById<Button>(R.id.btn_conv_run)
+        val btnCancel = view.findViewById<Button>(R.id.btn_conv_cancel)
+
+        btnRun.setOnClickListener {
             if (selectedSourceUri.isBlank()) {
                 Toast.makeText(requireContext(), "Select a source file first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -105,7 +108,7 @@ class ConverterFragment : Fragment() {
             app.runStandaloneConvert(presetId, selectedSourceUri, outFile, std, selectedDurationMs, selectedCachedPath)
         }
 
-        view.findViewById<Button>(R.id.btn_conv_cancel).setOnClickListener {
+        btnCancel.setOnClickListener {
             app.cancelActiveBuild()
         }
 
@@ -124,6 +127,11 @@ class ConverterFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.queueState.collect { q ->
+                val running = q.status == JobStatus.RUNNING
+                val cancelling = running && q.stageLabel.startsWith("Cancelling", ignoreCase = true)
+                btnRun.isEnabled = !running
+                btnCancel.isEnabled = running && !cancelling
+                btnCancel.text = getString(if (cancelling) R.string.btn_cancelling else R.string.btn_cancel)
                 pb.progress = q.progressPercent
                 tvStatus.text = q.stageLabel
                 btnExport.visibility = if (q.status == JobStatus.COMPLETED && lastConvertedFile?.exists() == true) {

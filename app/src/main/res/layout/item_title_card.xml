@@ -67,9 +67,9 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/bg_ripple_rect"
-            android:contentDescription="Edit audio and subtitle streams"
+            android:contentDescription="@string/cd_audio_tracks"
             android:padding="12dp"
-            android:src="@drawable/ic_subtitles" />
+            android:src="@drawable/ic_audiotrack" />
 
         <ImageButton
             android:id="@+id/btn_title_delete"

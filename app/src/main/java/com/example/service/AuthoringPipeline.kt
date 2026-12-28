@@ -54,10 +54,33 @@ class AuthoringPipeline(
         val startMs = System.currentTimeMillis()
         val logs = mutableListOf<String>()
         val warnings = mutableListOf<String>()
+        val lock = Any()
+        var logVersion = 0L
+        var warnVersion = 0L
+        var lastEmittedLogVersion = -1L
+        var lastEmittedWarnVersion = -1L
+        var cachedSnapLogs: List<String> = emptyList()
+        var cachedSnapWarnings: List<String> = emptyList()
         var lastUiEmitAt = 0L
         var lastNotifEmitAt = 0L
         var lastNotifPct = -1
-        var lastStage = ""
+
+        fun appendLog(line: String) {
+            if (line.isBlank()) return
+            synchronized(lock) {
+                logs.add(line)
+                if (logs.size > 400) logs.removeAt(0)
+                logVersion++
+            }
+        }
+
+        fun appendWarning(msg: String) {
+            if (msg.isBlank()) return
+            synchronized(lock) {
+                warnings.add(msg)
+                warnVersion++
+            }
+        }
 
         fun emit(
             pct: Int,
@@ -69,40 +92,51 @@ class AuthoringPipeline(
             force: Boolean = false
         ) {
             if (!logLine.isNullOrBlank()) {
-                synchronized(logs) {
-                    logs.add(logLine)
-                    if (logs.size > 400) logs.removeAt(0)
-                }
+                appendLog(logLine)
             }
+            if (toolRunner.isCancelled()) return
+
             val now = SystemClock.elapsedRealtime()
-            val stageChanged = stage != lastStage
             val clampedPct = pct.coerceIn(0, 99)
-            if (force || stageChanged || now - lastUiEmitAt >= 250L) {
+            if (force || now - lastUiEmitAt >= 450L) {
                 lastUiEmitAt = now
-                lastStage = stage
                 val elapsed = System.currentTimeMillis() - startMs
                 val eta = if (clampedPct in 5..99) {
                     ((elapsed.toDouble() * (100 - clampedPct)) / clampedPct.toDouble()).toLong()
                 } else 0L
-                val snapWarnings = synchronized(warnings) { warnings.toList() }
-                val snapLogs = synchronized(logs) { logs.toList() }
-                onProgress(
-                    BuildQueueState(
-                        status = JobStatus.RUNNING,
-                        taskName = "${initialProject.mode.label}: ${initialProject.name}",
-                        stageLabel = stage,
-                        currentFile = file,
-                        progressPercent = clampedPct,
-                        elapsedMs = elapsed,
-                        etaMs = eta,
-                        warnings = snapWarnings,
-                        logLines = snapLogs,
-                        folderOutputPath = folderOut,
-                        isoOutputPath = isoOut
+                val (snapWarnings, snapLogs) = synchronized(lock) {
+                    if (warnVersion != lastEmittedWarnVersion) {
+                        cachedSnapWarnings = warnings.toList()
+                        lastEmittedWarnVersion = warnVersion
+                    }
+                    if (logVersion != lastEmittedLogVersion) {
+                        cachedSnapLogs = logs.toList()
+                        lastEmittedLogVersion = logVersion
+                    }
+                    cachedSnapWarnings to cachedSnapLogs
+                }
+                if (!toolRunner.isCancelled()) {
+                    onProgress(
+                        BuildQueueState(
+                            status = JobStatus.RUNNING,
+                            taskName = "${initialProject.mode.label}: ${initialProject.name}",
+                            stageLabel = stage,
+                            currentFile = file,
+                            progressPercent = clampedPct,
+                            elapsedMs = elapsed,
+                            etaMs = eta,
+                            warnings = snapWarnings,
+                            logLines = snapLogs,
+                            folderOutputPath = folderOut,
+                            isoOutputPath = isoOut
+                        )
                     )
-                )
+                }
             }
-            if (force || stageChanged || (clampedPct != lastNotifPct && now - lastNotifEmitAt >= 1000L)) {
+            val shouldNotify = lastNotifEmitAt == 0L ||
+                (force && now - lastNotifEmitAt >= 300L) ||
+                (clampedPct != lastNotifPct && now - lastNotifEmitAt >= 1500L)
+            if (shouldNotify && !toolRunner.isCancelled()) {
                 lastNotifEmitAt = now
                 lastNotifPct = clampedPct
                 AuthoringService.updateProgress(
@@ -223,7 +257,7 @@ class AuthoringPipeline(
             throw IllegalStateException(spaceCheck.message)
         }
         if (!spaceCheck.hasRec) {
-            warnings.add(spaceCheck.message)
+            appendWarning(spaceCheck.message)
         }
 
         if (!inventory.allToolsReady()) {
@@ -247,10 +281,10 @@ class AuthoringPipeline(
             }
 
             if (storage.isFat32Risk(capEst.estimatedBytes)) {
-                warnings.add("Estimated output (${Formatters.formatBytes(capEst.estimatedBytes)}) exceeds 4 GiB FAT32 single-file limit.")
+                appendWarning("Estimated output (${Formatters.formatBytes(capEst.estimatedBytes)}) exceeds 4 GiB FAT32 single-file limit.")
             }
             if (!capEst.fitsOnDisc) {
-                warnings.add(
+                appendWarning(
                     "Estimated output (${Formatters.formatBytes(capEst.estimatedBytes)}) exceeds selected disc capacity " +
                         "(${Formatters.formatBytes(cfg.capacityBytes)}). Lower video/audio bitrate or select a larger disc."
                 )
@@ -332,10 +366,10 @@ class AuthoringPipeline(
                     val effectiveSourceFps = probedMedia?.fps?.takeIf { it > 0.0 } ?: title.fps
                     val effectiveFieldOrder = probedMedia?.fieldOrder?.ifBlank { title.fieldOrder } ?: title.fieldOrder
                     if (effectiveFieldOrder.isNotBlank() && effectiveFieldOrder != "progressive" && scanModeCode != 0 && !cfg.deinterlace) {
-                        warnings.add("Title $titleNum: source appears interlaced ($effectiveFieldOrder); enable Deinterlace before re-interlacing to avoid double-interlacing.")
+                        appendWarning("Title $titleNum: source appears interlaced ($effectiveFieldOrder); enable Deinterlace before re-interlacing to avoid double-interlacing.")
                     }
                     if (scanModeCode == 3 && effectiveSourceFps > 30.5) {
-                        warnings.add("Title $titleNum: tinterlace=6 preserves source rate (${String.format(Locale.US, "%.2f", effectiveSourceFps)} fps) which exceeds standard DVD frame rate.")
+                        appendWarning("Title $titleNum: tinterlace=6 preserves source rate (${String.format(Locale.US, "%.2f", effectiveSourceFps)} fps) which exceeds standard DVD frame rate.")
                     }
 
                     val streamPresets = orderedStreams.mapIndexed { sIdx, s ->
@@ -542,13 +576,13 @@ class AuthoringPipeline(
                             force = true
                         )
                         if (!dimOk) {
-                            warnings.add("Title $titleNum output size ${outProbe.width}x${outProbe.height} differs from target ${cfg.targetWidth}x${cfg.targetHeight}.")
+                            appendWarning("Title $titleNum output size ${outProbe.width}x${outProbe.height} differs from target ${cfg.targetWidth}x${cfg.targetHeight}.")
                         }
                         if (!darOk) {
-                            warnings.add("Title $titleNum output DAR '${outProbe.sourceDar}' differs from target $expectedDar.")
+                            appendWarning("Title $titleNum output DAR '${outProbe.sourceDar}' differs from target $expectedDar.")
                         }
                         if (!fpsOk && outProbe.fps > 0.0) {
-                            warnings.add("Title $titleNum output fps ${String.format(Locale.US, "%.2f", outProbe.fps)} differs from ${cfg.standard.label} target.")
+                            appendWarning("Title $titleNum output fps ${String.format(Locale.US, "%.2f", outProbe.fps)} differs from ${cfg.standard.label} target.")
                         }
                     }
                     markDone(stepKey)
@@ -573,7 +607,7 @@ class AuthoringPipeline(
                             }
                             val subDir = File(stageDir, "subs_${titleNum}_s$sIdx")
                             if (subTrack.style.customFontPath.isNotBlank() && !File(subTrack.style.customFontPath).exists()) {
-                                warnings.add("Title $titleNum subtitle '${subTrack.trackName.ifBlank { subTrack.fileName }}': custom font missing; fell back to default sans-serif.")
+                                appendWarning("Title $titleNum subtitle '${subTrack.trackName.ifBlank { subTrack.fileName }}': custom font missing; fell back to default sans-serif.")
                             }
                             val shiftedCues = SrtAssParser.applySyncOffset(subTrack.cues, subTrack.syncOffsetMs)
                             val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(
@@ -595,7 +629,7 @@ class AuthoringPipeline(
                                 force = true
                             )
                             val spuRes = toolRunner.runSpumuxPipe(spuXmlFile, currentIn, stepOut, tvStd, streamIndex = sIdx) { line ->
-                                if (line.contains("INFO:") || line.contains("STAT:")) logs.add(line)
+                                if (line.contains("INFO:") || line.contains("STAT:")) appendLog(line)
                             }
                             if (spuRes.cancelled) throw CancellationException("Cancelled")
                             if (spuRes.exitCode != 0 || !stepOut.exists()) {
@@ -629,7 +663,7 @@ class AuthoringPipeline(
             if (initialProject.menuConfig.enabled && initialProject.menuConfig.buttons.isNotEmpty()) {
                 val menuKey = "menu_mux_v2"
                 if (!completedSteps.contains(menuKey) || !menuMpgWithButtons.exists()) {
-                    emit(60, "Rendering DVD menu PNGs & <=4-color SPU overlays", "menu_bg.png")
+                    emit(60, "Rendering DVD menu PNGs & <=4-color SPU overlays", "menu_bg.png", force = true)
                     val effectiveMenuConfig = initialProject.menuConfig.copy(
                         aspectRatio = if (aspectCode == 1) "4:3" else "16:9"
                     )
@@ -670,7 +704,7 @@ class AuthoringPipeline(
                             "-f", "dvd", menuRawMpg.absolutePath
                         )
                     )
-                    val encRes = toolRunner.runBinary(inventory.ffmpeg!!, menuFfmpegArgs, tvStd) { logs.add(it) }
+                    val encRes = toolRunner.runBinary(inventory.ffmpeg!!, menuFfmpegArgs, tvStd) { appendLog(it) }
                     if (encRes.cancelled) throw CancellationException("Cancelled")
                     if (encRes.exitCode != 0 || !menuRawMpg.exists()) {
                         throw IllegalStateException("FFmpeg menu encoding failed: ${encRes.stderr.takeLast(300)}")
@@ -686,8 +720,8 @@ class AuthoringPipeline(
                         ),
                         Charsets.UTF_8
                     )
-                    emit(64, "Multiplexing menu button SPU", "menu_spu.mpg")
-                    val spuRes = toolRunner.runSpumuxPipe(menuXmlFile, menuRawMpg, menuMpgWithButtons, tvStd) { logs.add(it) }
+                    emit(64, "Multiplexing menu button SPU", "menu_spu.mpg", force = true)
+                    val spuRes = toolRunner.runSpumuxPipe(menuXmlFile, menuRawMpg, menuMpgWithButtons, tvStd) { appendLog(it) }
                     if (spuRes.cancelled) throw CancellationException("Cancelled")
                     if (spuRes.exitCode != 0 || !menuMpgWithButtons.exists()) {
                         throw IllegalStateException("spumux menu failed: ${spuRes.stderr.takeLast(300)}")
@@ -701,7 +735,7 @@ class AuthoringPipeline(
                     )
                 }
             } else if (!initialProject.menuConfig.enabled) {
-                emit(60, "DVD Menu disabled — authoring direct-play disc", "VIDEO_TS", logLine = "Menu disabled; using direct-play (<fpc>jump title 1;</fpc>).")
+                emit(60, "DVD Menu disabled — authoring direct-play disc", "VIDEO_TS", logLine = "Menu disabled; using direct-play (<fpc>jump title 1;</fpc>).", force = true)
             }
 
             // Run dvdauthor
@@ -763,7 +797,7 @@ class AuthoringPipeline(
                 if (audioCheck.hardBlocked || !audioCheck.valid) {
                     throw IllegalStateException("${track.title}: ${audioCheck.errors.joinToString("\n")}")
                 }
-                audioCheck.warnings.forEach { warnings.add("${track.title}: $it") }
+                audioCheck.warnings.forEach { appendWarning("${track.title}: $it") }
             }
 
             val dvdaWork = File(workDir, "dvda_stage").apply { mkdirs() }
@@ -874,7 +908,7 @@ class AuthoringPipeline(
                                             chosenBits = step.bits
                                             chosenCh = step.ch
                                             chosenLossy = step.lossy
-                                            warnings.add("${track.title}: Applied MLP ${step.desc} (${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps <= 9.60 Mbps).")
+                                            appendWarning("${track.title}: Applied MLP ${step.desc} (${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps <= 9.60 Mbps).")
                                             break
                                         }
                                     }
@@ -883,7 +917,7 @@ class AuthoringPipeline(
                                     throw IllegalStateException("${track.title} remains above 9.6 Mbps after all MLP fallbacks.")
                                 }
                             }
-                            logs.add(
+                            appendLog(
                                 "MLP G$groupNo·T${track.trackNumber}: ${chosenSr}Hz ${chosenBits}-bit ${chosenCh}ch " +
                                     "(restart=6 AUs/~5ms, lossyPre=$chosenLossy, ${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps)"
                             )
@@ -895,7 +929,7 @@ class AuthoringPipeline(
                         }
                     } else {
                         val effectiveBits = if (track.bitDepth == 20) {
-                            warnings.add("${track.title}: LPCM uses 16-bit or 24-bit WAV; promoted 20-bit to 24-bit.")
+                            appendWarning("${track.title}: LPCM uses 16-bit or 24-bit WAV; promoted 20-bit to 24-bit.")
                             24
                         } else {
                             track.bitDepth
@@ -942,7 +976,7 @@ class AuthoringPipeline(
                             ) { _, _ -> }
                             if (dmRes.cancelled) throw CancellationException("Cancelled")
                             if (dmRes.exitCode != 0 || !dmOut.exists() || dmOut.length() <= 0L) {
-                                warnings.add("${track.title}: Stereo downmix MLP group skipped (${dmRes.stderr.takeLast(120)}).")
+                                appendWarning("${track.title}: Stereo downmix MLP group skipped (${dmRes.stderr.takeLast(120)}).")
                             } else {
                                 markDone(dmKey)
                             }
@@ -954,7 +988,7 @@ class AuthoringPipeline(
                     if (dmPaths.isNotEmpty()) {
                         dvdaArgs.add("-g")
                         dvdaArgs.addAll(dmPaths)
-                        logs.add("Packed Group $downmixGroup stereo (2.0) MLP downmix companion (${dmPaths.size} track(s)).")
+                        appendLog("Packed Group $downmixGroup stereo (2.0) MLP downmix companion (${dmPaths.size} track(s)).")
                     }
                 }
             }
@@ -967,10 +1001,7 @@ class AuthoringPipeline(
                 }
                 emit(82, "Authoring AUDIO_TS with dvda-author", "AUDIO_TS.IFO", logLine = "dvda-author ${dvdaArgs.joinToString(" ")}", force = true)
                 val daRes = toolRunner.runBinary(inventory.dvdaAuthor!!, dvdaArgs, tvStd, dvdaWork) { line ->
-                    synchronized(logs) {
-                        logs.add(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
-                        if (logs.size > 400) logs.removeAt(0)
-                    }
+                    appendLog(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
                 if (daRes.exitCode != 0 || !audioTsDir.exists()) {
@@ -1025,10 +1056,7 @@ class AuthoringPipeline(
                             val scaled = (86 + (fPct * 0.11f).toInt()).coerceIn(86, 97)
                             emit(scaled, "mkisofs: ${m.groupValues[1]}% done", isoFile.name, finalFolderPath, isoFile.absolutePath)
                         } else {
-                            synchronized(logs) {
-                                logs.add(line)
-                                if (logs.size > 400) logs.removeAt(0)
-                            }
+                            appendLog(line)
                         }
                     }
                 }
@@ -1067,13 +1095,13 @@ class AuthoringPipeline(
             }
             finalIsoPath = isoFile.absolutePath
         } else {
-            logs.add("Output mode is '${cfg.outputMode.label}'; skipping mkisofs ISO creation.")
+            appendLog("Output mode is '${cfg.outputMode.label}'; skipping mkisofs ISO creation.")
         }
 
         // Verification stage
         val verifyNotes = mutableListOf<String>()
         if (initialProject.verifyAfterBuild) {
-            emit(98, "Verifying disc structure & ISO-9660/UDF headers", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath)
+            emit(98, "Verifying disc structure & ISO-9660/UDF headers", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath, force = true)
             val layout = DvdIsoSupport.inspectDiscLayout(discOutDir)
             if (hasVideo) {
                 val ifo = File(discOutDir, "VIDEO_TS/VIDEO_TS.IFO")
@@ -1093,7 +1121,7 @@ class AuthoringPipeline(
                 val isoRes = ToolRunner.verifyIsoImage(isoFile)
                 verifyNotes.addAll(isoRes.details)
                 if (!isoRes.valid) {
-                    warnings.add("ISO verification reported structural issues; inspect log.")
+                    appendWarning("ISO verification reported structural issues; inspect log.")
                 }
             }
         }
@@ -1120,10 +1148,10 @@ class AuthoringPipeline(
         var safDestinationSummary = ""
         val safUriStr = initialProject.outputFolderUri
         if (safUriStr.startsWith("content://")) {
-            emit(99, "Saving output to SAF folder", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath)
+            emit(99, "Saving output to SAF folder", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath, force = true)
             val treeUri = Uri.parse(safUriStr)
             if (!storage.hasTreeUriWritePermission(safUriStr)) {
-                warnings.add("SAF output folder permission missing or revoked; local build saved in ${repository.outputDir.absolutePath}.")
+                appendWarning("SAF output folder permission missing or revoked; local build saved in ${repository.outputDir.absolutePath}.")
             } else {
                 val savedParts = mutableListOf<String>()
                 if (keepFolder) {
@@ -1132,7 +1160,7 @@ class AuthoringPipeline(
                         savedParts.add(subUri)
                         verifyNotes.add("SAF folder exported ($copiedCount files): $subUri")
                     } else {
-                        warnings.add("Failed to copy disc folder to SAF output location; local copy kept at ${discOutDir.absolutePath}.")
+                        appendWarning("Failed to copy disc folder to SAF output location; local copy kept at ${discOutDir.absolutePath}.")
                     }
                 }
                 if (createIso && finalIsoPath.isNotEmpty() && isoFile.exists()) {
@@ -1141,7 +1169,7 @@ class AuthoringPipeline(
                         savedParts.add(isoUri.toString())
                         verifyNotes.add("SAF ISO exported: $isoUri")
                     } else {
-                        warnings.add("Failed to copy ISO image to SAF output location; local copy kept at $finalIsoPath.")
+                        appendWarning("Failed to copy ISO image to SAF output location; local copy kept at $finalIsoPath.")
                     }
                 }
                 safDestinationSummary = savedParts.firstOrNull().orEmpty()
@@ -1159,6 +1187,9 @@ class AuthoringPipeline(
                 lastUpdatedMs = System.currentTimeMillis()
             )
         )
+        val (finalWarnings, finalLogs) = synchronized(lock) {
+            warnings.toList() to logs.toList()
+        }
         repository.appendBuildHistory(
             BuildHistoryItem(
                 projectName = initialProject.name,
@@ -1167,7 +1198,7 @@ class AuthoringPipeline(
                 sizeBytes = totalOutputBytes,
                 success = true,
                 note = verifyNotes.firstOrNull() ?: "Authoring completed cleanly",
-                logExcerpt = (verifyNotes + logs.takeLast(40)).joinToString("\n")
+                logExcerpt = (verifyNotes + finalLogs.takeLast(40)).joinToString("\n")
             )
         )
 
@@ -1179,9 +1210,9 @@ class AuthoringPipeline(
             progressPercent = 100,
             elapsedMs = System.currentTimeMillis() - startMs,
             etaMs = 0L,
-            warnings = warnings + verifyNotes,
+            warnings = finalWarnings + verifyNotes,
             errors = emptyList(),
-            logLines = logs + verifyNotes,
+            logLines = finalLogs + verifyNotes,
             folderOutputPath = finalFolderPath,
             isoOutputPath = finalIsoPath,
             canResume = false
