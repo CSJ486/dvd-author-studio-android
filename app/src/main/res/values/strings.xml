@@ -101,6 +101,11 @@
     <string name="vs_fit_mode_label">Video Fit Mode (Aspect Handling)</string>
     <string name="vs_stretch_warning">Warning: Stretch (Scale Max) ignores the source aspect ratio and may distort circles, faces, and proportions on the DVD.</string>
     <string name="vs_encoder_missing_note">Unavailable in installed FFmpeg: %1$s</string>
+    <string name="vs_audio_preset_label">Audio Preset</string>
+    <string name="vs_audio_sample_rate_info">Sample rate fixed at 48000 Hz for DVD-Video compliance.</string>
+    <string name="vs_cbr_twopass_note">2-Pass encoding applies to VBR mode only.</string>
+    <string name="vs_autofit_bitrate_hint">Auto-fit enabled: target bitrate computed automatically from disc capacity.</string>
+    <string name="vs_bitrate_bounds_label">Min / Max Video Bitrate (kbps)</string>
     <string name="capacity_estimate_disclaimer">(approx. estimate; actual muxed size varies with VBR complexity &amp; menus)</string>
     <string name="sub_font_section_header">Custom Font (.TTF / .OTF)</string>
     <string name="btn_import_font">Import Font</string>

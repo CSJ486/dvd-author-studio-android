@@ -41,11 +41,22 @@ data class BinaryInventory(
     }
 }
 
+data class FfmpegCapabilities(
+    val encoders: Set<String> = emptySet(),
+    val filters: Set<String> = emptySet(),
+    val tinterlaceModes: Set<String> = emptySet()
+)
+
 data class ProbeResult(
     val durationMs: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
     val fps: Double = 29.97,
+    val avgFps: Double = 0.0,
+    val rFrameRate: String = "",
+    val avgFrameRate: String = "",
+    val fieldOrder: String = "",
+    val timeBase: String = "",
     val sourceSar: String = "",
     val sourceDar: String = "",
     val videoCodec: String = "",
@@ -58,6 +69,8 @@ data class ProbeResult(
     val detectedAudioStreams: List<DetectedAudioStream> = emptyList(),
     val detectedSubtitleStreams: List<DetectedSubtitleStream> = emptyList()
 ) {
+    val isInterlaced: Boolean
+        get() = fieldOrder.lowercase(Locale.US) in setOf("tt", "bb", "tb", "bt")
     fun isDvdVideoRemuxCompliant(standard: TvStandard): Boolean {
         if (!videoCodec.equals("mpeg2video", ignoreCase = true)) return false
         val audioOk = audioCodec.equals("ac3", ignoreCase = true) ||
@@ -102,32 +115,65 @@ class ToolRunner(private val context: Context) {
     private val activeProcess = AtomicReference<Process?>(null)
     private val cancelledFlag = AtomicBoolean(false)
     @Volatile
-    private var cachedEncoders: Set<String>? = null
+    private var cachedCapabilities: FfmpegCapabilities? = null
+
+    /**
+     * Queries `libffmpeg.so` once for DVD-relevant encoders, filters, and supported `tinterlace` modes.
+     */
+    fun detectCapabilities(forceRefresh: Boolean = false): FfmpegCapabilities {
+        if (!forceRefresh) cachedCapabilities?.let { return it }
+        val bin = inventory().ffmpeg ?: return FfmpegCapabilities()
+
+        val foundEncoders = mutableSetOf<String>()
+        val targetEncoders = setOf("ac3", "mp2", "pcm_dvd", "dca", "mpeg2video", "mlp")
+        val encRegex = Regex("""^\s*[A-Z.]{6}\s+([a-zA-Z0-9_]+)\b""")
+        val encRes = runCatching {
+            runBinary(bin, listOf("-hide_banner", "-encoders")) { line ->
+                val m = encRegex.find(line) ?: return@runBinary
+                val name = m.groupValues[1]
+                if (name in targetEncoders) foundEncoders.add(name)
+            }
+        }.getOrNull()
+
+        val foundFilters = mutableSetOf<String>()
+        val targetFilters = setOf("scale", "crop", "pad", "setsar", "setdar", "fps", "bwdif", "tinterlace", "setfield", "loudnorm", "surround", "atempo", "aresample")
+        val fltRegex = Regex("""^\s*[T.S.C]{3}\s+([a-zA-Z0-9_]+)\b""")
+        runCatching {
+            runBinary(bin, listOf("-hide_banner", "-filters")) { line ->
+                val m = fltRegex.find(line) ?: return@runBinary
+                val name = m.groupValues[1]
+                if (name in targetFilters) foundFilters.add(name)
+            }
+        }
+
+        val foundModes = mutableSetOf<String>()
+        if ("tinterlace" in foundFilters) {
+            val modeNames = listOf("interleave_top", "interleave_bottom", "interlacex2")
+            runCatching {
+                runBinary(bin, listOf("-hide_banner", "-h", "filter=tinterlace")) { line ->
+                    val low = line.lowercase(Locale.US)
+                    modeNames.forEach { m -> if (low.contains(m)) foundModes.add(m) }
+                }
+            }
+        }
+
+        val caps = FfmpegCapabilities(
+            encoders = if (encRes != null && encRes.exitCode == 0) foundEncoders else emptySet(),
+            filters = foundFilters,
+            tinterlaceModes = foundModes
+        )
+        if (caps.encoders.isNotEmpty() || caps.filters.isNotEmpty()) {
+            cachedCapabilities = caps
+        }
+        return caps
+    }
 
     /**
      * Queries `libffmpeg.so -hide_banner -encoders` once and caches the available
      * DVD-compliant encoder names (e.g., ac3, mp2, pcm_dvd, dca, mpeg2video, mlp).
      */
-    fun detectAvailableEncoders(forceRefresh: Boolean = false): Set<String> {
-        if (!forceRefresh) cachedEncoders?.let { return it }
-        val bin = inventory().ffmpeg ?: return emptySet()
-        val found = mutableSetOf<String>()
-        val targets = setOf("ac3", "mp2", "pcm_dvd", "dca", "mpeg2video", "mlp")
-        val lineRegex = Regex("""^\s*[A-Z.]{6}\s+([a-zA-Z0-9_]+)\b""")
-        val res = runCatching {
-            runBinary(bin, listOf("-hide_banner", "-encoders")) { line ->
-                val m = lineRegex.find(line) ?: return@runBinary
-                val name = m.groupValues[1]
-                if (name in targets) found.add(name)
-            }
-        }.getOrNull()
-        return if (res != null && res.exitCode == 0 && found.isNotEmpty()) {
-            cachedEncoders = found
-            found
-        } else {
-            emptySet()
-        }
-    }
+    fun detectAvailableEncoders(forceRefresh: Boolean = false): Set<String> =
+        detectCapabilities(forceRefresh).encoders
 
     fun inventory(): BinaryInventory {
         val nativeLibPath = context.applicationInfo?.nativeLibraryDir
@@ -445,6 +491,11 @@ class ToolRunner(private val context: Context) {
             var width = 0
             var height = 0
             var fps = 29.97
+            var avgFps = 0.0
+            var rFrameRate = ""
+            var avgFrameRate = ""
+            var fieldOrder = ""
+            var timeBase = ""
             var sourceSar = ""
             var sourceDar = ""
             var videoCodec = ""
@@ -474,8 +525,12 @@ class ToolRunner(private val context: Context) {
                         height = s.optInt("height", 0)
                         sourceSar = s.optString("sample_aspect_ratio").takeIf { it != "0:1" && it != "N/A" }.orEmpty()
                         sourceDar = s.optString("display_aspect_ratio").takeIf { it != "0:1" && it != "N/A" }.orEmpty()
-                        val rFps = s.optString("r_frame_rate")
-                        fps = parseFrameRate(rFps)
+                        rFrameRate = s.optString("r_frame_rate").takeIf { it != "0/0" && it != "N/A" }.orEmpty()
+                        avgFrameRate = s.optString("avg_frame_rate").takeIf { it != "0/0" && it != "N/A" }.orEmpty()
+                        fieldOrder = s.optString("field_order").takeIf { it != "unknown" && it != "N/A" }.orEmpty()
+                        timeBase = s.optString("time_base").takeIf { it != "0/0" && it != "N/A" }.orEmpty()
+                        fps = parseFrameRate(rFrameRate.ifBlank { avgFrameRate })
+                        avgFps = if (avgFrameRate.isNotBlank()) parseFrameRate(avgFrameRate) else 0.0
                     } else if (type == "audio") {
                         val sCodec = s.optString("codec_name")
                         val sRate = s.optString("sample_rate").toIntOrNull() ?: 48000
@@ -549,6 +604,11 @@ class ToolRunner(private val context: Context) {
                 width = width,
                 height = height,
                 fps = fps,
+                avgFps = avgFps,
+                rFrameRate = rFrameRate,
+                avgFrameRate = avgFrameRate,
+                fieldOrder = fieldOrder,
+                timeBase = timeBase,
                 sourceSar = sourceSar,
                 sourceDar = sourceDar,
                 videoCodec = videoCodec,

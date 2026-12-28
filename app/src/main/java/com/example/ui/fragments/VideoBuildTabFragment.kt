@@ -17,9 +17,11 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.BuildOutputMode
 import com.example.domain.Formatters
 import com.example.domain.JobStatus
 import com.example.domain.ProjectValidationResult
+import com.example.domain.ProjectValidator
 import com.example.domain.ValidationSeverity
 import com.example.nativebridge.DvdCore
 import kotlinx.coroutines.Job
@@ -100,11 +102,25 @@ class VideoBuildTabFragment : Fragment() {
 
         fun renderValidationSummary(result: ProjectValidationResult) {
             val proj = app.project.value
+            val d = proj.videoDefaults
             val menuLabel = if (proj.menuConfig.enabled) "ON" else "OFF (direct play)"
-            val fitLabel = proj.videoDefaults.effectiveFitMode().label
+            val fitLabel = d.effectiveFitMode().label
+            val rcLabel = if (d.rateControlCode() == 1) "CBR" else if (d.twoPass) "VBR 2-Pass" else "VBR 1-Pass"
+            val q = app.queueState.value
+            val actualFolderPath = q.folderOutputPath.ifBlank { proj.checkpoint.folderOutputPath }
+            val actualIsoPath = q.isoOutputPath.ifBlank { proj.checkpoint.isoOutputPath }
+            val actualIsoSize = actualIsoPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }?.length() ?: 0L
+            val actualFolderSize = actualFolderPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }?.let { app.repository.getFolderSizeBytes(it) } ?: 0L
             val lines = mutableListOf<String>()
-            lines.add("Compliance: ${if (result.canBuild) "READY" else "BLOCKED"} · Mode: ${proj.outputMode.label} · Menu: $menuLabel · Fit: $fitLabel")
-            lines.add("Est. Size: ${Formatters.formatBytes(result.estimatedBytes)} / ${Formatters.formatBytes(result.discCapacityBytes)} ${getString(R.string.capacity_estimate_disclaimer)}")
+            lines.add("Compliance: ${if (result.canBuild) "READY" else "BLOCKED"} · ${d.standard.name} ${d.aspectRatio} · ${d.resolutionProfile.widthFor(d.standard)}×${d.resolutionProfile.heightFor(d.standard)} · $rcLabel")
+            lines.add("Mode: ${proj.outputMode.label} · Menu: $menuLabel · Fit: $fitLabel")
+            lines.add("Estimated Size: ${Formatters.formatBytes(result.estimatedBytes)} / ${Formatters.formatBytes(result.discCapacityBytes)} ${getString(R.string.capacity_estimate_disclaimer)}")
+            if (actualFolderSize > 0L || actualIsoSize > 0L) {
+                val actualParts = mutableListOf<String>()
+                if (actualFolderSize > 0L) actualParts.add("Folder ${Formatters.formatBytes(actualFolderSize)}")
+                if (actualIsoSize > 0L) actualParts.add("ISO ${Formatters.formatBytes(actualIsoSize)}")
+                lines.add("Actual Built Output: ${actualParts.joinToString(" · ")}")
+            }
             lines.add("Errors: ${result.errors.size} · Warnings: ${result.warnings.size} · Info: ${result.infos.size}")
             result.errors.forEach { lines.add("ERROR [${it.section}]: ${it.message}") }
             result.warnings.forEach { lines.add("WARN [${it.section}]: ${it.message}") }
@@ -210,18 +226,24 @@ class VideoBuildTabFragment : Fragment() {
         }
 
         view.findViewById<Button>(R.id.btn_vb_export_folder).setOnClickListener {
+            val mode = app.project.value.outputMode
             val folderPath = app.queueState.value.folderOutputPath.ifBlank { app.project.value.checkpoint.folderOutputPath }
             val srcDir = File(folderPath)
-            if (folderPath.isBlank() || !srcDir.exists() || srcDir.listFiles().isNullOrEmpty()) {
+            if (mode == BuildOutputMode.ISO_IMAGE && (folderPath.isBlank() || !srcDir.exists())) {
+                Toast.makeText(requireContext(), "Output Mode is 'ISO Image Only' — no disc folder is kept. Export ISO instead.", Toast.LENGTH_LONG).show()
+            } else if (folderPath.isBlank() || !srcDir.exists() || srcDir.listFiles().isNullOrEmpty()) {
                 showNotBuiltYetDialog("disc folder (VIDEO_TS/AUDIO_TS)")
             } else {
                 exportFolderLauncher.launch(null)
             }
         }
         view.findViewById<Button>(R.id.btn_vb_export_iso).setOnClickListener {
+            val mode = app.project.value.outputMode
             val isoPath = app.queueState.value.isoOutputPath.ifBlank { app.project.value.checkpoint.isoOutputPath }
             val isoFile = File(isoPath)
-            if (isoPath.isBlank() || !isoFile.exists() || isoFile.length() <= 0L) {
+            if (mode == BuildOutputMode.DISC_FOLDER && (isoPath.isBlank() || !isoFile.exists())) {
+                Toast.makeText(requireContext(), "Output Mode is 'Disc Folder Only' — ISO creation was skipped.", Toast.LENGTH_LONG).show()
+            } else if (isoPath.isBlank() || !isoFile.exists() || isoFile.length() <= 0L) {
                 showNotBuiltYetDialog("ISO image")
             } else {
                 val safe = app.project.value.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVD_Image" }
@@ -261,13 +283,16 @@ class VideoBuildTabFragment : Fragment() {
                         if (t.audioStreams.isEmpty()) d.effectiveAudioBitrateKbps()
                         else t.audioStreams.sumOf { it.effectiveBitrateKbps() }
                     } ?: d.effectiveAudioBitrateKbps()
+                    val menuOverhead = if (proj.menuConfig.enabled && proj.menuConfig.buttons.isNotEmpty()) {
+                        ProjectValidator.ESTIMATED_MENU_OVERHEAD_BYTES
+                    } else 0L
                     val cap = DvdCore.calculateCapacity(
                         proj.capacityPreset.coreCode,
                         proj.customCapacityBytes,
                         totalSec,
                         maxAudioSum,
-                        0,
-                        0L,
+                        if (proj.subtitles.isNotEmpty()) proj.subtitles.size.coerceAtMost(32) * 16 else 0,
+                        menuOverhead,
                         if (d.autoFitBitrate) 0 else d.videoBitrateKbps
                     )
                     val warnList = mutableListOf<String>()

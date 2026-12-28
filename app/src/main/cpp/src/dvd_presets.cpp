@@ -5,15 +5,51 @@
 
 namespace dvdcore {
 
-std::string buildVideoFitFilter(TvStandard standard, AspectRatio aspect, VideoFitMode fitMode) {
+namespace {
+struct DvdGeometry {
+    int width;
+    int height;
+    const char* darFrac;
+    const char* sarFrac;
+};
+
+DvdGeometry resolveDvdGeometry(TvStandard standard, AspectRatio aspect, ResolutionProfile profile) {
     const bool isPal = (standard == TvStandard::PAL);
     const bool is169 = (aspect == AspectRatio::RATIO_16_9);
-    const int targetW = 720;
-    const int targetH = isPal ? 576 : 480;
-    const std::string tdarFrac = is169 ? "16/9" : "4/3";
-    const std::string tsarFrac = isPal
-        ? (is169 ? "64/45" : "16/15")
-        : (is169 ? "32/27" : "8/9");
+    const char* dar = is169 ? "16/9" : "4/3";
+    switch (profile) {
+        case ResolutionProfile::D1_704:
+            return isPal
+                ? DvdGeometry{704, 576, dar, is169 ? "16/11" : "12/11"}
+                : DvdGeometry{704, 480, dar, is169 ? "40/33" : "10/11"};
+        case ResolutionProfile::HALF_D1:
+            return isPal
+                ? DvdGeometry{352, 576, dar, is169 ? "32/11" : "24/11"}
+                : DvdGeometry{352, 480, dar, is169 ? "80/33" : "20/11"};
+        case ResolutionProfile::SIF:
+            return isPal
+                ? DvdGeometry{352, 288, dar, is169 ? "16/11" : "12/11"}
+                : DvdGeometry{352, 240, dar, is169 ? "40/33" : "10/11"};
+        case ResolutionProfile::FULL_D1:
+        default:
+            return isPal
+                ? DvdGeometry{720, 576, dar, is169 ? "64/45" : "16/15"}
+                : DvdGeometry{720, 480, dar, is169 ? "32/27" : "8/9"};
+    }
+}
+}  // namespace
+
+std::string buildVideoFitFilter(
+    TvStandard standard,
+    AspectRatio aspect,
+    VideoFitMode fitMode,
+    ResolutionProfile resolutionProfile
+) {
+    const auto geo = resolveDvdGeometry(standard, aspect, resolutionProfile);
+    const int targetW = geo.width;
+    const int targetH = geo.height;
+    const std::string tdarFrac = geo.darFrac;
+    const std::string tsarFrac = geo.sarFrac;
 
     std::ostringstream vf;
     switch (fitMode) {
@@ -43,7 +79,18 @@ std::string buildVideoFitFilter(TvStandard standard, AspectRatio aspect, VideoFi
 }
 
 std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& input) {
-    if (input.remuxCopy && input.audioStreams.size() <= 1 && input.fitMode == VideoFitMode::PAD) {
+    const bool isPal = (input.standard == TvStandard::PAL);
+    const bool canRemux = input.remuxCopy &&
+        input.audioStreams.size() <= 1 &&
+        input.fitMode == VideoFitMode::PAD &&
+        input.resolutionProfile == ResolutionProfile::FULL_D1 &&
+        input.passNumber == 0 &&
+        !input.audioNormalize &&
+        input.scanMode == ScanMode::PROGRESSIVE &&
+        !input.deinterlace &&
+        !(isPal && input.palSpeedup4Pct) &&
+        !(!isPal && input.pulldown23976);
+    if (canRemux) {
         return {
             "-y",
             "-i", input.inputPath,
@@ -53,15 +100,20 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         };
     }
 
-    const bool isPal = (input.standard == TvStandard::PAL);
     const int vKbps = std::clamp(input.videoKbps, 1500, 9000);
+    const bool isCbr = (input.rateControl == RateControlMode::CBR);
+    const int effectivePass = isCbr ? 0 : std::clamp(input.passNumber, 0, 2);
+    const bool isPass1 = (effectivePass == 1);
+    const int maxKbps = isCbr ? vKbps : std::clamp(input.maxBitrateKbps > 0 ? input.maxBitrateKbps : 9000, vKbps, 9800);
+    const int minKbps = isCbr ? vKbps : (input.minBitrateKbps > 0 ? std::clamp(input.minBitrateKbps, 0, vKbps) : 0);
+    const int bufKbps = std::clamp(input.bufsizeKbps > 0 ? input.bufsizeKbps : 1835, 512, 4096);
     const bool useMultiAudio = !input.audioStreams.empty();
 
     std::vector<std::string> args;
     args.push_back("-y");
     args.push_back("-i");
     args.push_back(input.inputPath);
-    if (useMultiAudio) {
+    if (!isPass1 && useMultiAudio) {
         args.push_back("-map");
         args.push_back("0:v:0");
         for (const auto& s : input.audioStreams) {
@@ -76,14 +128,34 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     args.push_back("mpeg2video");
     args.push_back("-b:v");
     args.push_back(std::to_string(vKbps) + "k");
-    args.push_back("-maxrate");
-    args.push_back("9000k");
+    if (isCbr) {
+        args.push_back("-minrate");
+        args.push_back(std::to_string(vKbps) + "k");
+        args.push_back("-maxrate");
+        args.push_back(std::to_string(vKbps) + "k");
+    } else {
+        if (minKbps > 0) {
+            args.push_back("-minrate");
+            args.push_back(std::to_string(minKbps) + "k");
+        }
+        args.push_back("-maxrate");
+        args.push_back(std::to_string(maxKbps) + "k");
+    }
     args.push_back("-bufsize");
-    args.push_back("1835k");
+    args.push_back(std::to_string(bufKbps) + "k");
     args.push_back("-aspect");
     args.push_back(input.aspect == AspectRatio::RATIO_16_9 ? "16:9" : "4:3");
     args.push_back("-pix_fmt");
     args.push_back("yuv420p");
+
+    if (effectivePass == 1 || effectivePass == 2) {
+        args.push_back("-pass");
+        args.push_back(std::to_string(effectivePass));
+        if (!input.passLogPrefix.empty()) {
+            args.push_back("-passlogfile");
+            args.push_back(input.passLogPrefix);
+        }
+    }
 
     std::ostringstream vf;
     if (input.deinterlace) {
@@ -94,25 +166,33 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
             vf << "bwdif=mode=send_field,";
         }
     }
-    vf << buildVideoFitFilter(input.standard, input.aspect, input.fitMode);
+    vf << buildVideoFitFilter(input.standard, input.aspect, input.fitMode, input.resolutionProfile);
 
-    const bool useInterlace = (input.scanMode == ScanMode::INTERLACED_TFF || input.scanMode == ScanMode::INTERLACED_BFF);
-    if (useInterlace) {
+    const bool isTff = (input.scanMode == ScanMode::INTERLACED_TFF);
+    const bool isBff = (input.scanMode == ScanMode::INTERLACED_BFF);
+    const bool isInterlaceX2 = (input.scanMode == ScanMode::INTERLACEX2);
+    const bool useInterlace = isTff || isBff || isInterlaceX2;
+
+    if (isTff || isBff) {
         const double effectiveFps = (input.sourceFps > 0.0)
             ? (input.deinterlace ? input.sourceFps * 2.0 : input.sourceFps)
-            : (input.deinterlace ? 59.94 : 29.97);
-        const bool isDoubleRate = (effectiveFps >= 45.0);
-        const bool isTff = (input.scanMode == ScanMode::INTERLACED_TFF);
-        if (isDoubleRate) {
-            vf << (isTff ? ",tinterlace=mode=interleave_top" : ",tinterlace=mode=interleave_bottom");
-        } else {
-            // Low framerate (e.g. 25, 29.97 fps): generate a new frame per field pair without dropping frames
-            vf << ",tinterlace=6," << (isTff ? "setfield=tff" : "setfield=bff");
+            : (input.deinterlace ? (isPal ? 50.0 : 59.94) : (isPal ? 25.0 : 29.97));
+        if (effectiveFps < 45.0) {
+            // Explicit field-pair interleaving requires double-rate progressive input (50 or 59.94 fps)
+            vf << (isPal ? ",fps=50" : ",fps=60000/1001");
         }
+        vf << (isTff ? ",tinterlace=mode=interleave_top" : ",tinterlace=mode=interleave_bottom");
         args.push_back("-flags");
         args.push_back("+ilme+ildct");
         args.push_back("-top");
         args.push_back(isTff ? "1" : "0");
+    } else if (isInterlaceX2) {
+        // Explicit double frame rate mode (tinterlace=6 / interlacex2): keeps full height, doubles fps
+        vf << ",tinterlace=6,setfield=tff";
+        args.push_back("-flags");
+        args.push_back("+ilme+ildct");
+        args.push_back("-top");
+        args.push_back("1");
     }
 
     if (isPal && input.palSpeedup4Pct) {
@@ -122,12 +202,24 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     args.push_back("-vf");
     args.push_back(vf.str());
 
-    if (isPal && input.palSpeedup4Pct) {
+    if (isPal && input.palSpeedup4Pct && !isInterlaceX2) {
         args.push_back("-r");
         args.push_back("25");
     } else if (!isPal && input.pulldown23976 && !useInterlace) {
         args.push_back("-r");
         args.push_back("24000/1001");
+    }
+
+    if (isPass1) {
+        if (!input.chaptersCommaSeparated.empty()) {
+            args.push_back("-force_key_frames");
+            args.push_back(input.chaptersCommaSeparated);
+        }
+        args.push_back("-an");
+        args.push_back("-f");
+        args.push_back("null");
+        args.push_back("/dev/null");
+        return args;
     }
 
     if (useMultiAudio) {
@@ -165,7 +257,10 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
             if (useSurroundUpmix) {
                 afParts.push_back("surround=chl_out=5.1");
             }
-            if ((isPal && input.palSpeedup4Pct) || s.delayMs != 0) {
+            if (input.audioNormalize) {
+                afParts.push_back("loudnorm=I=-16:TP=-1.5:LRA=11");
+            }
+            if ((isPal && input.palSpeedup4Pct) || s.delayMs != 0 || input.audioNormalize) {
                 afParts.push_back("aresample=48000");
             }
             if (!afParts.empty()) {
@@ -242,7 +337,10 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         if (useSurroundUpmix) {
             afParts.push_back("surround=chl_out=5.1");
         }
-        if (isPal && input.palSpeedup4Pct) {
+        if (input.audioNormalize) {
+            afParts.push_back("loudnorm=I=-16:TP=-1.5:LRA=11");
+        }
+        if ((isPal && input.palSpeedup4Pct) || input.audioNormalize) {
             afParts.push_back("aresample=48000");
         }
         if (!afParts.empty()) {

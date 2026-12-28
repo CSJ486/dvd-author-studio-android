@@ -201,7 +201,7 @@ class DvdCoreTest {
         assertTrue(bffVf.contains("tinterlace=mode=interleave_bottom"))
         assertTrue(bffDouble.contains("-top") && bffDouble[bffDouble.indexOf("-top") + 1] == "0")
 
-        // Low framerate (29.97 / 25 fps) -> tinterlace=6 keeps frame rate and height
+        // Low framerate (29.97 / 25 fps) explicit TFF/BFF inserts double-rate fps before interleave_top/bottom
         val tffLow = DvdCore.buildVideoTranscodeArgs(
             "/tmp/29_97p.mp4", "/tmp/out.mpg",
             tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
@@ -210,7 +210,8 @@ class DvdCoreTest {
             chaptersCsv = "", sourceFps = 29.97, scanModeCode = 1, deinterlace = false
         )
         val lowVf = tffLow[tffLow.indexOf("-vf") + 1]
-        assertTrue(lowVf.contains("tinterlace=6,setfield=tff"))
+        assertTrue(lowVf.contains("fps=60000/1001,tinterlace=mode=interleave_top"))
+        assertFalse(lowVf.contains("tinterlace=6"))
 
         val bffLow = DvdCore.buildVideoTranscodeArgs(
             "/tmp/25p.mp4", "/tmp/out.mpg",
@@ -220,7 +221,19 @@ class DvdCoreTest {
             chaptersCsv = "", sourceFps = 25.0, scanModeCode = 2, deinterlace = false
         )
         val bffLowVf = bffLow[bffLow.indexOf("-vf") + 1]
-        assertTrue(bffLowVf.contains("tinterlace=6,setfield=bff"))
+        assertTrue(bffLowVf.contains("fps=50,tinterlace=mode=interleave_bottom"))
+        assertFalse(bffLowVf.contains("tinterlace=6"))
+
+        // Explicit Double Frame Rate (scanModeCode = 3) uses tinterlace=6,setfield=tff
+        val x2Args = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/25p.mp4", "/tmp/out_x2.mpg",
+            tvStdCode = 1, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 25.0, scanModeCode = 3, deinterlace = false
+        )
+        val x2Vf = x2Args[x2Args.indexOf("-vf") + 1]
+        assertTrue(x2Vf.contains("tinterlace=6,setfield=tff"))
 
         // Deinterlace + Interlace (bwdif=mode=send_field doubles fps -> interleave_top)
         val reinterlace = DvdCore.buildVideoTranscodeArgs(
@@ -236,7 +249,8 @@ class DvdCoreTest {
 
         // UI helper preview
         assertTrue(DvdCore.describeInterlaceFilter(0, 59.94, 1, false).contains("interleave_top"))
-        assertTrue(DvdCore.describeInterlaceFilter(0, 29.97, 2, false).contains("tinterlace=6"))
+        assertTrue(DvdCore.describeInterlaceFilter(0, 29.97, 2, false).contains("interleave_bottom"))
+        assertTrue(DvdCore.describeInterlaceFilter(0, 29.97, 3, false).contains("tinterlace=6"))
         assertEquals("", DvdCore.describeInterlaceFilter(0, 29.97, 0, false))
     }
 
@@ -373,5 +387,80 @@ class DvdCoreTest {
         )
         assertTrue(xml43.contains("aspect=\"4:3\""))
         assertFalse(xml43.contains("aspect=\"16:9\""))
+    }
+
+    @Test
+    fun `configured transcode supports resolution profiles, CBR, VBR 2-pass, and loudnorm`() {
+        val halfD1 = DvdCore.buildVideoFitFilter(tvStdCode = 1, aspectCode = 1, fitModeCode = 0, resolutionProfileCode = 2)
+        assertTrue(halfD1.contains("pad=352:576"))
+        assertTrue(halfD1.contains("setsar=24/11"))
+        assertTrue(halfD1.contains("setdar=4/3"))
+
+        val cbrArgs = DvdCore.buildVideoTranscodeConfiguredArgs(
+            inputPath = "/tmp/in.mp4",
+            outputPath = "/tmp/cbr.mpg",
+            tvStdCode = 0,
+            aspectCode = 0,
+            fitModeCode = 1,
+            resolutionProfileCode = 1, // 704x480
+            videoKbps = 5200,
+            rateControlCode = 1, // CBR
+            minBitrateKbps = 2000,
+            maxBitrateKbps = 9000,
+            bufsizeKbps = 1835,
+            passNumber = 1, // ignored for CBR
+            passLogPrefix = "/tmp/pass/p",
+            audioNormalize = true,
+            audioStreams = listOf(com.example.nativebridge.AudioStreamPresetInput(0, 0, 224, 2, 2, 48000, 0, "en", true))
+        )
+        assertEquals("5200k", cbrArgs[cbrArgs.indexOf("-b:v") + 1])
+        assertEquals("5200k", cbrArgs[cbrArgs.indexOf("-minrate") + 1])
+        assertEquals("5200k", cbrArgs[cbrArgs.indexOf("-maxrate") + 1])
+        assertEquals("1835k", cbrArgs[cbrArgs.indexOf("-bufsize") + 1])
+        assertFalse(cbrArgs.contains("-pass"))
+        assertTrue(cbrArgs.any { it.contains("crop=704:480") && it.contains("setsar=40/33") })
+        assertTrue(cbrArgs.any { it.contains("loudnorm=I=-16:TP=-1.5:LRA=11") })
+
+        val pass1 = DvdCore.buildVideoTranscodeConfiguredArgs(
+            inputPath = "/tmp/in.mp4",
+            outputPath = "/tmp/vbr.mpg",
+            tvStdCode = 1,
+            aspectCode = 0,
+            fitModeCode = 0,
+            resolutionProfileCode = 0,
+            videoKbps = 4500,
+            rateControlCode = 0, // VBR
+            minBitrateKbps = 1500,
+            maxBitrateKbps = 8500,
+            bufsizeKbps = 1835,
+            passNumber = 1,
+            passLogPrefix = "/tmp/pass/ffmpeg2pass",
+            audioStreams = listOf(com.example.nativebridge.AudioStreamPresetInput(0, 0, 224, 2, 2, 48000, 0, "en", true))
+        )
+        assertEquals("1", pass1[pass1.indexOf("-pass") + 1])
+        assertEquals("/tmp/pass/ffmpeg2pass", pass1[pass1.indexOf("-passlogfile") + 1])
+        assertTrue(pass1.contains("-an"))
+        assertEquals("null", pass1[pass1.indexOf("-f") + 1])
+        assertEquals("/dev/null", pass1.last())
+
+        val pass2 = DvdCore.buildVideoTranscodeConfiguredArgs(
+            inputPath = "/tmp/in.mp4",
+            outputPath = "/tmp/vbr.mpg",
+            tvStdCode = 1,
+            aspectCode = 0,
+            fitModeCode = 0,
+            resolutionProfileCode = 0,
+            videoKbps = 4500,
+            rateControlCode = 0, // VBR
+            minBitrateKbps = 1500,
+            maxBitrateKbps = 8500,
+            bufsizeKbps = 1835,
+            passNumber = 2,
+            passLogPrefix = "/tmp/pass/ffmpeg2pass",
+            audioStreams = listOf(com.example.nativebridge.AudioStreamPresetInput(0, 0, 224, 2, 2, 48000, 0, "en", true))
+        )
+        assertEquals("2", pass2[pass2.indexOf("-pass") + 1])
+        assertEquals("dvd", pass2[pass2.indexOf("-f") + 1])
+        assertEquals("/tmp/vbr.mpg", pass2.last())
     }
 }

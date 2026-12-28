@@ -135,6 +135,9 @@ class VideoTitlesTabFragment : Fragment() {
                             width = probe.width,
                             height = probe.height,
                             fps = probe.fps,
+                            avgFps = probe.avgFps,
+                            fieldOrder = probe.fieldOrder,
+                            timeBase = probe.timeBase,
                             sourceSar = probe.sourceSar,
                             sourceDar = probe.sourceDar,
                             bitrateKbps = probe.bitrateKbps,
@@ -199,7 +202,8 @@ class VideoTitlesTabFragment : Fragment() {
             onEditStreams = { title -> showAudioTrackManagerDialog(title.id) },
             onDelete = { pos -> deleteWithUndo(view, pos) },
             getSubtitleCount = { tid -> app.project.value.subtitles.count { it.titleId == tid } },
-            getChapterCount = { tid -> app.project.value.chapters.count { it.titleId == tid } }
+            getChapterCount = { tid -> app.project.value.chapters.count { it.titleId == tid } },
+            getTargetDefaults = { app.project.value.videoDefaults }
         )
 
         rv.layoutManager = LinearLayoutManager(requireContext())
@@ -240,7 +244,7 @@ class VideoTitlesTabFragment : Fragment() {
                 adapter.submitList(proj.videoTitles)
                 emptyCard.visibility = if (proj.videoTitles.isEmpty()) View.VISIBLE else View.GONE
                 val totalDur = proj.videoTitles.sumOf { it.durationMs }
-                tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · Tap name to rename, icon for audio tracks, drag to reorder"
+                tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · ${proj.videoDefaults.standard.name} ${proj.videoDefaults.aspectRatio} · Drag to reorder"
             }
         }
     }
@@ -615,16 +619,21 @@ class VideoTitlesTabFragment : Fragment() {
                 } else spSource.selectedItemPosition
                 val det = title.detectedAudioStreams.firstOrNull { it.audioIndex == srcIndex }
                 val chosenCodec = codecs.getOrElse(spCodec.selectedItemPosition) { VideoAudioCodecOption.AC3 }
-                val chosenCh = chValues.getOrElse(spCh.selectedItemPosition) { 2 }
+                val rawCh = chValues.getOrElse(spCh.selectedItemPosition) { 2 }
+                val chosenCh = if ((chosenCodec == VideoAudioCodecOption.MP2 || chosenCodec == VideoAudioCodecOption.LPCM) && rawCh > 2) {
+                    Toast.makeText(ctx, "${chosenCodec.label} supports mono/stereo only; clamped to 2.0.", Toast.LENGTH_SHORT).show()
+                    2
+                } else rawCh
                 val defaultKbps = when (chosenCodec) {
                     VideoAudioCodecOption.LPCM -> if (chosenCh <= 1) 768 else 1536
                     VideoAudioCodecOption.DCA -> 768
                     else -> 224
                 }
-                val chosenKbps = if (chosenCodec == VideoAudioCodecOption.LPCM) {
-                    defaultKbps
-                } else {
-                    (etBitrate.text.toString().toIntOrNull() ?: defaultKbps).coerceIn(64, 1536)
+                val chosenKbps = when (chosenCodec) {
+                    VideoAudioCodecOption.LPCM -> defaultKbps
+                    VideoAudioCodecOption.AC3 -> (etBitrate.text.toString().toIntOrNull() ?: defaultKbps).coerceIn(128, 448)
+                    VideoAudioCodecOption.MP2 -> (etBitrate.text.toString().toIntOrNull() ?: defaultKbps).coerceIn(128, 384)
+                    VideoAudioCodecOption.DCA -> (etBitrate.text.toString().toIntOrNull() ?: defaultKbps).coerceIn(384, 1536)
                 }
                 val delayMs = (etDelay.text.toString().toIntOrNull() ?: 0).coerceIn(-10_000, 10_000)
 
@@ -669,7 +678,8 @@ class VideoTitlesTabFragment : Fragment() {
         private val onEditStreams: (VideoTitle) -> Unit,
         private val onDelete: (Int) -> Unit,
         private val getSubtitleCount: (String) -> Int,
-        private val getChapterCount: (String) -> Int
+        private val getChapterCount: (String) -> Int,
+        private val getTargetDefaults: () -> com.example.domain.VideoConversionSettings
     ) : RecyclerView.Adapter<TitlesAdapter.VH>() {
 
         private var items: List<VideoTitle> = emptyList()
@@ -703,12 +713,22 @@ class VideoTitlesTabFragment : Fragment() {
             holder.nameTxt.setOnClickListener { onRename(item) }
             val sarDar = if (item.sourceDar.isNotBlank()) " · DAR ${item.sourceDar}" else ""
             holder.metaTxt.text = "${item.width}×${item.height}$sarDar · ${Formatters.formatDurationShort(item.durationMs)} · ${Formatters.formatBytes(item.fileSizeBytes)}\nAudio: ${item.audioStreams.size}/8 · Subs: $subs/32 · Ch: $chaps/99"
-            val targetAspectShort = if (item.settings.aspectCode() == 1) "4:3" else "16:9"
+            val targetDefaults = getTargetDefaults()
+            val targetAspectShort = if (targetDefaults.aspectCode() == 1) "4:3" else "16:9"
             val aspectMatches = item.sourceDar.isNotBlank() && item.sourceDar.startsWith(targetAspectShort)
+            val stdMatches = if (targetDefaults.standard.code == 1) {
+                item.height == 576 && kotlin.math.abs(item.fps - 25.0) < 0.25
+            } else {
+                item.height == 480 && (kotlin.math.abs(item.fps - 29.97) < 0.25 || kotlin.math.abs(item.fps - 23.976) < 0.25)
+            }
+            val canOfferRemux = item.remuxCompatible && aspectMatches && stdMatches && item.audioStreams.size <= 1 &&
+                targetDefaults.resolutionProfile == com.example.domain.ResolutionProfile.FULL_D1 &&
+                targetDefaults.effectiveFitMode() == com.example.domain.VideoFitMode.PAD &&
+                !targetDefaults.twoPass && !targetDefaults.audioNormalize && targetDefaults.scanModeCode() == 0
             holder.remuxBadge.text = when {
-                item.remuxEnabled && item.remuxCompatible && aspectMatches && item.audioStreams.size <= 1 -> "Remux copy ($targetAspectShort)"
-                item.remuxCompatible && aspectMatches && item.audioStreams.size <= 1 -> "Compliant · Click to Remux ($targetAspectShort)"
-                else -> "Transcode -> MPEG-2 ($targetAspectShort · ${item.settings.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
+                item.remuxEnabled && canOfferRemux -> "Remux copy (${targetDefaults.standard.name} $targetAspectShort)"
+                canOfferRemux -> "Compliant · Click to Remux (${targetDefaults.standard.name} $targetAspectShort)"
+                else -> "Transcode -> ${targetDefaults.standard.name} ${targetDefaults.resolutionProfile.widthFor(targetDefaults.standard)}×${targetDefaults.resolutionProfile.heightFor(targetDefaults.standard)} ($targetAspectShort · ${targetDefaults.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
             }
             holder.remuxBadge.setOnClickListener { onToggleRemux(item) }
             holder.streamsBtn.contentDescription = holder.itemView.context.getString(R.string.cd_audio_tracks)

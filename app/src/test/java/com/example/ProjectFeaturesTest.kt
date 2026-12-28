@@ -305,4 +305,88 @@ class ProjectFeaturesTest {
         assertEquals("4:3", decoded.videoTitles.first().settings.aspectRatio)
         assertEquals(1, decoded.videoTitles.first().settings.aspectCode())
     }
+
+    @Test
+    fun `video encoding config snapshot, json persistence, and validator enforce dvd settings`() {
+        val proj = DvdProject(
+            name = "FullSettingsTest",
+            outputMode = com.example.domain.BuildOutputMode.ISO_IMAGE,
+            videoDefaults = VideoConversionSettings(
+                standard = TvStandard.PAL,
+                aspectRatio = "4:3",
+                fitMode = VideoFitMode.COVER,
+                scalingMode = VideoFitMode.COVER.label,
+                resolutionProfile = com.example.domain.ResolutionProfile.HALF_D1,
+                autoFitBitrate = false,
+                videoBitrateKbps = 4200,
+                minBitrateKbps = 1500,
+                maxBitrateKbps = 8200,
+                bufsizeKbps = 1835,
+                rateControlMode = "VBR",
+                twoPass = true,
+                scanMode = "Double Frame Rate (tinterlace=6)",
+                deinterlace = false,
+                audioNormalize = true,
+                audioPreset = com.example.domain.VideoAudioPreset.CINEMA_AC3_51.label
+            ),
+            videoTitles = listOf(
+                VideoTitle(
+                    id = "t1",
+                    titleNumber = 1,
+                    titleName = "Clip",
+                    fileName = "clip.mp4",
+                    sourceUri = "content://ok/clip.mp4",
+                    durationMs = 60_000L,
+                    fps = 50.0,
+                    fieldOrder = "tt",
+                    audioStreams = listOf(VideoAudioStream(codec = "MP2", channels = 6, bitrateKbps = 384))
+                )
+            )
+        )
+        val snap = com.example.domain.VideoEncodingConfig.snapshotFrom(proj, recommendedVideoKbps = 7000)
+        assertEquals(TvStandard.PAL, snap.standard)
+        assertEquals(352, snap.targetWidth)
+        assertEquals(576, snap.targetHeight)
+        assertEquals(4200, snap.targetVideoBitrateKbps)
+        assertEquals(1500, snap.minBitrateKbps)
+        assertEquals(8200, snap.maxBitrateKbps)
+        assertTrue(snap.twoPass)
+        assertEquals(3, snap.scanModeCode)
+        assertTrue(snap.audioNormalize)
+        assertEquals(com.example.domain.BuildOutputMode.ISO_IMAGE, snap.outputMode)
+
+        // JSON round-trip preserves all new fields
+        val decoded = ProjectJsonCodec.fromJson(ProjectJsonCodec.toJson(proj))
+        assertEquals(com.example.domain.ResolutionProfile.HALF_D1, decoded.videoDefaults.resolutionProfile)
+        assertEquals(1500, decoded.videoDefaults.minBitrateKbps)
+        assertEquals(8200, decoded.videoDefaults.maxBitrateKbps)
+        assertEquals(1835, decoded.videoDefaults.bufsizeKbps)
+        assertEquals(com.example.domain.VideoAudioPreset.CINEMA_AC3_51.label, decoded.videoDefaults.audioPreset)
+        assertEquals("tt", decoded.videoTitles.first().fieldOrder)
+        assertTrue(decoded.videoTitles.first().isSourceInterlaced)
+
+        // Validator catches tinterlace=6 >61fps error, double-interlacing, MP2 >2ch, and CBR+2-pass
+        val cbrBad = proj.copy(
+            videoDefaults = proj.videoDefaults.copy(rateControlMode = "CBR", twoPass = true, maxBitrateKbps = 9900)
+        )
+        val caps = com.example.nativebridge.FfmpegCapabilities(
+            encoders = setOf("mpeg2video", "ac3", "mp2", "pcm_dvd"),
+            filters = setOf("tinterlace", "bwdif"), // missing loudnorm
+            tinterlaceModes = setOf("interleave_top", "interleave_bottom")
+        )
+        val vRes = ProjectValidator.validate(
+            project = cbrBad,
+            availableEncoders = caps.encoders,
+            uriReadableCheck = { true },
+            fileExistsCheck = { true },
+            capabilities = caps
+        )
+        assertFalse(vRes.canBuild)
+        assertTrue(vRes.errors.any { it.message.contains("tinterlace=6", ignoreCase = true) || it.message.contains("61", ignoreCase = true) })
+        assertTrue(vRes.warnings.any { it.message.contains("loudnorm", ignoreCase = true) })
+        assertTrue(vRes.warnings.any { it.message.contains("MP2", ignoreCase = true) })
+        assertTrue(vRes.warnings.any { it.message.contains("double-interlac", ignoreCase = true) || it.message.contains("already interlaced", ignoreCase = true) })
+        assertTrue(vRes.infos.any { it.message.contains("CBR", ignoreCase = true) })
+        assertTrue(vRes.errors.any { it.message.contains("9800", ignoreCase = true) })
+    }
 }

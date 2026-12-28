@@ -21,6 +21,7 @@
         <item>Progressive</item>
         <item>Interlaced (TFF)</item>
         <item>Interlaced (BFF)</item>
+        <item>Double Frame Rate (tinterlace=6)</item>
     </string-array>
     <string-array name="fit_modes">
         <item>Pad (Black Letterbox)</item>

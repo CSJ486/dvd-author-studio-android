@@ -173,6 +173,42 @@
                         android:layout_weight="1" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/et_vs_min_kbps"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:hint="Min kbps (0=auto)"
+                        android:inputType="number"
+                        android:text="0"
+                        android:textColor="?attr/appTextPrimary" />
+
+                    <EditText
+                        android:id="@+id/et_vs_max_kbps"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:hint="Max kbps (&lt;=9800)"
+                        android:inputType="number"
+                        android:text="9000"
+                        android:textColor="?attr/appTextPrimary" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_vs_bitrate_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="4dp"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <CheckBox
                     android:id="@+id/cb_vs_twopass"
                     android:layout_width="match_parent"
@@ -243,6 +279,18 @@
                     android:layout_height="wrap_content"
                     android:text="Audio Encoding &amp; Presets" />
 
+                <TextView
+                    style="@style/M1FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/vs_audio_preset_label" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_audio_preset"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
                 <Spinner
                     android:id="@+id/sp_vs_audio_codec"
                     android:layout_width="match_parent"
@@ -258,6 +306,14 @@
                     android:id="@+id/sp_vs_audio_kbps"
                     android:layout_width="match_parent"
                     android:layout_height="48dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="4dp"
+                    android:text="@string/vs_audio_sample_rate_info"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tv_vs_lpcm_info"

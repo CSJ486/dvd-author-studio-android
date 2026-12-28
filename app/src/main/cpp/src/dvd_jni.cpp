@@ -78,6 +78,7 @@ dvdcore::VideoAudioCodec toAudioCodec(jint code) {
 dvdcore::ScanMode toScanMode(jint code) {
     if (code == 1) return dvdcore::ScanMode::INTERLACED_TFF;
     if (code == 2) return dvdcore::ScanMode::INTERLACED_BFF;
+    if (code == 3) return dvdcore::ScanMode::INTERLACEX2;
     return dvdcore::ScanMode::PROGRESSIVE;
 }
 
@@ -85,6 +86,17 @@ dvdcore::VideoFitMode toFitMode(jint code) {
     if (code == 1) return dvdcore::VideoFitMode::COVER;
     if (code == 2) return dvdcore::VideoFitMode::STRETCH;
     return dvdcore::VideoFitMode::PAD;
+}
+
+dvdcore::ResolutionProfile toResolutionProfile(jint code) {
+    if (code == 1) return dvdcore::ResolutionProfile::D1_704;
+    if (code == 2) return dvdcore::ResolutionProfile::HALF_D1;
+    if (code == 3) return dvdcore::ResolutionProfile::SIF;
+    return dvdcore::ResolutionProfile::FULL_D1;
+}
+
+dvdcore::RateControlMode toRateControlMode(jint code) {
+    return (code == 1) ? dvdcore::RateControlMode::CBR : dvdcore::RateControlMode::VBR;
 }
 
 }  // namespace
@@ -710,6 +722,125 @@ Java_com_example_nativebridge_DvdCore_nativeGenerateSubtitleSpumuxXmlEx(
         env->DeleteLocalRef(jPath);
     }
     return env->NewStringUTF(dvdcore::generateSubtitleSpumuxXml(toTvStd(tvStdCode), frames).c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_example_nativebridge_DvdCore_nativeBuildVideoFitFilterEx(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jint tvStdCode,
+    jint aspectCode,
+    jint fitModeCode,
+    jint resolutionProfileCode
+) {
+    return env->NewStringUTF(
+        dvdcore::buildVideoFitFilter(
+            toTvStd(tvStdCode),
+            toAspect(aspectCode),
+            toFitMode(fitModeCode),
+            toResolutionProfile(resolutionProfileCode)
+        ).c_str()
+    );
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_com_example_nativebridge_DvdCore_nativeBuildVideoTranscodeConfiguredArgs(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring inputPath,
+    jstring outputPath,
+    jint tvStdCode,
+    jint aspectCode,
+    jint fitModeCode,
+    jint resolutionProfileCode,
+    jint videoKbps,
+    jint rateControlCode,
+    jint minBitrateKbps,
+    jint maxBitrateKbps,
+    jint bufsizeKbps,
+    jint passNumber,
+    jstring passLogPrefix,
+    jboolean pulldown23976,
+    jboolean palSpeedup4Pct,
+    jboolean remuxCopy,
+    jstring chaptersCsv,
+    jdouble sourceFps,
+    jint scanModeCode,
+    jboolean deinterlace,
+    jboolean audioNormalize,
+    jintArray streamSourceIndices,
+    jintArray streamCodecCodes,
+    jintArray streamBitratesKbps,
+    jintArray streamChannels,
+    jintArray streamSourceChannels,
+    jintArray streamSampleRates,
+    jintArray streamDelaysMs,
+    jobjectArray streamLangs
+) {
+    dvdcore::TranscodePresetInput in;
+    in.inputPath = jstrToStd(env, inputPath);
+    in.outputPath = jstrToStd(env, outputPath);
+    in.standard = toTvStd(tvStdCode);
+    in.aspect = toAspect(aspectCode);
+    in.fitMode = toFitMode(fitModeCode);
+    in.resolutionProfile = toResolutionProfile(resolutionProfileCode);
+    in.videoKbps = videoKbps;
+    in.rateControl = toRateControlMode(rateControlCode);
+    in.minBitrateKbps = minBitrateKbps;
+    in.maxBitrateKbps = maxBitrateKbps;
+    in.bufsizeKbps = bufsizeKbps;
+    in.passNumber = passNumber;
+    in.passLogPrefix = jstrToStd(env, passLogPrefix);
+    in.sourceFps = static_cast<double>(sourceFps);
+    in.scanMode = toScanMode(scanModeCode);
+    in.deinterlace = (deinterlace == JNI_TRUE);
+    in.audioNormalize = (audioNormalize == JNI_TRUE);
+    in.pulldown23976 = (pulldown23976 == JNI_TRUE);
+    in.palSpeedup4Pct = (palSpeedup4Pct == JNI_TRUE);
+    in.remuxCopy = (remuxCopy == JNI_TRUE);
+    in.chaptersCommaSeparated = jstrToStd(env, chaptersCsv);
+
+    const jsize n = (streamCodecCodes != nullptr) ? env->GetArrayLength(streamCodecCodes) : 0;
+    if (n > 0) {
+        std::vector<jint> srcIdx(static_cast<size_t>(n), 0);
+        std::vector<jint> codecs(static_cast<size_t>(n), 0);
+        std::vector<jint> bitrates(static_cast<size_t>(n), 224);
+        std::vector<jint> chs(static_cast<size_t>(n), 2);
+        std::vector<jint> srcChs(static_cast<size_t>(n), 2);
+        std::vector<jint> srs(static_cast<size_t>(n), 48000);
+        std::vector<jint> delays(static_cast<size_t>(n), 0);
+        if (streamSourceIndices) env->GetIntArrayRegion(streamSourceIndices, 0, n, srcIdx.data());
+        env->GetIntArrayRegion(streamCodecCodes, 0, n, codecs.data());
+        if (streamBitratesKbps) env->GetIntArrayRegion(streamBitratesKbps, 0, n, bitrates.data());
+        if (streamChannels) env->GetIntArrayRegion(streamChannels, 0, n, chs.data());
+        if (streamSourceChannels) env->GetIntArrayRegion(streamSourceChannels, 0, n, srcChs.data());
+        if (streamSampleRates) env->GetIntArrayRegion(streamSampleRates, 0, n, srs.data());
+        if (streamDelaysMs) env->GetIntArrayRegion(streamDelaysMs, 0, n, delays.data());
+
+        for (jsize i = 0; i < n; ++i) {
+            dvdcore::AudioStreamPreset s;
+            s.sourceStreamIndex = srcIdx[static_cast<size_t>(i)];
+            s.codec = toAudioCodec(codecs[static_cast<size_t>(i)]);
+            s.bitrateKbps = bitrates[static_cast<size_t>(i)];
+            s.channels = chs[static_cast<size_t>(i)];
+            s.sourceChannels = srcChs[static_cast<size_t>(i)];
+            s.sampleRateHz = srs[static_cast<size_t>(i)];
+            s.delayMs = delays[static_cast<size_t>(i)];
+            if (streamLangs != nullptr && i < env->GetArrayLength(streamLangs)) {
+                auto jLang = static_cast<jstring>(env->GetObjectArrayElement(streamLangs, i));
+                s.language = jstrToStd(env, jLang);
+                env->DeleteLocalRef(jLang);
+            }
+            s.isDefault = (i == 0);
+            in.audioStreams.push_back(s);
+        }
+        in.audioCodec = in.audioStreams[0].codec;
+        in.audioKbps = in.audioStreams[0].bitrateKbps;
+        in.audioChannels = in.audioStreams[0].channels;
+        in.sourceAudioChannels = in.audioStreams[0].sourceChannels;
+    }
+
+    return vecToJStringArray(env, dvdcore::buildVideoTranscodeArgs(in));
 }
 
 }  // extern "C"

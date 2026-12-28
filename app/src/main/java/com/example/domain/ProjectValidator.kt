@@ -1,7 +1,9 @@
 package com.example.domain
 
 import com.example.nativebridge.DvdCore
+import com.example.nativebridge.FfmpegCapabilities
 import java.io.File
+import java.util.Locale
 
 data class ProjectValidationResult(
     val issues: List<ValidationIssue>,
@@ -17,17 +19,26 @@ data class ProjectValidationResult(
 
 /**
  * Comprehensive pre-authoring DVD validation covering source files, audio/subtitle tracks,
- * custom font files, chapter timestamps, aspect/fit modes, and disc capacity.
+ * custom font files, chapter timestamps, aspect/fit modes, rate control, interlacing,
+ * FFmpeg capabilities, and disc capacity (including menu & multi-audio overhead).
  */
 object ProjectValidator {
+
+    const val ESTIMATED_MENU_OVERHEAD_BYTES = 25L * 1024L * 1024L
 
     fun validate(
         project: DvdProject,
         availableEncoders: Set<String> = emptySet(),
         uriReadableCheck: (String) -> Boolean = { true },
-        fileExistsCheck: (String) -> Boolean = { path -> File(path).exists() }
+        fileExistsCheck: (String) -> Boolean = { path -> File(path).exists() },
+        capabilities: FfmpegCapabilities? = null
     ): ProjectValidationResult {
         val issues = mutableListOf<ValidationIssue>()
+        val encSet = capabilities?.encoders?.takeIf { it.isNotEmpty() } ?: availableEncoders
+        val filterSet = capabilities?.filters.orEmpty()
+        val tinterlaceModes = capabilities?.tinterlaceModes.orEmpty()
+        val defaults = project.videoDefaults
+
         val hasVideo = (project.mode != ProjectMode.DVD_AUDIO) ||
             (project.hybridVideoTs && project.videoTitles.isNotEmpty())
         val hasAudio = (project.mode != ProjectMode.DVD_VIDEO) ||
@@ -55,6 +66,53 @@ object ProjectValidator {
                 issues.add(ValidationIssue(ValidationSeverity.ERROR, "DVD-Video", "DVD-Video allows at most 99 titles (currently ${project.videoTitles.size})."))
             }
 
+            if (defaults.rateControlCode() == 1 && defaults.twoPass) {
+                issues.add(ValidationIssue(ValidationSeverity.INFO, "Rate Control", "2-Pass encoding applies only to VBR and will be ignored for CBR."))
+            }
+            if (!defaults.autoFitBitrate && defaults.videoBitrateKbps > 9800) {
+                issues.add(ValidationIssue(ValidationSeverity.ERROR, "Bitrate", "Target video bitrate (${defaults.videoBitrateKbps} kbps) exceeds DVD-Video 9800 kbps max."))
+            }
+            if (defaults.minBitrateKbps > 0 && !defaults.autoFitBitrate && defaults.minBitrateKbps > defaults.videoBitrateKbps) {
+                issues.add(ValidationIssue(ValidationSeverity.ERROR, "Bitrate", "Min video bitrate (${defaults.minBitrateKbps} kbps) cannot exceed target bitrate (${defaults.videoBitrateKbps} kbps)."))
+            }
+            if (defaults.maxBitrateKbps > 9800) {
+                issues.add(ValidationIssue(ValidationSeverity.ERROR, "Bitrate", "Max video bitrate (${defaults.maxBitrateKbps} kbps) exceeds DVD-Video 9800 kbps max."))
+            }
+            if (!defaults.autoFitBitrate && defaults.maxBitrateKbps < defaults.videoBitrateKbps) {
+                issues.add(ValidationIssue(ValidationSeverity.ERROR, "Bitrate", "Max video bitrate (${defaults.maxBitrateKbps} kbps) cannot be below target bitrate (${defaults.videoBitrateKbps} kbps)."))
+            }
+
+            val scanCode = defaults.scanModeCode()
+            if (filterSet.isNotEmpty()) {
+                if (defaults.audioNormalize && "loudnorm" !in filterSet) {
+                    issues.add(ValidationIssue(ValidationSeverity.WARNING, "FFmpeg", "Filter 'loudnorm' not reported by installed FFmpeg; loudness normalization may fail."))
+                }
+                if (scanCode in 1..3 && "tinterlace" !in filterSet) {
+                    issues.add(ValidationIssue(ValidationSeverity.ERROR, "FFmpeg", "Filter 'tinterlace' is not available in the installed FFmpeg binary."))
+                }
+                if (defaults.deinterlace && "bwdif" !in filterSet) {
+                    issues.add(ValidationIssue(ValidationSeverity.ERROR, "FFmpeg", "Filter 'bwdif' is not available in the installed FFmpeg binary."))
+                }
+            }
+            if (tinterlaceModes.isNotEmpty()) {
+                when (scanCode) {
+                    1 -> if ("interleave_top" !in tinterlaceModes) {
+                        issues.add(ValidationIssue(ValidationSeverity.ERROR, "Interlacing", "FFmpeg tinterlace does not support 'interleave_top' mode."))
+                    }
+                    2 -> if ("interleave_bottom" !in tinterlaceModes) {
+                        issues.add(ValidationIssue(ValidationSeverity.ERROR, "Interlacing", "FFmpeg tinterlace does not support 'interleave_bottom' mode."))
+                    }
+                    3 -> if ("interlacex2" !in tinterlaceModes) {
+                        issues.add(ValidationIssue(ValidationSeverity.ERROR, "Interlacing", "FFmpeg tinterlace does not support 'interlacex2' (tinterlace=6) mode."))
+                    }
+                }
+            }
+
+            val defaultAudioCode = defaults.audioCodecCode()
+            if ((defaultAudioCode == 1 || defaultAudioCode == 2) && defaults.audioChannelsInt() > 2) {
+                issues.add(ValidationIssue(ValidationSeverity.WARNING, "Default Audio", "${defaults.audioCodec} supports mono/stereo only on DVD-Video; channels will be clamped to 2.0."))
+            }
+
             project.videoTitles.forEachIndexed { idx, title ->
                 val label = "Title ${idx + 1} (${title.titleName})"
                 val sourceOk = (title.sourceUri.isNotBlank() && uriReadableCheck(title.sourceUri)) ||
@@ -62,8 +120,42 @@ object ProjectValidator {
                 if (!sourceOk) {
                     issues.add(ValidationIssue(ValidationSeverity.ERROR, label, "Source video file is missing or unreadable. Relink it before building."))
                 }
-                if (title.settings.effectiveFitMode() == VideoFitMode.STRETCH || project.videoDefaults.effectiveFitMode() == VideoFitMode.STRETCH) {
+                if (defaults.effectiveFitMode() == VideoFitMode.STRETCH) {
                     issues.add(ValidationIssue(ValidationSeverity.WARNING, label, "Fit Mode is set to Stretch (Scale Max), which may distort video proportions."))
+                }
+
+                // Interlacing checks using FFprobe metadata
+                if (scanCode in 1..3 && title.isSourceInterlaced && !defaults.deinterlace) {
+                    issues.add(
+                        ValidationIssue(
+                            ValidationSeverity.WARNING,
+                            label,
+                            "Source is already interlaced (field_order=${title.fieldOrder}); enable Deinterlace (bwdif) before re-interlacing to avoid double-interlacing."
+                        )
+                    )
+                }
+                if (scanCode == 3) {
+                    val effectiveInFps = if (defaults.deinterlace) title.fps * 2.0 else title.fps
+                    val doubled = effectiveInFps * 2.0
+                    val stdLimit = if (defaults.standard == TvStandard.PAL) 25.0 else 29.97
+                    val fmtDoubled = String.format(Locale.US, "%.2f", doubled)
+                    if (doubled > 61.0) {
+                        issues.add(
+                            ValidationIssue(
+                                ValidationSeverity.ERROR,
+                                label,
+                                "Double Frame Rate (tinterlace=6) would output $fmtDoubled fps, which exceeds DVD-Video hardware limits. Choose TFF/BFF interleave or Progressive."
+                            )
+                        )
+                    } else {
+                        issues.add(
+                            ValidationIssue(
+                                ValidationSeverity.WARNING,
+                                label,
+                                "Double Frame Rate (tinterlace=6) outputs $fmtDoubled fps (non-standard vs ${defaults.standard.name} $stdLimit fps). Some DVD players may reject it."
+                            )
+                        )
+                    }
                 }
 
                 // Multi-audio validation
@@ -83,7 +175,7 @@ object ProjectValidator {
                         3 -> "dca"
                         else -> "ac3"
                     }
-                    if (availableEncoders.isNotEmpty() && encoderName !in availableEncoders) {
+                    if (encSet.isNotEmpty() && encoderName !in encSet) {
                         issues.add(ValidationIssue(ValidationSeverity.ERROR, label, "Audio encoder '$encoderName' is not available in the installed FFmpeg binary."))
                     }
                     if (s.codecCode() == 3) {
@@ -92,17 +184,21 @@ object ProjectValidator {
                     if (s.codecCode() == 2 && s.channels > 2) {
                         issues.add(ValidationIssue(ValidationSeverity.WARNING, label, "Audio track ${sIdx + 1} LPCM supports mono/stereo; channels will be clamped to 2.0."))
                     }
+                    if (s.codecCode() == 1 && s.channels > 2) {
+                        issues.add(ValidationIssue(ValidationSeverity.WARNING, label, "Audio track ${sIdx + 1} MP2 supports mono/stereo on DVD-Video; channels will be clamped to 2.0."))
+                    }
                 }
 
-                // Per-title compliance
-                val primaryCodec = streams.firstOrNull()?.codecCode() ?: title.settings.audioCodecCode()
-                val primaryCh = streams.firstOrNull()?.channels ?: title.settings.audioChannelsInt()
+                // Per-title compliance using disc-level settings
+                val primaryCodec = streams.firstOrNull()?.codecCode() ?: defaultAudioCode
+                val primaryCh = streams.firstOrNull()?.channels ?: defaults.audioChannelsInt()
+                val effectiveVideoKbps = if (defaults.autoFitBitrate) title.settings.videoBitrateKbps else defaults.videoBitrateKbps
                 val comp = DvdCore.checkVideoCompliance(
-                    tvStdCode = project.videoDefaults.standard.code,
+                    tvStdCode = defaults.standard.code,
                     width = title.width,
                     height = title.height,
                     fps = title.fps,
-                    videoKbps = title.settings.videoBitrateKbps,
+                    videoKbps = effectiveVideoKbps,
                     audioCodecCode = primaryCodec,
                     audioSampleRateHz = streams.firstOrNull()?.sampleRateHz ?: 48000,
                     audioKbps = streamKbpsTotal.coerceAtLeast(128),
@@ -113,6 +209,16 @@ object ProjectValidator {
                 )
                 comp.errors.forEach { issues.add(ValidationIssue(ValidationSeverity.ERROR, label, it)) }
                 comp.warnings.forEach { issues.add(ValidationIssue(ValidationSeverity.WARNING, label, it)) }
+
+                if (defaults.rateControlCode() == 0 && defaults.maxBitrateKbps + streamKbpsTotal > 10080) {
+                    issues.add(
+                        ValidationIssue(
+                            ValidationSeverity.WARNING,
+                            label,
+                            "Peak video (${defaults.maxBitrateKbps} kbps) + all audio (${streamKbpsTotal} kbps) exceeds 10,080 kbps DVD mux ceiling."
+                        )
+                    )
+                }
 
                 // Chapter timestamp validation
                 val chaps = project.chapters.filter { it.titleId == title.id }
@@ -168,9 +274,12 @@ object ProjectValidator {
             }
         }
 
-        // Capacity estimate (approximate VBR)
+        // Capacity estimate (video + ALL audio streams + subtitles + menu + DVD-Audio zone)
         val totalVideoSec = project.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(1.0) }
-        val audioKbps = if (maxAudioKbpsSum > 0) maxAudioKbpsSum else project.videoDefaults.effectiveAudioBitrateKbps()
+        val audioKbps = if (maxAudioKbpsSum > 0) maxAudioKbpsSum else defaults.effectiveAudioBitrateKbps()
+        val menuOverheadBytes = if (hasVideo && project.menuConfig.enabled && project.menuConfig.buttons.isNotEmpty()) {
+            ESTIMATED_MENU_OVERHEAD_BYTES
+        } else 0L
         val extraAudioBytes = if (hasAudio) {
             project.audioTracks.sumOf { t ->
                 val bps = (t.sampleRateHz.toLong() * t.bitDepth.toLong() * t.channels.toLong())
@@ -184,16 +293,16 @@ object ProjectValidator {
             customBytes = project.customCapacityBytes,
             totalVideoSeconds = if (hasVideo) totalVideoSec else 0.0,
             audioKbps = if (hasVideo) audioKbps else 0,
-            subtitleKbps = if (project.subtitles.isNotEmpty()) 32 else 0,
-            extraAudioZoneBytes = extraAudioBytes,
-            manualVideoKbps = if (project.videoDefaults.autoFitBitrate) 0 else project.videoDefaults.videoBitrateKbps
+            subtitleKbps = if (project.subtitles.isNotEmpty()) project.subtitles.size.coerceAtMost(32) * 16 else 0,
+            extraAudioZoneBytes = extraAudioBytes + menuOverheadBytes,
+            manualVideoKbps = if (defaults.autoFitBitrate) 0 else defaults.videoBitrateKbps
         )
         if (!cap.fitsOnDisc) {
             issues.add(
                 ValidationIssue(
                     ValidationSeverity.WARNING,
                     "Disc Capacity",
-                    "Estimated size (${Formatters.formatBytes(cap.estimatedBytes)}) exceeds ${project.capacityPreset.label} (${Formatters.formatBytes(cap.discBytes)}). Estimate is approximate; lower bitrate or choose a larger disc."
+                    "Estimated size (${Formatters.formatBytes(cap.estimatedBytes)}) exceeds ${project.capacityPreset.label} (${Formatters.formatBytes(cap.discBytes)}). Estimate includes video, all audio, subtitles, and menu overhead; lower bitrate or choose a larger disc."
                 )
             )
         } else {
@@ -201,7 +310,7 @@ object ProjectValidator {
                 ValidationIssue(
                     ValidationSeverity.INFO,
                     "Disc Capacity",
-                    "Estimated size: ${Formatters.formatBytes(cap.estimatedBytes)} / ${Formatters.formatBytes(cap.discBytes)} (approximate estimate)."
+                    "Estimated size: ${Formatters.formatBytes(cap.estimatedBytes)} / ${Formatters.formatBytes(cap.discBytes)} (video + all audio + subs + menu estimate)."
                 )
             )
         }

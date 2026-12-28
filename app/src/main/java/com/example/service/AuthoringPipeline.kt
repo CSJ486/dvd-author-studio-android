@@ -118,8 +118,47 @@ class AuthoringPipeline(
         emit(2, "Checking environment & binaries", inventory.summaryLine(), logLine = "Tools: ${inventory.summaryLine()}", force = true)
 
         val safeName = initialProject.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVD_Project" }
-        val discOutDir = File(repository.outputDir, "${safeName}_DISC").apply { mkdirs() }
-        val isoFile = File(repository.outputDir, "$safeName.iso")
+        val hasVideo = (initialProject.mode != ProjectMode.DVD_AUDIO) ||
+            (initialProject.hybridVideoTs && initialProject.videoTitles.isNotEmpty())
+        val hasAudio = (initialProject.mode != ProjectMode.DVD_VIDEO) ||
+            (initialProject.hybridVideoTs && initialProject.audioTracks.isNotEmpty())
+
+        val totalVideoSec = initialProject.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(1.0) }
+        val maxAudioKbpsSum = if (initialProject.videoTitles.isNotEmpty()) {
+            initialProject.videoTitles.maxOf { title ->
+                val streams = title.audioStreams
+                if (streams.isNotEmpty()) {
+                    streams.sumOf { it.effectiveBitrateKbps() }
+                } else {
+                    initialProject.videoDefaults.effectiveAudioBitrateKbps()
+                }
+            }
+        } else {
+            initialProject.videoDefaults.effectiveAudioBitrateKbps()
+        }
+        val subtitleKbps = if (initialProject.subtitles.isNotEmpty()) {
+            initialProject.subtitles.size.coerceAtMost(32) * 16
+        } else {
+            0
+        }
+        val menuOverheadBytes = if (hasVideo && initialProject.menuConfig.enabled && initialProject.menuConfig.buttons.isNotEmpty()) {
+            ProjectValidator.ESTIMATED_MENU_OVERHEAD_BYTES
+        } else {
+            0L
+        }
+        val capEst = DvdCore.calculateCapacity(
+            initialProject.capacityPreset.coreCode,
+            initialProject.customCapacityBytes,
+            totalVideoSec.coerceAtLeast(1.0),
+            maxAudioKbpsSum,
+            subtitleKbps,
+            menuOverheadBytes,
+            if (initialProject.videoDefaults.autoFitBitrate) 0 else initialProject.videoDefaults.videoBitrateKbps
+        )
+        // Immutable encoding snapshot created once at job start so mid-build UI changes cannot drift settings.
+        val cfg = VideoEncodingConfig.snapshotFrom(initialProject, capEst.recommendedVideoKbps)
+        val keepFolder = cfg.outputMode != BuildOutputMode.ISO_IMAGE
+        val createIso = cfg.outputMode != BuildOutputMode.DISC_FOLDER
 
         val reuseWorkDir = resumeFromCheckpoint &&
             initialProject.checkpoint.workDirPath.isNotBlank() &&
@@ -129,6 +168,13 @@ class AuthoringPipeline(
         } else {
             File(repository.tempDir, "job_${safeName}_${System.currentTimeMillis()}").apply { mkdirs() }
         }
+        val discOutDir = if (keepFolder) {
+            File(repository.outputDir, "${safeName}_DISC").apply { mkdirs() }
+        } else {
+            File(workDir, "disc_stage").apply { mkdirs() }
+        }
+        val finalFolderPath = if (keepFolder) discOutDir.absolutePath else ""
+        val isoFile = File(repository.outputDir, "$safeName.iso")
         val completedSteps = if (reuseWorkDir) {
             initialProject.checkpoint.completedSteps.toMutableSet()
         } else {
@@ -138,8 +184,8 @@ class AuthoringPipeline(
         var checkpoint = BuildCheckpoint(
             workDirPath = workDir.absolutePath,
             completedSteps = completedSteps.toList(),
-            folderOutputPath = discOutDir.absolutePath,
-            isoOutputPath = if (initialProject.outputMode != BuildOutputMode.DISC_FOLDER) isoFile.absolutePath else "",
+            folderOutputPath = finalFolderPath,
+            isoOutputPath = if (createIso) isoFile.absolutePath else "",
             verifyAfterBuild = initialProject.verifyAfterBuild,
             lastUpdatedMs = System.currentTimeMillis()
         )
@@ -154,7 +200,25 @@ class AuthoringPipeline(
             onCheckpointSave(checkpoint)
         }
 
-        val spaceCheck = storage.checkFreeSpaceForBuild(repository.outputDir, initialProject.targetCapacityBytes())
+        emit(
+            3,
+            "Locked encoding profile",
+            "${cfg.standard.label} ${cfg.targetWidth}x${cfg.targetHeight} ${cfg.aspectRatio}",
+            finalFolderPath,
+            "",
+            logLine = "Snapshot: mode=${cfg.outputMode.label}, std=${cfg.standard.label}, " +
+                "profile=${cfg.resolutionProfile.label} (${cfg.targetWidth}x${cfg.targetHeight}), " +
+                "aspect=${cfg.aspectRatio}, fit=${cfg.fitMode.label}, " +
+                "rc=${cfg.rateControlMode}${if (cfg.twoPass) " 2-pass" else ""}, " +
+                "video=${cfg.targetVideoBitrateKbps}k (min=${cfg.minBitrateKbps}k, max=${cfg.maxBitrateKbps}k, buf=${cfg.bufsizeKbps}k), " +
+                "scan=${cfg.scanMode}, deint=${cfg.deinterlace}, pulldown=${cfg.pulldown23976}, " +
+                "palSpeedup=${cfg.palSpeedup4Pct}, loudnorm=${cfg.audioNormalize}, " +
+                "capacity=${cfg.capacityPreset.label} (${Formatters.formatBytes(cfg.capacityBytes)}), " +
+                "estimated=${Formatters.formatBytes(capEst.estimatedBytes)}",
+            force = true
+        )
+
+        val spaceCheck = storage.checkFreeSpaceForBuild(repository.outputDir, cfg.capacityBytes)
         if (!spaceCheck.hasMin) {
             throw IllegalStateException(spaceCheck.message)
         }
@@ -169,16 +233,12 @@ class AuthoringPipeline(
             )
         }
 
-        val hasVideo = (initialProject.mode != ProjectMode.DVD_AUDIO) ||
-            (initialProject.hybridVideoTs && initialProject.videoTitles.isNotEmpty())
-        val hasAudio = (initialProject.mode != ProjectMode.DVD_VIDEO) ||
-            (initialProject.hybridVideoTs && initialProject.audioTracks.isNotEmpty())
         if (!hasVideo && initialProject.audioTracks.isEmpty()) {
             throw IllegalStateException("DVD-Audio requires at least 1 audio track.")
         }
-        val tvStd = initialProject.videoDefaults.standard
+        val tvStd = cfg.standard
         val tvStdCode = tvStd.code
-        val aspectCode = initialProject.videoDefaults.aspectCode()
+        val aspectCode = cfg.aspectCode
 
         // DVD-Video Stage
         if (hasVideo) {
@@ -186,18 +246,14 @@ class AuthoringPipeline(
                 throw IllegalStateException("DVD-Video requires at least 1 title.")
             }
 
-            val totalVideoSec = initialProject.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(1.0) }
-            val capEst = DvdCore.calculateCapacity(
-                initialProject.capacityPreset.coreCode,
-                initialProject.customCapacityBytes,
-                totalVideoSec,
-                initialProject.videoDefaults.effectiveAudioBitrateKbps(),
-                if (initialProject.subtitles.isNotEmpty()) 32 else 0,
-                0L,
-                if (initialProject.videoDefaults.autoFitBitrate) 0 else initialProject.videoDefaults.videoBitrateKbps
-            )
             if (storage.isFat32Risk(capEst.estimatedBytes)) {
                 warnings.add("Estimated output (${Formatters.formatBytes(capEst.estimatedBytes)}) exceeds 4 GiB FAT32 single-file limit.")
+            }
+            if (!capEst.fitsOnDisc) {
+                warnings.add(
+                    "Estimated output (${Formatters.formatBytes(capEst.estimatedBytes)}) exceeds selected disc capacity " +
+                        "(${Formatters.formatBytes(cfg.capacityBytes)}). Lower video/audio bitrate or select a larger disc."
+                )
             }
 
             val stageDir = File(workDir, "video_stage").apply { mkdirs() }
@@ -247,12 +303,12 @@ class AuthoringPipeline(
                             VideoAudioStream(
                                 sourceStreamIndex = 0,
                                 originalCodec = title.sourceAudioCodec,
-                                language = title.settings.audioLanguage,
-                                codec = title.settings.audioCodec,
-                                channels = title.settings.audioChannelsInt(),
+                                language = title.settings.audioLanguage.ifBlank { initialProject.videoDefaults.audioLanguage },
+                                codec = cfg.audioCodec,
+                                channels = cfg.audioChannels,
                                 sourceChannels = 2,
-                                sampleRateHz = 48000,
-                                bitrateKbps = title.settings.effectiveAudioBitrateKbps(),
+                                sampleRateHz = cfg.audioSampleRateHz,
+                                bitrateKbps = cfg.audioBitrateKbps,
                                 delayMs = title.settings.audioDelayMs,
                                 isDefault = true
                             )
@@ -262,16 +318,25 @@ class AuthoringPipeline(
 
                 if (!completedSteps.contains(stepKey) || !mpgOut.exists()) {
                     val basePct = 8 + (idx * 45) / initialProject.videoTitles.size.coerceAtLeast(1)
-                    val titleBitrate = if (title.settings.autoFitBitrate) capEst.recommendedVideoKbps else title.settings.videoBitrateKbps
-                    val scanModeCode = title.settings.scanModeCode()
-                    val fitMode = title.settings.effectiveFitMode()
-                    val wantsFilter = (scanModeCode != 0) || title.settings.deinterlace || (fitMode != VideoFitMode.PAD)
+                    val titleBitrate = cfg.targetVideoBitrateKbps
+                    val scanModeCode = cfg.scanModeCode
+                    val fitMode = cfg.fitMode
+                    val wantsFilter = (scanModeCode != 0) || cfg.deinterlace || (fitMode != VideoFitMode.PAD) ||
+                        (cfg.resolutionProfile != ResolutionProfile.FULL_D1)
                     val needsProbeChannels = orderedStreams.any {
                         it.channels == 6 && (it.codecCode() == 0 || it.codecCode() == 3) && it.sourceChannels <= 2
                     }
-                    val probedMedia = if ((needsProbeChannels || title.detectedAudioStreams.isEmpty()) && srcFile != null) {
+                    val probedMedia = if ((needsProbeChannels || title.detectedAudioStreams.isEmpty() || title.fieldOrder.isBlank()) && srcFile != null) {
                         toolRunner.probeMediaFile(srcFile)
                     } else null
+                    val effectiveSourceFps = probedMedia?.fps?.takeIf { it > 0.0 } ?: title.fps
+                    val effectiveFieldOrder = probedMedia?.fieldOrder?.ifBlank { title.fieldOrder } ?: title.fieldOrder
+                    if (effectiveFieldOrder.isNotBlank() && effectiveFieldOrder != "progressive" && scanModeCode != 0 && !cfg.deinterlace) {
+                        warnings.add("Title $titleNum: source appears interlaced ($effectiveFieldOrder); enable Deinterlace before re-interlacing to avoid double-interlacing.")
+                    }
+                    if (scanModeCode == 3 && effectiveSourceFps > 30.5) {
+                        warnings.add("Title $titleNum: tinterlace=6 preserves source rate (${String.format(Locale.US, "%.2f", effectiveSourceFps)} fps) which exceeds standard DVD frame rate.")
+                    }
 
                     val streamPresets = orderedStreams.mapIndexed { sIdx, s ->
                         val detectedCh = probedMedia?.detectedAudioStreams
@@ -292,39 +357,199 @@ class AuthoringPipeline(
                         )
                     }
                     val hasDca = streamPresets.any { it.codecCode == 3 }
-                    val targetAspectRatio = initialProject.videoDefaults.aspectRatio.ifBlank { title.settings.aspectRatio }
-                    val targetAspectCode = if (targetAspectRatio.startsWith("4:3")) 1 else 0
-                    val targetAspectShort = if (targetAspectCode == 1) "4:3" else "16:9"
+                    val targetAspectShort = if (cfg.aspectCode == 1) "4:3" else "16:9"
                     val sourceMatchesAspect = title.sourceDar.isNotBlank() && title.sourceDar.startsWith(targetAspectShort)
-                    val canRemux = title.remuxEnabled && title.remuxCompatible &&
-                        sourceMatchesAspect &&
-                        !wantsFilter && streamPresets.size == 1 && !hasDca &&
-                        streamPresets.first().delayMs == 0
-
-                    val args = DvdCore.buildVideoTranscodeMultiAudioArgs(
-                        inputPath = srcFile!!.absolutePath,
-                        outputPath = mpgOut.absolutePath,
-                        tvStdCode = tvStdCode,
-                        aspectCode = targetAspectCode,
-                        fitModeCode = fitMode.code,
-                        videoKbps = titleBitrate,
-                        pulldown23976 = title.settings.pulldown23976,
-                        palSpeedup4Pct = title.settings.palSpeedup4Pct,
-                        remuxCopy = canRemux,
-                        chaptersCsv = forceKeysCsv,
-                        sourceFps = title.fps,
-                        scanModeCode = scanModeCode,
-                        deinterlace = title.settings.deinterlace,
-                        audioStreams = streamPresets
-                    )
-                    emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}", force = true)
-                    val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
-                        val blended = (basePct + (subPct * 40 / initialProject.videoTitles.size.coerceAtLeast(1)) / 100).coerceAtMost(54)
-                        emit(blended, "Title $titleNum: $status", title.fileName)
+                    val sourceMatchesStandard = when (cfg.standard) {
+                        TvStandard.PAL -> title.width == 720 && title.height == 576 && kotlin.math.abs(effectiveSourceFps - 25.0) < 0.25
+                        TvStandard.NTSC -> title.width == 720 && title.height == 480 &&
+                            (kotlin.math.abs(effectiveSourceFps - 29.97) < 0.25 || kotlin.math.abs(effectiveSourceFps - 30.0) < 0.25)
                     }
-                    if (res.cancelled) throw CancellationException("Cancelled")
-                    if (res.exitCode != 0 || !mpgOut.exists()) {
-                        throw IllegalStateException("FFmpeg failed on title ${title.titleName} (exit ${res.exitCode}): ${res.stderr.takeLast(400)}")
+                    val canRemux = cfg.preferRemux &&
+                        title.remuxEnabled &&
+                        title.remuxCompatible &&
+                        sourceMatchesStandard &&
+                        sourceMatchesAspect &&
+                        cfg.resolutionProfile == ResolutionProfile.FULL_D1 &&
+                        cfg.fitMode == VideoFitMode.PAD &&
+                        !wantsFilter &&
+                        !cfg.twoPass &&
+                        !cfg.audioNormalize &&
+                        streamPresets.size == 1 &&
+                        !hasDca &&
+                        streamPresets.first().delayMs == 0 &&
+                        !(cfg.standard == TvStandard.PAL && cfg.palSpeedup4Pct) &&
+                        !(cfg.standard == TvStandard.NTSC && cfg.pulldown23976)
+
+                    if (cfg.twoPass && !canRemux) {
+                        val passLogDir = File(stageDir, "passlog_${titleNum}_${System.currentTimeMillis()}").apply { mkdirs() }
+                        val passPrefix = File(passLogDir, "ffmpeg2pass").absolutePath
+                        try {
+                            val pass1Args = DvdCore.buildVideoTranscodeConfiguredArgs(
+                                inputPath = srcFile!!.absolutePath,
+                                outputPath = mpgOut.absolutePath,
+                                tvStdCode = tvStdCode,
+                                aspectCode = cfg.aspectCode,
+                                fitModeCode = fitMode.code,
+                                resolutionProfileCode = cfg.resolutionProfile.code,
+                                videoKbps = titleBitrate,
+                                rateControlCode = cfg.rateControlCode,
+                                minBitrateKbps = cfg.minBitrateKbps,
+                                maxBitrateKbps = cfg.maxBitrateKbps,
+                                bufsizeKbps = cfg.bufsizeKbps,
+                                passNumber = 1,
+                                passLogPrefix = passPrefix,
+                                pulldown23976 = cfg.pulldown23976,
+                                palSpeedup4Pct = cfg.palSpeedup4Pct,
+                                remuxCopy = false,
+                                chaptersCsv = forceKeysCsv,
+                                sourceFps = effectiveSourceFps,
+                                scanModeCode = scanModeCode,
+                                deinterlace = cfg.deinterlace,
+                                audioNormalize = cfg.audioNormalize,
+                                audioStreams = streamPresets
+                            )
+                            emit(
+                                basePct,
+                                "Encoding Title $titleNum/${initialProject.videoTitles.size} (Pass 1/2)",
+                                title.fileName,
+                                finalFolderPath,
+                                logLine = "ffmpeg [pass1] ${pass1Args.joinToString(" ")}",
+                                force = true
+                            )
+                            val res1 = toolRunner.runFfmpegWithProgress(pass1Args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
+                                val blended = (basePct + (subPct * 18 / initialProject.videoTitles.size.coerceAtLeast(1)) / 100).coerceAtMost(54)
+                                emit(blended, "Title $titleNum (Pass 1/2): $status", title.fileName, finalFolderPath)
+                            }
+                            if (res1.cancelled) throw CancellationException("Cancelled")
+                            if (res1.exitCode != 0) {
+                                throw IllegalStateException("FFmpeg 2-pass (Pass 1) failed on title ${title.titleName} (exit ${res1.exitCode}): ${res1.stderr.takeLast(400)}")
+                            }
+
+                            val pass2Args = DvdCore.buildVideoTranscodeConfiguredArgs(
+                                inputPath = srcFile.absolutePath,
+                                outputPath = mpgOut.absolutePath,
+                                tvStdCode = tvStdCode,
+                                aspectCode = cfg.aspectCode,
+                                fitModeCode = fitMode.code,
+                                resolutionProfileCode = cfg.resolutionProfile.code,
+                                videoKbps = titleBitrate,
+                                rateControlCode = cfg.rateControlCode,
+                                minBitrateKbps = cfg.minBitrateKbps,
+                                maxBitrateKbps = cfg.maxBitrateKbps,
+                                bufsizeKbps = cfg.bufsizeKbps,
+                                passNumber = 2,
+                                passLogPrefix = passPrefix,
+                                pulldown23976 = cfg.pulldown23976,
+                                palSpeedup4Pct = cfg.palSpeedup4Pct,
+                                remuxCopy = false,
+                                chaptersCsv = forceKeysCsv,
+                                sourceFps = effectiveSourceFps,
+                                scanModeCode = scanModeCode,
+                                deinterlace = cfg.deinterlace,
+                                audioNormalize = cfg.audioNormalize,
+                                audioStreams = streamPresets
+                            )
+                            emit(
+                                basePct,
+                                "Encoding Title $titleNum/${initialProject.videoTitles.size} (Pass 2/2)",
+                                title.fileName,
+                                finalFolderPath,
+                                logLine = "ffmpeg [pass2] ${pass2Args.joinToString(" ")}",
+                                force = true
+                            )
+                            val res2 = toolRunner.runFfmpegWithProgress(pass2Args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
+                                val titleSpan = 40 / initialProject.videoTitles.size.coerceAtLeast(1)
+                                val blended = (basePct + (titleSpan * 45) / 100 + (subPct * titleSpan * 55) / 10000).coerceAtMost(54)
+                                emit(blended, "Title $titleNum (Pass 2/2): $status", title.fileName, finalFolderPath)
+                            }
+                            if (res2.cancelled) throw CancellationException("Cancelled")
+                            if (res2.exitCode != 0 || !mpgOut.exists()) {
+                                throw IllegalStateException("FFmpeg 2-pass (Pass 2) failed on title ${title.titleName} (exit ${res2.exitCode}): ${res2.stderr.takeLast(400)}")
+                            }
+                        } finally {
+                            runCatching { passLogDir.deleteRecursively() }
+                        }
+                    } else {
+                        val args = DvdCore.buildVideoTranscodeConfiguredArgs(
+                            inputPath = srcFile!!.absolutePath,
+                            outputPath = mpgOut.absolutePath,
+                            tvStdCode = tvStdCode,
+                            aspectCode = cfg.aspectCode,
+                            fitModeCode = fitMode.code,
+                            resolutionProfileCode = cfg.resolutionProfile.code,
+                            videoKbps = titleBitrate,
+                            rateControlCode = cfg.rateControlCode,
+                            minBitrateKbps = cfg.minBitrateKbps,
+                            maxBitrateKbps = cfg.maxBitrateKbps,
+                            bufsizeKbps = cfg.bufsizeKbps,
+                            passNumber = 0,
+                            passLogPrefix = "",
+                            pulldown23976 = cfg.pulldown23976,
+                            palSpeedup4Pct = cfg.palSpeedup4Pct,
+                            remuxCopy = canRemux,
+                            chaptersCsv = forceKeysCsv,
+                            sourceFps = effectiveSourceFps,
+                            scanModeCode = scanModeCode,
+                            deinterlace = cfg.deinterlace,
+                            audioNormalize = cfg.audioNormalize,
+                            audioStreams = streamPresets
+                        )
+                        emit(
+                            basePct,
+                            if (canRemux) "Remuxing Title $titleNum/${initialProject.videoTitles.size}" else "Encoding Title $titleNum/${initialProject.videoTitles.size}",
+                            title.fileName,
+                            finalFolderPath,
+                            logLine = "ffmpeg ${args.joinToString(" ")}",
+                            force = true
+                        )
+                        val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
+                            val blended = (basePct + (subPct * 40 / initialProject.videoTitles.size.coerceAtLeast(1)) / 100).coerceAtMost(54)
+                            emit(blended, "Title $titleNum: $status", title.fileName, finalFolderPath)
+                        }
+                        if (res.cancelled) throw CancellationException("Cancelled")
+                        if (res.exitCode != 0 || !mpgOut.exists()) {
+                            throw IllegalStateException("FFmpeg failed on title ${title.titleName} (exit ${res.exitCode}): ${res.stderr.takeLast(400)}")
+                        }
+                    }
+
+                    // Post-encode FFprobe verification against locked VideoEncodingConfig
+                    val outProbe = toolRunner.probeMediaFile(mpgOut)
+                    if (outProbe.width > 0 && outProbe.height > 0) {
+                        val expectedDar = cfg.aspectRatio
+                        val expectedDarSlash = expectedDar.replace(':', '/')
+                        val darOk = outProbe.sourceDar.isBlank() ||
+                            outProbe.sourceDar.startsWith(expectedDar) ||
+                            outProbe.sourceDar.startsWith(expectedDarSlash)
+                        val dimOk = outProbe.width == cfg.targetWidth && outProbe.height == cfg.targetHeight
+                        val fpsOk = when (cfg.standard) {
+                            TvStandard.PAL -> kotlin.math.abs(outProbe.fps - 25.0) < 0.35
+                            TvStandard.NTSC -> kotlin.math.abs(outProbe.fps - 29.97) < 0.35 ||
+                                kotlin.math.abs(outProbe.fps - 30.0) < 0.35 ||
+                                (cfg.pulldown23976 && kotlin.math.abs(outProbe.fps - 23.976) < 0.35)
+                        }
+                        val audioSummary = outProbe.detectedAudioStreams.joinToString(", ") {
+                            "${it.codec} ${it.channels}ch ${it.sampleRateHz}Hz"
+                        }.ifBlank { "${outProbe.audioCodec} ${outProbe.audioChannels}ch" }
+                        emit(
+                            (basePct + 1).coerceAtMost(55),
+                            "Verified Title $titleNum output",
+                            mpgOut.name,
+                            finalFolderPath,
+                            logLine = "ffprobe[out] ${mpgOut.name}: ${outProbe.videoCodec} ${outProbe.width}x${outProbe.height} " +
+                                "fps=${String.format(Locale.US, "%.3f", outProbe.fps)} r=${outProbe.rFrameRate} avg=${outProbe.avgFrameRate} " +
+                                "field=${outProbe.fieldOrder.ifBlank { "unknown" }} sar=${outProbe.sourceSar} dar=${outProbe.sourceDar} " +
+                                "audio=[$audioSummary] size=${Formatters.formatBytes(mpgOut.length())}",
+                            force = true
+                        )
+                        if (!dimOk) {
+                            warnings.add("Title $titleNum output size ${outProbe.width}x${outProbe.height} differs from target ${cfg.targetWidth}x${cfg.targetHeight}.")
+                        }
+                        if (!darOk) {
+                            warnings.add("Title $titleNum output DAR '${outProbe.sourceDar}' differs from target $expectedDar.")
+                        }
+                        if (!fpsOk && outProbe.fps > 0.0) {
+                            warnings.add("Title $titleNum output fps ${String.format(Locale.US, "%.2f", outProbe.fps)} differs from ${cfg.standard.label} target.")
+                        }
                     }
                     markDone(stepKey)
                 }
@@ -351,13 +576,12 @@ class AuthoringPipeline(
                                 warnings.add("Title $titleNum subtitle '${subTrack.trackName.ifBlank { subTrack.fileName }}': custom font missing; fell back to default sans-serif.")
                             }
                             val shiftedCues = SrtAssParser.applySyncOffset(subTrack.cues, subTrack.syncOffsetMs)
-                            val subAspect = initialProject.videoDefaults.aspectRatio.ifBlank { title.settings.aspectRatio }
                             val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(
                                 cues = shiftedCues,
                                 standard = tvStd,
                                 style = subTrack.style,
                                 outDir = subDir,
-                                aspectRatio = subAspect,
+                                aspectRatio = cfg.aspectRatio,
                                 forceDisplay = subTrack.isForced
                             )
                             val spuXmlFile = File(subDir, "spumux.xml")
@@ -366,6 +590,7 @@ class AuthoringPipeline(
                                 56,
                                 "Muxing subtitle ${sIdx + 1}/${titleSubs.size} into Title $titleNum",
                                 subTrack.trackName.ifBlank { subTrack.fileName },
+                                finalFolderPath,
                                 logLine = "spumux -P${if (sIdx > 0) " -s $sIdx" else ""} subtitles for title $titleNum (${DvdLanguages.displayNameFor(subTrack.language)})",
                                 force = true
                             )
@@ -496,7 +721,7 @@ class AuthoringPipeline(
                     destDir = discOutDir.absolutePath,
                     tvStdCode = tvStdCode,
                     aspectCode = aspectCode,
-                    audioCodecCode = initialProject.videoDefaults.audioCodecCode(),
+                    audioCodecCode = cfg.audioCodecCode,
                     menuMpgPath = if (useMenu) menuMpgWithButtons.absolutePath else "",
                     titles = finalVobPaths,
                     buttons = menuButtonsForXml
@@ -761,7 +986,7 @@ class AuthoringPipeline(
 
         // ISO Creation Stage via mkisofs
         var finalIsoPath = ""
-        if (initialProject.outputMode != BuildOutputMode.DISC_FOLDER) {
+        if (createIso) {
             val isoKey = "mkisofs_iso"
             if (!completedSteps.contains(isoKey) || !isoFile.exists() || isoFile.length() <= 0L) {
                 DvdIsoSupport.normalizeDiscCasing(discOutDir)
@@ -788,7 +1013,7 @@ class AuthoringPipeline(
                         86,
                         "Creating UDF/ISO image with mkisofs",
                         isoFile.name,
-                        discOutDir.absolutePath,
+                        finalFolderPath,
                         isoFile.absolutePath,
                         "mkisofs ${args.joinToString(" ")}",
                         force = true
@@ -798,7 +1023,7 @@ class AuthoringPipeline(
                         if (m != null) {
                             val fPct = m.groupValues[1].toFloatOrNull() ?: 0f
                             val scaled = (86 + (fPct * 0.11f).toInt()).coerceIn(86, 97)
-                            emit(scaled, "mkisofs: ${m.groupValues[1]}% done", isoFile.name, discOutDir.absolutePath, isoFile.absolutePath)
+                            emit(scaled, "mkisofs: ${m.groupValues[1]}% done", isoFile.name, finalFolderPath, isoFile.absolutePath)
                         } else {
                             synchronized(logs) {
                                 logs.add(line)
@@ -820,7 +1045,7 @@ class AuthoringPipeline(
                         86,
                         "Retrying mkisofs with relative disc root",
                         isoFile.name,
-                        discOutDir.absolutePath,
+                        finalFolderPath,
                         isoFile.absolutePath,
                         "Retrying mkisofs from ${discOutDir.absolutePath} with '.'",
                         force = true
@@ -841,12 +1066,14 @@ class AuthoringPipeline(
                 markDone(isoKey)
             }
             finalIsoPath = isoFile.absolutePath
+        } else {
+            logs.add("Output mode is '${cfg.outputMode.label}'; skipping mkisofs ISO creation.")
         }
 
         // Verification stage
         val verifyNotes = mutableListOf<String>()
         if (initialProject.verifyAfterBuild) {
-            emit(98, "Verifying disc structure & ISO-9660/UDF headers", discOutDir.name, discOutDir.absolutePath, finalIsoPath)
+            emit(98, "Verifying disc structure & ISO-9660/UDF headers", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath)
             val layout = DvdIsoSupport.inspectDiscLayout(discOutDir)
             if (hasVideo) {
                 val ifo = File(discOutDir, "VIDEO_TS/VIDEO_TS.IFO")
@@ -862,7 +1089,7 @@ class AuthoringPipeline(
                 val ifo = File(discOutDir, "AUDIO_TS/AUDIO_TS.IFO")
                 verifyNotes.add(if (layout.audioTsComplete) "AUDIO_TS/AUDIO_TS.IFO verified (${ifo.length()} B)" else "Warning: AUDIO_TS.IFO missing")
             }
-            if (finalIsoPath.isNotEmpty() && isoFile.exists()) {
+            if (createIso && finalIsoPath.isNotEmpty() && isoFile.exists()) {
                 val isoRes = ToolRunner.verifyIsoImage(isoFile)
                 verifyNotes.addAll(isoRes.details)
                 if (!isoRes.valid) {
@@ -871,17 +1098,35 @@ class AuthoringPipeline(
             }
         }
 
+        // Measure actual sizes BEFORE deleting temp staging (disc_stage for ISO_IMAGE)
+        val folderSize = if (keepFolder) repository.getFolderSizeBytes(discOutDir) else 0L
+        val isoSize = if (createIso && finalIsoPath.isNotEmpty() && isoFile.exists()) isoFile.length() else 0L
+        val totalOutputBytes = when {
+            createIso && !keepFolder -> isoSize
+            !createIso && keepFolder -> folderSize
+            else -> isoSize.takeIf { it > 0L } ?: folderSize
+        }
+        val sizeSummary = buildString {
+            append("Estimated size: ${Formatters.formatBytes(capEst.estimatedBytes)} | Actual output: ")
+            when {
+                keepFolder && createIso -> append("Folder ${Formatters.formatBytes(folderSize)}, ISO ${Formatters.formatBytes(isoSize)}")
+                createIso -> append("ISO ${Formatters.formatBytes(isoSize)} (temp stage removed)")
+                else -> append("Folder ${Formatters.formatBytes(folderSize)} (no ISO created)")
+            }
+        }
+        verifyNotes.add(sizeSummary)
+
         // Optional automatic export to user-selected SAF content:// output folder
         var safDestinationSummary = ""
         val safUriStr = initialProject.outputFolderUri
         if (safUriStr.startsWith("content://")) {
-            emit(99, "Saving output to SAF folder", discOutDir.name, discOutDir.absolutePath, finalIsoPath)
+            emit(99, "Saving output to SAF folder", if (createIso) isoFile.name else discOutDir.name, finalFolderPath, finalIsoPath)
             val treeUri = Uri.parse(safUriStr)
             if (!storage.hasTreeUriWritePermission(safUriStr)) {
                 warnings.add("SAF output folder permission missing or revoked; local build saved in ${repository.outputDir.absolutePath}.")
             } else {
                 val savedParts = mutableListOf<String>()
-                if (initialProject.outputMode != BuildOutputMode.ISO_IMAGE) {
+                if (keepFolder) {
                     val (copiedCount, subUri) = storage.exportFolderToSubfolderInTreeUri(discOutDir, treeUri, discOutDir.name)
                     if (copiedCount > 0 && subUri != null) {
                         savedParts.add(subUri)
@@ -890,7 +1135,7 @@ class AuthoringPipeline(
                         warnings.add("Failed to copy disc folder to SAF output location; local copy kept at ${discOutDir.absolutePath}.")
                     }
                 }
-                if (initialProject.outputMode != BuildOutputMode.DISC_FOLDER && finalIsoPath.isNotEmpty() && isoFile.exists()) {
+                if (createIso && finalIsoPath.isNotEmpty() && isoFile.exists()) {
                     val isoUri = storage.exportFileToTreeUri(isoFile, treeUri, isoFile.name, "application/octet-stream")
                     if (isoUri != null) {
                         savedParts.add(isoUri.toString())
@@ -903,22 +1148,22 @@ class AuthoringPipeline(
             }
         }
 
-        val folderSize = repository.getFolderSizeBytes(discOutDir)
-        val totalOutputBytes = if (finalIsoPath.isNotEmpty() && isoFile.exists()) isoFile.length() else folderSize
-        // Clean up temporary intermediate staging once authoring completes cleanly
+        // Clean up temporary intermediate staging (including disc_stage when ISO_IMAGE is selected)
         runCatching { workDir.deleteRecursively() }
         onCheckpointSave(
             checkpoint.copy(
                 workDirPath = "",
                 completedSteps = emptyList(),
+                folderOutputPath = finalFolderPath,
+                isoOutputPath = finalIsoPath,
                 lastUpdatedMs = System.currentTimeMillis()
             )
         )
         repository.appendBuildHistory(
             BuildHistoryItem(
                 projectName = initialProject.name,
-                outputType = initialProject.outputMode.label,
-                outputPath = safDestinationSummary.ifBlank { if (finalIsoPath.isNotEmpty()) finalIsoPath else discOutDir.absolutePath },
+                outputType = cfg.outputMode.label,
+                outputPath = safDestinationSummary.ifBlank { if (createIso && finalIsoPath.isNotEmpty()) finalIsoPath else finalFolderPath },
                 sizeBytes = totalOutputBytes,
                 success = true,
                 note = verifyNotes.firstOrNull() ?: "Authoring completed cleanly",
@@ -930,14 +1175,14 @@ class AuthoringPipeline(
             status = JobStatus.COMPLETED,
             taskName = "${initialProject.mode.label}: ${initialProject.name}",
             stageLabel = verifyNotes.firstOrNull() ?: "Build complete",
-            currentFile = if (finalIsoPath.isNotEmpty()) isoFile.name else discOutDir.name,
+            currentFile = if (createIso && finalIsoPath.isNotEmpty()) isoFile.name else discOutDir.name,
             progressPercent = 100,
             elapsedMs = System.currentTimeMillis() - startMs,
             etaMs = 0L,
             warnings = warnings + verifyNotes,
             errors = emptyList(),
             logLines = logs + verifyNotes,
-            folderOutputPath = discOutDir.absolutePath,
+            folderOutputPath = finalFolderPath,
             isoOutputPath = finalIsoPath,
             canResume = false
         )

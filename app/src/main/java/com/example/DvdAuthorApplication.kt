@@ -311,12 +311,13 @@ class AppContainer(private val appContext: Context) {
     }
 
     suspend fun validateCurrentProject(): ProjectValidationResult = withContext(Dispatchers.IO) {
-        val encoders = toolRunner.detectAvailableEncoders()
+        val caps = toolRunner.detectCapabilities()
         ProjectValidator.validate(
             project = _project.value,
-            availableEncoders = encoders,
+            availableEncoders = caps.encoders,
             uriReadableCheck = { uri -> storage.isUriReadable(uri) },
-            fileExistsCheck = { path -> File(path).exists() }
+            fileExistsCheck = { path -> File(path).exists() },
+            capabilities = caps
         )
     }
 

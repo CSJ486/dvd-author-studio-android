@@ -11,8 +11,10 @@ enum class AspectRatio { RATIO_16_9 = 0, RATIO_4_3 = 1 };
 enum class DiscCapacity { DVD_5 = 0, DVD_9 = 1, CUSTOM = 2 };
 enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2, DCA = 3 };
 enum class DvdaAudioCodec { LPCM = 0, MLP = 1 };
-enum class ScanMode { PROGRESSIVE = 0, INTERLACED_TFF = 1, INTERLACED_BFF = 2 };
+enum class ScanMode { PROGRESSIVE = 0, INTERLACED_TFF = 1, INTERLACED_BFF = 2, INTERLACEX2 = 3 };
 enum class VideoFitMode { PAD = 0, COVER = 1, STRETCH = 2 };
+enum class ResolutionProfile { FULL_D1 = 0, D1_704 = 1, HALF_D1 = 2, SIF = 3 };
+enum class RateControlMode { VBR = 0, CBR = 1 };
 
 struct AudioStreamPreset {
     int sourceStreamIndex = 0;
@@ -91,6 +93,14 @@ struct TranscodePresetInput {
     bool remuxCopy = false;
     std::string chaptersCommaSeparated;
     VideoFitMode fitMode = VideoFitMode::PAD;
+    ResolutionProfile resolutionProfile = ResolutionProfile::FULL_D1;
+    RateControlMode rateControl = RateControlMode::VBR;
+    int minBitrateKbps = 0;
+    int maxBitrateKbps = 9000;
+    int bufsizeKbps = 1835;
+    int passNumber = 0;  // 0 = single-pass, 1 = pass 1 analysis, 2 = pass 2 final
+    std::string passLogPrefix;
+    bool audioNormalize = false;
     std::vector<AudioStreamPreset> audioStreams;
 };
 
@@ -154,7 +164,12 @@ std::string buildChaptersCsv(const std::vector<ChapterMarker>& markers);
 std::string buildForceKeyFramesExpr(const std::vector<ChapterMarker>& markers);
 
 // FFmpeg argument list builders
-std::string buildVideoFitFilter(TvStandard standard, AspectRatio aspect, VideoFitMode fitMode);
+std::string buildVideoFitFilter(
+    TvStandard standard,
+    AspectRatio aspect,
+    VideoFitMode fitMode,
+    ResolutionProfile resolutionProfile = ResolutionProfile::FULL_D1
+);
 std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& input);
 std::vector<std::string> buildDvdaWavConvertArgs(
     const std::string& inputPath,

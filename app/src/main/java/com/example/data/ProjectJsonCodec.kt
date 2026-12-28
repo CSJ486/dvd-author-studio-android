@@ -43,6 +43,9 @@ object ProjectJsonCodec {
                 put("width", t.width)
                 put("height", t.height)
                 put("fps", t.fps)
+                put("avgFps", t.avgFps)
+                put("fieldOrder", t.fieldOrder)
+                put("timeBase", t.timeBase)
                 put("sourceSar", t.sourceSar)
                 put("sourceDar", t.sourceDar)
                 put("bitrateKbps", t.bitrateKbps)
@@ -311,6 +314,9 @@ object ProjectJsonCodec {
                         width = o.optInt("width", 0),
                         height = o.optInt("height", 0),
                         fps = o.optDouble("fps", 29.97),
+                        avgFps = o.optDouble("avgFps", 0.0),
+                        fieldOrder = o.optString("fieldOrder"),
+                        timeBase = o.optString("timeBase"),
                         sourceSar = o.optString("sourceSar"),
                         sourceDar = o.optString("sourceDar"),
                         bitrateKbps = o.optInt("bitrateKbps", 0),
@@ -538,10 +544,12 @@ object ProjectJsonCodec {
         put("aspectRatio", s.aspectRatio)
         put("resolutionProfile", s.resolutionProfile.name)
         put("videoBitrateKbps", s.videoBitrateKbps)
+        put("minBitrateKbps", s.minBitrateKbps)
         put("autoFitBitrate", s.autoFitBitrate)
         put("rateControlMode", s.rateControlMode)
         put("twoPass", s.twoPass)
         put("maxBitrateKbps", s.maxBitrateKbps)
+        put("bufsizeKbps", s.bufsizeKbps)
         put("gopSize", s.gopSize)
         put("profileLevel", s.profileLevel)
         put("pixelFormat", s.pixelFormat)
@@ -555,6 +563,7 @@ object ProjectJsonCodec {
         put("preferRemux", s.preferRemux)
         put("cropEnabled", s.cropEnabled)
         put("padEnabled", s.padEnabled)
+        put("audioPreset", s.audioPreset)
         put("audioCodec", s.audioCodec)
         put("audioChannelLayout", s.audioChannelLayout)
         put("audioBitrateKbps", s.audioBitrateKbps)
@@ -580,10 +589,12 @@ object ProjectJsonCodec {
             resolutionProfile = runCatching { ResolutionProfile.valueOf(o.optString("resolutionProfile")) }
                 .getOrDefault(ResolutionProfile.FULL_D1),
             videoBitrateKbps = o.optInt("videoBitrateKbps", 4500),
+            minBitrateKbps = o.optInt("minBitrateKbps", 0),
             autoFitBitrate = o.optBoolean("autoFitBitrate", true),
             rateControlMode = o.optString("rateControlMode", "VBR"),
             twoPass = o.optBoolean("twoPass", false),
             maxBitrateKbps = o.optInt("maxBitrateKbps", 9000),
+            bufsizeKbps = o.optInt("bufsizeKbps", 1835),
             gopSize = o.optInt("gopSize", 15),
             profileLevel = o.optString("profileLevel", "MP@ML"),
             pixelFormat = o.optString("pixelFormat", "yuv420p"),
@@ -597,7 +608,8 @@ object ProjectJsonCodec {
             preferRemux = o.optBoolean("preferRemux", true),
             cropEnabled = o.optBoolean("cropEnabled", false),
             padEnabled = o.optBoolean("padEnabled", true),
-            audioCodec = o.optString("audioCodec", "AC-3"),
+            audioPreset = o.optString("audioPreset", VideoAudioPreset.CUSTOM.name),
+            audioCodec = o.optString("audioCodec", "AC-3 (Dolby Digital)"),
             audioChannelLayout = o.optString("audioChannelLayout", "Stereo (2.0)"),
             audioBitrateKbps = o.optInt("audioBitrateKbps", 224),
             audioSampleRateHz = o.optInt("audioSampleRateHz", 48000),

@@ -51,11 +51,37 @@ enum class BuildOutputMode(val label: String) {
     BOTH("Disc Folder + ISO")
 }
 
-enum class ResolutionProfile(val label: String, val ntscW: Int, val ntscH: Int, val palW: Int, val palH: Int) {
-    FULL_D1("Full D1 (720)", 720, 480, 720, 576),
-    D1_704("704-wide D1", 704, 480, 704, 576),
-    HALF_D1("Half D1 (352)", 352, 480, 352, 576),
-    SIF("SIF (352×240/288)", 352, 240, 352, 288)
+enum class ResolutionProfile(
+    val code: Int,
+    val label: String,
+    val ntscW: Int,
+    val ntscH: Int,
+    val palW: Int,
+    val palH: Int
+) {
+    FULL_D1(0, "Full D1 (720)", 720, 480, 720, 576),
+    D1_704(1, "704-wide D1", 704, 480, 704, 576),
+    HALF_D1(2, "Half D1 (352)", 352, 480, 352, 576),
+    SIF(3, "SIF (352×240/288)", 352, 240, 352, 288);
+
+    fun widthFor(std: TvStandard): Int = if (std == TvStandard.PAL) palW else ntscW
+    fun heightFor(std: TvStandard): Int = if (std == TvStandard.PAL) palH else ntscH
+}
+
+enum class VideoAudioPreset(
+    val label: String,
+    val codec: VideoAudioCodecOption,
+    val channelLayout: String,
+    val bitrateKbps: Int,
+    val description: String
+) {
+    STANDARD_AC3_STEREO("Standard Stereo (AC-3 224k)", VideoAudioCodecOption.AC3, "Stereo (2.0)", 224, "Best player compatibility, 48 kHz AC-3 2.0"),
+    CINEMA_AC3_51("Cinema Surround (AC-3 5.1 384k)", VideoAudioCodecOption.AC3, "Surround (5.1)", 384, "Balanced Dolby Digital 5.1 surround"),
+    MAX_AC3_51("Max Quality AC-3 (5.1 448k)", VideoAudioCodecOption.AC3, "Surround (5.1)", 448, "Maximum DVD-Video AC-3 bitrate"),
+    BROADCAST_MP2("Legacy Broadcast (MP2 224k)", VideoAudioCodecOption.MP2, "Stereo (2.0)", 224, "PAL-friendly MPEG-1 Layer II stereo"),
+    UNCOMPRESSED_LPCM("Uncompressed PCM (LPCM 16-bit)", VideoAudioCodecOption.LPCM, "Stereo (2.0)", 1536, "Lossless 48 kHz 16-bit stereo (1536 kbps)"),
+    DTS_SURROUND("DTS Surround (DCA 5.1 768k)", VideoAudioCodecOption.DCA, "Surround (5.1)", 768, "Experimental FFmpeg DCA encoder (-strict -2)"),
+    CUSTOM("Custom Audio Settings", VideoAudioCodecOption.AC3, "Stereo (2.0)", 224, "Configure codec, channels, and bitrate manually")
 }
 
 enum class VideoFitMode(val code: Int, val label: String, val description: String) {
@@ -89,10 +115,12 @@ data class VideoConversionSettings(
     val aspectRatio: String = "16:9",
     val resolutionProfile: ResolutionProfile = ResolutionProfile.FULL_D1,
     val videoBitrateKbps: Int = 4500,
+    val minBitrateKbps: Int = 0,
     val autoFitBitrate: Boolean = true,
     val rateControlMode: String = "VBR",
     val twoPass: Boolean = false,
     val maxBitrateKbps: Int = 9000,
+    val bufsizeKbps: Int = 1835,
     val gopSize: Int = 15,
     val profileLevel: String = "MP@ML",
     val pixelFormat: String = "yuv420p",
@@ -106,7 +134,8 @@ data class VideoConversionSettings(
     val preferRemux: Boolean = true,
     val cropEnabled: Boolean = false,
     val padEnabled: Boolean = true,
-    val audioCodec: String = "AC-3",
+    val audioPreset: String = VideoAudioPreset.STANDARD_AC3_STEREO.name,
+    val audioCodec: String = "AC-3 (Dolby Digital)",
     val audioChannelLayout: String = "Stereo (2.0)",
     val audioBitrateKbps: Int = 224,
     val audioSampleRateHz: Int = 48000,
@@ -116,6 +145,7 @@ data class VideoConversionSettings(
     val presetName: String = "Standard DVD"
 ) {
     fun aspectCode(): Int = if (aspectRatio.startsWith("4:3")) 1 else 0
+    fun rateControlCode(): Int = if (rateControlMode.equals("CBR", ignoreCase = true)) 1 else 0
     fun effectiveFitMode(): VideoFitMode = when {
         scalingMode.contains("Cover", ignoreCase = true) || scalingMode.contains("Crop", ignoreCase = true) -> VideoFitMode.COVER
         scalingMode.contains("Stretch", ignoreCase = true) || scalingMode.contains("Scale Max", ignoreCase = true) -> VideoFitMode.STRETCH
@@ -139,9 +169,99 @@ data class VideoConversionSettings(
         audioBitrateKbps
     }
     fun scanModeCode(): Int = when {
+        scanMode.contains("Double", ignoreCase = true) || scanMode.contains("tinterlace=6", ignoreCase = true) || scanMode.contains("interlacex2", ignoreCase = true) -> 3
         scanMode.contains("TFF", ignoreCase = true) -> 1
         scanMode.contains("BFF", ignoreCase = true) -> 2
         else -> 0
+    }
+    fun effectiveFrameRateLabel(): String = when {
+        standard == TvStandard.PAL -> "25 fps (PAL)"
+        pulldown23976 && scanModeCode() == 0 -> "23.976 fps (NTSC Film)"
+        else -> "29.97 fps (NTSC)"
+    }
+}
+
+/**
+ * Immutable encoding configuration snapshot created once at the start of a conversion job
+ * so changing UI settings mid-build never alters an active encode or reverts to stale defaults.
+ */
+data class VideoEncodingConfig(
+    val standard: TvStandard,
+    val aspectRatio: String,
+    val aspectCode: Int,
+    val resolutionProfile: ResolutionProfile,
+    val targetWidth: Int,
+    val targetHeight: Int,
+    val fitMode: VideoFitMode,
+    val autoFitBitrate: Boolean,
+    val targetVideoBitrateKbps: Int,
+    val minBitrateKbps: Int,
+    val maxBitrateKbps: Int,
+    val bufsizeKbps: Int,
+    val rateControlMode: String,
+    val rateControlCode: Int,
+    val twoPass: Boolean,
+    val scanMode: String,
+    val scanModeCode: Int,
+    val deinterlace: Boolean,
+    val pulldown23976: Boolean,
+    val palSpeedup4Pct: Boolean,
+    val preferRemux: Boolean,
+    val audioCodec: String,
+    val audioCodecCode: Int,
+    val audioChannelLayout: String,
+    val audioChannels: Int,
+    val audioBitrateKbps: Int,
+    val audioSampleRateHz: Int,
+    val audioNormalize: Boolean,
+    val outputMode: BuildOutputMode,
+    val capacityPreset: DiscCapacityPreset,
+    val capacityBytes: Long
+) {
+    companion object {
+        fun snapshotFrom(project: DvdProject, recommendedVideoKbps: Int): VideoEncodingConfig {
+            val d = project.videoDefaults
+            val std = d.standard
+            val aspect = if (d.aspectCode() == 1) "4:3" else "16:9"
+            val rcCode = d.rateControlCode()
+            val targetKbps = if (d.autoFitBitrate) recommendedVideoKbps else d.videoBitrateKbps
+            val clampedTarget = targetKbps.coerceIn(1500, 9000)
+            val clampedMax = if (rcCode == 1) clampedTarget else d.maxBitrateKbps.coerceIn(clampedTarget, 9800)
+            val clampedMin = if (rcCode == 1) clampedTarget else d.minBitrateKbps.coerceIn(0, clampedTarget)
+            return VideoEncodingConfig(
+                standard = std,
+                aspectRatio = aspect,
+                aspectCode = d.aspectCode(),
+                resolutionProfile = d.resolutionProfile,
+                targetWidth = d.resolutionProfile.widthFor(std),
+                targetHeight = d.resolutionProfile.heightFor(std),
+                fitMode = d.effectiveFitMode(),
+                autoFitBitrate = d.autoFitBitrate,
+                targetVideoBitrateKbps = clampedTarget,
+                minBitrateKbps = clampedMin,
+                maxBitrateKbps = clampedMax,
+                bufsizeKbps = d.bufsizeKbps.coerceIn(512, 4096),
+                rateControlMode = if (rcCode == 1) "CBR" else "VBR",
+                rateControlCode = rcCode,
+                twoPass = (rcCode == 0) && d.twoPass,
+                scanMode = d.scanMode,
+                scanModeCode = d.scanModeCode(),
+                deinterlace = d.deinterlace,
+                pulldown23976 = (std == TvStandard.NTSC) && d.pulldown23976,
+                palSpeedup4Pct = (std == TvStandard.PAL) && d.palSpeedup4Pct,
+                preferRemux = d.preferRemux,
+                audioCodec = d.audioCodec,
+                audioCodecCode = d.audioCodecCode(),
+                audioChannelLayout = d.audioChannelLayout,
+                audioChannels = d.audioChannelsInt(),
+                audioBitrateKbps = d.effectiveAudioBitrateKbps(),
+                audioSampleRateHz = 48000,
+                audioNormalize = d.audioNormalize,
+                outputMode = project.outputMode,
+                capacityPreset = project.capacityPreset,
+                capacityBytes = project.targetCapacityBytes()
+            )
+        }
     }
 }
 
@@ -259,6 +379,9 @@ data class VideoTitle(
     val width: Int = 0,
     val height: Int = 0,
     val fps: Double = 29.97,
+    val avgFps: Double = 0.0,
+    val fieldOrder: String = "",
+    val timeBase: String = "",
     val sourceSar: String = "",
     val sourceDar: String = "",
     val bitrateKbps: Int = 0,
@@ -273,7 +396,10 @@ data class VideoTitle(
     val detectedSubtitleStreams: List<DetectedSubtitleStream> = emptyList(),
     val audioStreams: List<VideoAudioStream> = listOf(VideoAudioStream()),
     val settings: VideoConversionSettings = VideoConversionSettings()
-)
+) {
+    val isSourceInterlaced: Boolean
+        get() = fieldOrder.lowercase(Locale.US) in setOf("tt", "bb", "tb", "bt")
+}
 
 data class AudioTrack(
     val id: String = UUID.randomUUID().toString(),

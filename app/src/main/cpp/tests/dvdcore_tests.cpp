@@ -82,8 +82,19 @@ int main() {
     assert(containsPair(lpcmArgs, "-c:a", "pcm_dvd"));
     assert(containsPair(lpcmArgs, "-sample_fmt", "s16"));
 
+    // palSpeedup4Pct must block remux even when remuxCopy is requested
     tr.remuxCopy = true;
-    const auto remuxArgs = buildVideoTranscodeArgs(tr);
+    const auto palNoRemuxArgs = buildVideoTranscodeArgs(tr);
+    assert(!containsPair(palNoRemuxArgs, "-c", "copy"));
+    assert(containsPair(palNoRemuxArgs, "-c:v", "mpeg2video"));
+
+    // Clean progressive FULL_D1 PAD input allows remux copy
+    TranscodePresetInput cleanRemux;
+    cleanRemux.inputPath = "/tmp/dvd_ok.mpg";
+    cleanRemux.outputPath = "/tmp/remux_out.mpg";
+    cleanRemux.standard = TvStandard::PAL;
+    cleanRemux.remuxCopy = true;
+    const auto remuxArgs = buildVideoTranscodeArgs(cleanRemux);
     assert(containsPair(remuxArgs, "-c", "copy"));
     assert(containsPair(remuxArgs, "-f", "dvd"));
 
@@ -118,7 +129,7 @@ int main() {
     }
     assert(hasInterleaveBottom);
 
-    // Low frame rate (25 / 29.97 fps) -> tinterlace=6
+    // Low frame rate (29.97 fps) explicit TFF -> inserts fps=60000/1001 before interleave_top (never silently substitutes tinterlace=6)
     TranscodePresetInput lowFpsTff;
     lowFpsTff.inputPath = "/tmp/29_97p.mp4";
     lowFpsTff.outputPath = "/tmp/out_low.mpg";
@@ -126,11 +137,27 @@ int main() {
     lowFpsTff.sourceFps = 29.97;
     lowFpsTff.scanMode = ScanMode::INTERLACED_TFF;
     const auto lowFpsArgs = buildVideoTranscodeArgs(lowFpsTff);
-    bool hasTinterlace6 = false;
+    bool hasExplicitLowTff = false;
     for (const auto& a : lowFpsArgs) {
-        if (a.find("tinterlace=6") != std::string::npos && a.find("setfield=tff") != std::string::npos) hasTinterlace6 = true;
+        if (a.find("fps=60000/1001,tinterlace=mode=interleave_top") != std::string::npos) hasExplicitLowTff = true;
+        assert(a.find("tinterlace=6") == std::string::npos);
+    }
+    assert(hasExplicitLowTff);
+
+    // Explicit Double Frame Rate mode (INTERLACEX2) -> tinterlace=6,setfield=tff
+    TranscodePresetInput x2Mode;
+    x2Mode.inputPath = "/tmp/25p.mp4";
+    x2Mode.outputPath = "/tmp/out_x2.mpg";
+    x2Mode.standard = TvStandard::PAL;
+    x2Mode.sourceFps = 25.0;
+    x2Mode.scanMode = ScanMode::INTERLACEX2;
+    const auto x2Args = buildVideoTranscodeArgs(x2Mode);
+    bool hasTinterlace6 = false;
+    for (const auto& a : x2Args) {
+        if (a.find("tinterlace=6,setfield=tff") != std::string::npos) hasTinterlace6 = true;
     }
     assert(hasTinterlace6);
+    assert(containsPair(x2Args, "-top", "1"));
 
     const auto wavArgs = buildDvdaWavConvertArgs("/tmp/in.flac", "/tmp/out.wav", 96000, 24, 2);
     assert(containsPair(wavArgs, "-c:a", "pcm_s24le"));
@@ -277,6 +304,72 @@ int main() {
     spuFrames.push_back(SpuSubtitleFrame{1000, 3000, "/tmp/f1.png", true});
     const auto subSpuXml = generateSubtitleSpumuxXml(TvStandard::PAL, spuFrames);
     assert(subSpuXml.find("force=\"yes\"") != std::string::npos);
+
+    // 9. Resolution profiles (720/704/352/SIF) exact SAR & DAR
+    const auto d1704Pal169 = buildVideoFitFilter(TvStandard::PAL, AspectRatio::RATIO_16_9, VideoFitMode::PAD, ResolutionProfile::D1_704);
+    assert(d1704Pal169.find("pad=704:576") != std::string::npos);
+    assert(d1704Pal169.find("setsar=16/11") != std::string::npos);
+    assert(d1704Pal169.find("setdar=16/9") != std::string::npos);
+
+    const auto halfD1Ntsc43 = buildVideoFitFilter(TvStandard::NTSC, AspectRatio::RATIO_4_3, VideoFitMode::COVER, ResolutionProfile::HALF_D1);
+    assert(halfD1Ntsc43.find("crop=352:480") != std::string::npos);
+    assert(halfD1Ntsc43.find("setsar=20/11") != std::string::npos);
+    assert(halfD1Ntsc43.find("setdar=4/3") != std::string::npos);
+
+    const auto sifPal43 = buildVideoFitFilter(TvStandard::PAL, AspectRatio::RATIO_4_3, VideoFitMode::STRETCH, ResolutionProfile::SIF);
+    assert(sifPal43.find("scale=352:288") != std::string::npos);
+    assert(sifPal43.find("setsar=12/11") != std::string::npos);
+    assert(sifPal43.find("setdar=4/3") != std::string::npos);
+
+    // 10. CBR vs VBR bitrate bounds, 2-pass encoding, and loudnorm
+    TranscodePresetInput cbrIn;
+    cbrIn.inputPath = "/tmp/in.mp4";
+    cbrIn.outputPath = "/tmp/cbr.mpg";
+    cbrIn.rateControl = RateControlMode::CBR;
+    cbrIn.videoKbps = 5000;
+    cbrIn.minBitrateKbps = 2000;
+    cbrIn.maxBitrateKbps = 9000;
+    cbrIn.bufsizeKbps = 1835;
+    cbrIn.passNumber = 1; // CBR ignores 2-pass
+    cbrIn.audioNormalize = true;
+    const auto cbrArgs = buildVideoTranscodeArgs(cbrIn);
+    assert(containsPair(cbrArgs, "-b:v", "5000k"));
+    assert(containsPair(cbrArgs, "-minrate", "5000k"));
+    assert(containsPair(cbrArgs, "-maxrate", "5000k"));
+    assert(containsPair(cbrArgs, "-bufsize", "1835k"));
+    assert(std::find(cbrArgs.begin(), cbrArgs.end(), "-pass") == cbrArgs.end());
+    bool hasLoudnorm = false;
+    for (const auto& a : cbrArgs) {
+        if (a.find("loudnorm=I=-16:TP=-1.5:LRA=11") != std::string::npos) hasLoudnorm = true;
+    }
+    assert(hasLoudnorm);
+
+    TranscodePresetInput vbrP1;
+    vbrP1.inputPath = "/tmp/in.mp4";
+    vbrP1.outputPath = "/tmp/vbr.mpg";
+    vbrP1.rateControl = RateControlMode::VBR;
+    vbrP1.videoKbps = 4800;
+    vbrP1.minBitrateKbps = 1800;
+    vbrP1.maxBitrateKbps = 8500;
+    vbrP1.bufsizeKbps = 1835;
+    vbrP1.passNumber = 1;
+    vbrP1.passLogPrefix = "/tmp/p/ffmpeg2pass";
+    const auto p1Args = buildVideoTranscodeArgs(vbrP1);
+    assert(containsPair(p1Args, "-pass", "1"));
+    assert(containsPair(p1Args, "-passlogfile", "/tmp/p/ffmpeg2pass"));
+    assert(containsPair(p1Args, "-minrate", "1800k"));
+    assert(containsPair(p1Args, "-maxrate", "8500k"));
+    assert(containsPair(p1Args, "-f", "null"));
+    assert(std::find(p1Args.begin(), p1Args.end(), "-an") != p1Args.end());
+    assert(p1Args.back() == "/dev/null");
+
+    TranscodePresetInput vbrP2 = vbrP1;
+    vbrP2.passNumber = 2;
+    const auto p2Args = buildVideoTranscodeArgs(vbrP2);
+    assert(containsPair(p2Args, "-pass", "2"));
+    assert(containsPair(p2Args, "-passlogfile", "/tmp/p/ffmpeg2pass"));
+    assert(containsPair(p2Args, "-f", "dvd"));
+    assert(p2Args.back() == "/tmp/vbr.mpg");
 
     std::cout << "All libdvdcore C++17 unit tests passed." << std::endl;
     return 0;
