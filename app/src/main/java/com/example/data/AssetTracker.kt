@@ -100,6 +100,15 @@ object AssetTracker {
                 displayName = s.fileName.ifBlank { "Subtitle (${s.language})" },
                 sourceUri = s.sourceUri
             )
+            if (s.style.customFontPath.isNotBlank()) {
+                upsert(
+                    kind = AssetKind.FONT,
+                    refId = "font_${s.id}",
+                    displayName = s.style.customFontName.ifBlank { File(s.style.customFontPath).name },
+                    sourceUri = "",
+                    cachedPath = s.style.customFontPath
+                )
+            }
         }
         if (project.menuConfig.backgroundImageUri.isNotBlank()) {
             upsert(
@@ -239,6 +248,18 @@ object AssetTracker {
             }
             AssetKind.SLIDESHOW_AUDIO -> project.copy(
                 slideshow = project.slideshow.copy(backgroundMusicUri = newUri)
+            )
+            AssetKind.FONT -> project.copy(
+                subtitles = project.subtitles.map { s ->
+                    if ("font_${s.id}" == targetAsset.refId) {
+                        s.copy(
+                            style = s.style.copy(
+                                customFontPath = newCachedPath.ifBlank { s.style.customFontPath },
+                                customFontName = newDisplayName.ifBlank { s.style.customFontName }
+                            )
+                        )
+                    } else s
+                }
             )
         }
         val synced = syncTrackedAssets(updated, nowMs).map { rec ->

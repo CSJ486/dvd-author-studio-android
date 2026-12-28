@@ -22,11 +22,15 @@
         <item>Interlaced (TFF)</item>
         <item>Interlaced (BFF)</item>
     </string-array>
+    <string-array name="fit_modes">
+        <item>Pad (Black Letterbox)</item>
+        <item>Cover (Crop)</item>
+        <item>Stretch (Scale Max)</item>
+    </string-array>
     <string-array name="scaling_modes">
-        <item>Letterbox</item>
-        <item>Pan &amp; Scan</item>
-        <item>Crop to Fill</item>
-        <item>Pad to Frame</item>
+        <item>Pad (Black Letterbox)</item>
+        <item>Cover (Crop)</item>
+        <item>Stretch (Scale Max)</item>
     </string-array>
     <string-array name="mpeg_profiles">
         <item>Main Profile @ Main Level (MP@ML)</item>
@@ -86,13 +90,44 @@
     </string-array>
     <string-array name="languages">
         <item>en — English</item>
-        <item>es — Spanish</item>
+        <item>id — Indonesian</item>
+        <item>ja — Japanese</item>
+        <item>zh — Chinese</item>
+        <item>ko — Korean</item>
         <item>fr — French</item>
         <item>de — German</item>
-        <item>ja — Japanese</item>
-        <item>id — Indonesian</item>
-        <item>pt — Portuguese</item>
+        <item>es — Spanish</item>
         <item>it — Italian</item>
+        <item>pt — Portuguese</item>
+        <item>ru — Russian</item>
+        <item>ar — Arabic</item>
+        <item>hi — Hindi</item>
+        <item>nl — Dutch</item>
+        <item>th — Thai</item>
+        <item>vi — Vietnamese</item>
+        <item>None (No Language Selected)</item>
+    </string-array>
+    <string-array name="subtitle_alignments">
+        <item>Left</item>
+        <item>Center</item>
+        <item>Right</item>
+    </string-array>
+    <string-array name="subtitle_positions">
+        <item>Bottom</item>
+        <item>Middle</item>
+        <item>Top</item>
+    </string-array>
+    <string-array name="subtitle_color_presets">
+        <item>White (#FFFFFF)</item>
+        <item>Yellow (#FFEB3B)</item>
+        <item>Cyan (#00E5FF)</item>
+        <item>Light Gray (#E0E0E0)</item>
+        <item>Green (#AEEA00)</item>
+    </string-array>
+    <string-array name="subtitle_outline_colors">
+        <item>Black (#000000)</item>
+        <item>Dark Gray (#263238)</item>
+        <item>Dark Blue (#0D1B2A)</item>
     </string-array>
     <string-array name="menu_templates">
         <item>Classic Indigo Title Menu</item>

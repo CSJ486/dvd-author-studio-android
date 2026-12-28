@@ -6,8 +6,10 @@ import android.os.Process
 import android.os.SystemClock
 import com.example.data.MenuAndSubtitleRenderer
 import com.example.data.ProjectRepository
+import com.example.data.SrtAssParser
 import com.example.data.StorageHelper
 import com.example.domain.*
+import com.example.nativebridge.AudioStreamPresetInput
 import com.example.nativebridge.DvdCore
 import com.example.nativebridge.ToolRunner
 import com.example.nativebridge.XmlMenuButtonInput
@@ -209,14 +211,21 @@ class AuthoringPipeline(
                 val mpgOut = File(stageDir, String.format(Locale.US, "title_%02d.mpg", titleNum))
                 val subOut = File(stageDir, String.format(Locale.US, "title_%02d_sub.mpg", titleNum))
 
-                val srcFile = storage.resolveOrCopyToWorkFile(
-                    title.sourceUri,
-                    File(workDir, "sources"),
-                    title.fileName.ifBlank { "title_$titleNum.mp4" }
-                )
-
                 val thumbFile = File(stageDir, String.format(Locale.US, "thumb_%02d.png", titleNum))
-                if (!thumbFile.exists()) {
+                val needEncode = !completedSteps.contains(stepKey) || !mpgOut.exists()
+                val needThumb = !thumbFile.exists()
+                fun resolveTitleSource(): File {
+                    val cached = title.localCachedPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                        ?.takeIf { it.exists() && it.isFile && it.length() > 0L }
+                    return cached ?: storage.resolveOrCopyToWorkFile(
+                        title.sourceUri,
+                        File(workDir, "sources"),
+                        title.fileName.ifBlank { "title_$titleNum.mp4" }
+                    )
+                }
+                val srcFile: File? = if (needEncode || needThumb) resolveTitleSource() else null
+
+                if (needThumb && srcFile != null) {
                     toolRunner.extractThumbnailPng(srcFile, 2.0, thumbFile)
                 }
                 if (thumbFile.exists()) titleThumbFiles.add(thumbFile)
@@ -231,35 +240,77 @@ class AuthoringPipeline(
                 }
                 val forceKeysCsv = DvdCore.buildForceKeyFrames(titleChapters.map { it.timestampMs }.toLongArray())
 
+                val orderedStreams = title.audioStreams
+                    .sortedByDescending { it.isDefault }
+                    .ifEmpty {
+                        listOf(
+                            VideoAudioStream(
+                                sourceStreamIndex = 0,
+                                originalCodec = title.sourceAudioCodec,
+                                language = title.settings.audioLanguage,
+                                codec = title.settings.audioCodec,
+                                channels = title.settings.audioChannelsInt(),
+                                sourceChannels = 2,
+                                sampleRateHz = 48000,
+                                bitrateKbps = title.settings.effectiveAudioBitrateKbps(),
+                                delayMs = title.settings.audioDelayMs,
+                                isDefault = true
+                            )
+                        )
+                    }
+                    .take(8)
+
                 if (!completedSteps.contains(stepKey) || !mpgOut.exists()) {
                     val basePct = 8 + (idx * 45) / initialProject.videoTitles.size.coerceAtLeast(1)
                     val titleBitrate = if (title.settings.autoFitBitrate) capEst.recommendedVideoKbps else title.settings.videoBitrateKbps
                     val scanModeCode = title.settings.scanModeCode()
-                    val wantsFilter = (scanModeCode != 0) || title.settings.deinterlace
-                    val targetAudioCodecCode = title.settings.audioCodecCode()
-                    val targetAudioChannels = title.settings.audioChannelsInt()
-                    val srcAudioChannels = if (targetAudioChannels == 6 && (targetAudioCodecCode == 0 || targetAudioCodecCode == 3)) {
-                        toolRunner.probeMediaFile(srcFile).audioChannels.takeIf { it > 0 } ?: 2
-                    } else {
-                        2
+                    val fitMode = title.settings.effectiveFitMode()
+                    val wantsFilter = (scanModeCode != 0) || title.settings.deinterlace || (fitMode != VideoFitMode.PAD)
+                    val needsProbeChannels = orderedStreams.any {
+                        it.channels == 6 && (it.codecCode() == 0 || it.codecCode() == 3) && it.sourceChannels <= 2
                     }
-                    val args = DvdCore.buildVideoTranscodeArgs(
-                        inputPath = srcFile.absolutePath,
+                    val probedMedia = if ((needsProbeChannels || title.detectedAudioStreams.isEmpty()) && srcFile != null) {
+                        toolRunner.probeMediaFile(srcFile)
+                    } else null
+
+                    val streamPresets = orderedStreams.mapIndexed { sIdx, s ->
+                        val detectedCh = probedMedia?.detectedAudioStreams
+                            ?.firstOrNull { it.audioIndex == s.sourceStreamIndex }?.channels
+                            ?: s.sourceChannels.takeIf { it > 0 }
+                            ?: probedMedia?.audioChannels?.takeIf { it > 0 }
+                            ?: 2
+                        AudioStreamPresetInput(
+                            sourceStreamIndex = s.sourceStreamIndex.coerceAtLeast(0),
+                            codecCode = s.codecCode(),
+                            bitrateKbps = s.effectiveBitrateKbps(),
+                            channels = s.channels.coerceIn(1, 6),
+                            sourceChannels = detectedCh,
+                            sampleRateHz = 48000,
+                            delayMs = s.delayMs,
+                            language = DvdLanguages.normalizeCode(s.language),
+                            isDefault = sIdx == 0
+                        )
+                    }
+                    val hasDca = streamPresets.any { it.codecCode == 3 }
+                    val canRemux = title.remuxEnabled && title.remuxCompatible &&
+                        !wantsFilter && streamPresets.size == 1 && !hasDca &&
+                        streamPresets.first().delayMs == 0
+
+                    val args = DvdCore.buildVideoTranscodeMultiAudioArgs(
+                        inputPath = srcFile!!.absolutePath,
                         outputPath = mpgOut.absolutePath,
                         tvStdCode = tvStdCode,
                         aspectCode = title.settings.aspectCode(),
+                        fitModeCode = fitMode.code,
                         videoKbps = titleBitrate,
-                        audioCodecCode = targetAudioCodecCode,
-                        audioKbps = title.settings.effectiveAudioBitrateKbps(),
-                        audioChannels = targetAudioChannels,
                         pulldown23976 = title.settings.pulldown23976,
                         palSpeedup4Pct = title.settings.palSpeedup4Pct,
-                        remuxCopy = title.remuxEnabled && title.remuxCompatible && !wantsFilter && targetAudioCodecCode != 3,
+                        remuxCopy = canRemux,
                         chaptersCsv = forceKeysCsv,
                         sourceFps = title.fps,
                         scanModeCode = scanModeCode,
                         deinterlace = title.settings.deinterlace,
-                        sourceAudioChannels = srcAudioChannels
+                        audioStreams = streamPresets
                     )
                     emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}", force = true)
                     val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
@@ -273,24 +324,56 @@ class AuthoringPipeline(
                     markDone(stepKey)
                 }
 
-                // Subtitles muxing via spumux if attached
-                val titleSubs = initialProject.subtitles.filter { it.titleId == title.id && it.cues.isNotEmpty() }
+                // Multi-track subtitles muxing via sequential spumux -s <streamIdx>
+                val titleSubs = initialProject.subtitles
+                    .filter { it.titleId == title.id && !it.isImageBased && it.cues.isNotEmpty() }
+                    .sortedByDescending { it.isDefault }
+                    .take(32)
                 var activeMpg = mpgOut
                 if (titleSubs.isNotEmpty()) {
                     val subKey = "sub_title_${title.id}"
                     if (!completedSteps.contains(subKey) || !subOut.exists()) {
-                        val subTrack = titleSubs.first()
-                        val subDir = File(stageDir, "subs_$titleNum")
-                        val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(subTrack.cues, tvStd, subTrack.style, subDir)
-                        val spuXmlFile = File(subDir, "spumux.xml")
-                        spuXmlFile.writeText(DvdCore.generateSubtitleSpumuxXml(tvStdCode, frames), Charsets.UTF_8)
-                        emit(56, "Muxing subtitles into Title $titleNum", subTrack.fileName, logLine = "spumux subtitles for title $titleNum")
-                        val spuRes = toolRunner.runSpumuxPipe(spuXmlFile, mpgOut, subOut, tvStd) { line ->
-                            if (line.contains("INFO:") || line.contains("STAT:")) logs.add(line)
-                        }
-                        if (spuRes.cancelled) throw CancellationException("Cancelled")
-                        if (spuRes.exitCode != 0 || !subOut.exists()) {
-                            throw IllegalStateException("spumux failed on subtitles (exit ${spuRes.exitCode}): ${spuRes.stderr.takeLast(300)}")
+                        var currentIn = mpgOut
+                        titleSubs.forEachIndexed { sIdx, subTrack ->
+                            currentCoroutineContext().ensureActive()
+                            val stepOut = if (sIdx == titleSubs.lastIndex) {
+                                subOut
+                            } else {
+                                File(stageDir, String.format(Locale.US, "title_%02d_sub_s%02d.mpg", titleNum, sIdx))
+                            }
+                            val subDir = File(stageDir, "subs_${titleNum}_s$sIdx")
+                            if (subTrack.style.customFontPath.isNotBlank() && !File(subTrack.style.customFontPath).exists()) {
+                                warnings.add("Title $titleNum subtitle '${subTrack.trackName.ifBlank { subTrack.fileName }}': custom font missing; fell back to default sans-serif.")
+                            }
+                            val shiftedCues = SrtAssParser.applySyncOffset(subTrack.cues, subTrack.syncOffsetMs)
+                            val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(
+                                cues = shiftedCues,
+                                standard = tvStd,
+                                style = subTrack.style,
+                                outDir = subDir,
+                                aspectRatio = title.settings.aspectRatio,
+                                forceDisplay = subTrack.isForced
+                            )
+                            val spuXmlFile = File(subDir, "spumux.xml")
+                            spuXmlFile.writeText(DvdCore.generateSubtitleSpumuxXml(tvStdCode, frames), Charsets.UTF_8)
+                            emit(
+                                56,
+                                "Muxing subtitle ${sIdx + 1}/${titleSubs.size} into Title $titleNum",
+                                subTrack.trackName.ifBlank { subTrack.fileName },
+                                logLine = "spumux -P${if (sIdx > 0) " -s $sIdx" else ""} subtitles for title $titleNum (${DvdLanguages.displayNameFor(subTrack.language)})",
+                                force = true
+                            )
+                            val spuRes = toolRunner.runSpumuxPipe(spuXmlFile, currentIn, stepOut, tvStd, streamIndex = sIdx) { line ->
+                                if (line.contains("INFO:") || line.contains("STAT:")) logs.add(line)
+                            }
+                            if (spuRes.cancelled) throw CancellationException("Cancelled")
+                            if (spuRes.exitCode != 0 || !stepOut.exists()) {
+                                throw IllegalStateException("spumux failed on subtitle track ${sIdx + 1} (exit ${spuRes.exitCode}): ${spuRes.stderr.takeLast(300)}")
+                            }
+                            if (currentIn != mpgOut && currentIn != stepOut) {
+                                runCatching { currentIn.delete() }
+                            }
+                            currentIn = stepOut
                         }
                         markDone(subKey)
                     }
@@ -301,8 +384,9 @@ class AuthoringPipeline(
                     XmlTitleInput(
                         vobPath = activeMpg.absolutePath,
                         chaptersCsv = chaptersCsv,
-                        audioLangs = title.audioStreams.map { it.language }.ifEmpty { listOf("en") },
-                        subLangs = titleSubs.map { it.language }
+                        audioLangs = orderedStreams.map { DvdLanguages.normalizeCode(it.language) },
+                        audioCodecCodes = orderedStreams.map { it.codecCode() },
+                        subLangs = titleSubs.map { DvdLanguages.normalizeCode(it.language) }
                     )
                 )
             }
@@ -471,7 +555,9 @@ class AuthoringPipeline(
                 tracks.sortedBy { it.trackNumber }.forEach { track ->
                     currentCoroutineContext().ensureActive()
                     trackIndexGlobal++
-                    val src = storage.resolveOrCopyToWorkFile(
+                    val cachedAudio = track.localCachedPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                        ?.takeIf { it.exists() && it.isFile && it.length() > 0L }
+                    val src = cachedAudio ?: storage.resolveOrCopyToWorkFile(
                         track.sourceUri,
                         File(workDir, "audio_sources"),
                         track.fileName.ifBlank { "track_$trackIndexGlobal.wav" }
@@ -803,6 +889,15 @@ class AuthoringPipeline(
 
         val folderSize = repository.getFolderSizeBytes(discOutDir)
         val totalOutputBytes = if (finalIsoPath.isNotEmpty() && isoFile.exists()) isoFile.length() else folderSize
+        // Clean up temporary intermediate staging once authoring completes cleanly
+        runCatching { workDir.deleteRecursively() }
+        onCheckpointSave(
+            checkpoint.copy(
+                workDirPath = "",
+                completedSteps = emptyList(),
+                lastUpdatedMs = System.currentTimeMillis()
+            )
+        )
         repository.appendBuildHistory(
             BuildHistoryItem(
                 projectName = initialProject.name,

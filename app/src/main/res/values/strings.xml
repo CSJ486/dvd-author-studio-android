@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DVD Video/Audio Author</string>
     <string name="app_subtitle">On-Device DVD-Video, DVD-Audio &amp; ISO Authoring</string>
-    <string name="app_version_label">Version 1.0.0 (GPL-3.0)</string>
+    <string name="app_version_label">Version 1.1.0 (GPL-3.0)</string>
 
     <!-- Navigation Drawer Items -->
     <string name="nav_disc_manager">DVD Manager</string>
@@ -53,8 +53,15 @@
     <string name="btn_pick_saf_folder">Choose Folder (SAF)</string>
     <string name="btn_clear_saf_folder">Use Default</string>
     <string name="saf_output_header">Output Folder (SAF)</string>
-    <string name="saf_output_default">Default: App internal storage (authoring always stages locally before copying).</string>
+    <string name="saf_output_default">No SAF (content://) output folder placed yet. Tap Choose Folder (SAF) so finished discs/ISOs save there automatically.</string>
     <string name="saf_output_permission_lost">Permission lost — tap Choose Folder (SAF) again to re-grant access.</string>
+    <string name="saf_not_set_build_title">SAF Output Folder Not Set Yet</string>
+    <string name="saf_not_set_build_message">You haven\'t placed a SAF (content://) output folder yet.\n\nProcessing runs fast inside private app files, then copies cleanly to your SAF folder. Choose a SAF folder now, or stage in private app storage until you export.</string>
+    <string name="btn_choose_saf_and_build">Choose SAF &amp; Build</string>
+    <string name="btn_build_private_staging">Stage in App Files</string>
+    <string name="output_not_built_title">Output Not Built Yet</string>
+    <string name="output_not_built_no_saf">No built %1$s exists yet because you haven\'t built it and no SAF (content://) output folder has been placed yet.\n\nChoose a SAF output folder first or build the disc.</string>
+    <string name="output_not_built_with_saf">No built %1$s exists yet. Tap Build Disc first before exporting.</string>
     <string name="menu_mode_header">DVD Menu Mode</string>
     <string name="menu_mode_switch">Enable Interactive DVD Menu</string>
     <string name="menu_mode_enabled_desc">Menu ON: Disc opens to the interactive menu and returns after playback.</string>
@@ -90,6 +97,20 @@
     <string name="dvda_mlp_fallback_label">Auto-apply quantization / rate fallback to stay &lt;= 9.6 Mbps</string>
     <string name="dvda_universal_notice">DVD-Audio requires a DVD-Audio or universal player; enable Hybrid mode to also generate a playable VIDEO_TS zone for standard DVD-Video players.</string>
     <string name="fat32_warning">Warning: Images larger than 4 GiB fail on FAT32 storage; use exFAT/ext4 or export Disc Folder (1 GiB split VOBs).</string>
+    <string name="btn_retry">Retry</string>
+    <string name="vs_fit_mode_label">Video Fit Mode (Aspect Handling)</string>
+    <string name="vs_stretch_warning">Warning: Stretch (Scale Max) ignores the source aspect ratio and may distort circles, faces, and proportions on the DVD.</string>
+    <string name="vs_encoder_missing_note">Unavailable in installed FFmpeg: %1$s</string>
+    <string name="capacity_estimate_disclaimer">(approx. estimate; actual muxed size varies with VBR complexity &amp; menus)</string>
+    <string name="sub_font_section_header">Custom Font (.TTF / .OTF)</string>
+    <string name="btn_import_font">Import Font</string>
+    <string name="btn_remove_font">Remove</string>
+    <string name="btn_reset_font">Reset Default</string>
+    <string name="btn_custom_lang">Custom Code</string>
+    <string name="btn_edit_cues">Edit Cues</string>
+    <string name="btn_rename">Rename</string>
+    <string name="cd_audio_tracks">Manage title audio tracks and metadata</string>
+    <string name="cd_edit_chapter">Edit chapter marker</string>
 
     <!-- About: Creator & Social Media (text & links only) -->
     <string name="about_creator_header">Creator</string>

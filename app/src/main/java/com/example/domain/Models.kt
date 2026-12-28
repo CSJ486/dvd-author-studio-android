@@ -58,6 +58,24 @@ enum class ResolutionProfile(val label: String, val ntscW: Int, val ntscH: Int, 
     SIF("SIF (352×240/288)", 352, 240, 352, 288)
 }
 
+enum class VideoFitMode(val code: Int, val label: String, val description: String) {
+    PAD(0, "Pad (Black Letterbox)", "Preserves the full picture with black bars where needed."),
+    COVER(1, "Cover (Crop)", "Fills the DVD frame with no black bars by cropping edges."),
+    STRETCH(2, "Stretch (Scale Max)", "Warning: stretches video to fill the frame and may distort proportions.")
+}
+
+enum class SubtitleAlign(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
+enum class SubtitlePosition(val label: String) {
+    BOTTOM("Bottom"),
+    MIDDLE("Middle"),
+    TOP("Top")
+}
+
 enum class ValidationSeverity { INFO, WARNING, ERROR }
 
 data class ValidationIssue(
@@ -80,7 +98,8 @@ data class VideoConversionSettings(
     val pixelFormat: String = "yuv420p",
     val frameRateLabel: String = "29.97 fps (NTSC)",
     val scanMode: String = "Progressive",
-    val scalingMode: String = "Letterbox",
+    val scalingMode: String = "Pad (Black Letterbox)",
+    val fitMode: VideoFitMode = VideoFitMode.PAD,
     val deinterlace: Boolean = false,
     val pulldown23976: Boolean = false,
     val palSpeedup4Pct: Boolean = false,
@@ -97,6 +116,12 @@ data class VideoConversionSettings(
     val presetName: String = "Standard DVD"
 ) {
     fun aspectCode(): Int = if (aspectRatio.startsWith("4:3")) 1 else 0
+    fun effectiveFitMode(): VideoFitMode = when {
+        scalingMode.contains("Cover", ignoreCase = true) || scalingMode.contains("Crop", ignoreCase = true) -> VideoFitMode.COVER
+        scalingMode.contains("Stretch", ignoreCase = true) || scalingMode.contains("Scale Max", ignoreCase = true) -> VideoFitMode.STRETCH
+        scalingMode.contains("Pad", ignoreCase = true) || scalingMode.contains("Letterbox", ignoreCase = true) -> VideoFitMode.PAD
+        else -> fitMode
+    }
     fun audioCodecCode(): Int = when {
         audioCodec.contains("DCA", ignoreCase = true) || audioCodec.contains("DTS", ignoreCase = true) -> 3
         audioCodec.contains("MP2", ignoreCase = true) -> 1
@@ -122,12 +147,52 @@ data class VideoConversionSettings(
 
 data class VideoAudioStream(
     val id: String = UUID.randomUUID().toString(),
+    val sourceStreamIndex: Int = 0,
+    val originalCodec: String = "",
     val language: String = "en",
     val codec: String = "AC-3",
     val channels: Int = 2,
+    val sourceChannels: Int = 2,
+    val sampleRateHz: Int = 48000,
     val bitrateKbps: Int = 224,
-    val delayMs: Int = 0
+    val delayMs: Int = 0,
+    val durationMs: Long = 0L,
+    val isDefault: Boolean = false
+) {
+    fun codecCode(): Int = when {
+        codec.contains("DCA", ignoreCase = true) || codec.contains("DTS", ignoreCase = true) -> 3
+        codec.contains("MP2", ignoreCase = true) -> 1
+        codec.contains("LPCM", ignoreCase = true) || codec.contains("PCM", ignoreCase = true) -> 2
+        else -> 0
+    }
+    fun effectiveBitrateKbps(): Int = if (codecCode() == 2) {
+        if (channels <= 1) 768 else 1536
+    } else bitrateKbps
+}
+
+data class DetectedAudioStream(
+    val audioIndex: Int, // 0-based index among audio streams (0:a:<audioIndex>)
+    val containerStreamIndex: Int,
+    val codec: String,
+    val channels: Int,
+    val channelLayout: String,
+    val sampleRateHz: Int,
+    val bitrateKbps: Int,
+    val durationMs: Long,
+    val language: String,
+    val title: String
 )
+
+data class DetectedSubtitleStream(
+    val subtitleIndex: Int, // 0-based index among subtitle streams (0:s:<subtitleIndex>)
+    val containerStreamIndex: Int,
+    val codec: String,
+    val language: String,
+    val title: String
+) {
+    val isImageBased: Boolean
+        get() = codec.lowercase(Locale.US) in setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "pgssub", "vobsub")
+}
 
 data class ChapterEntry(
     val id: String = UUID.randomUUID().toString(),
@@ -148,15 +213,35 @@ data class SubtitleStyle(
     val fontSizeSp: Float = 26f,
     val textColorArgb: Int = 0xFFFFFFFF.toInt(),
     val outlineColorArgb: Int = 0xFF000000.toInt(),
-    val bottomMarginPx: Int = 44
+    val shadowColorArgb: Int = 0xFF000000.toInt(),
+    val outlineThicknessPx: Float = 3f,
+    val shadowIntensity: Int = 0, // 0 = off, 1..4 = pixel offset
+    val backgroundOpacity: Int = 0, // 0 = off, 1..100 = background box opacity (mapped to <=4-color SPU palette)
+    val bottomMarginPx: Int = 44,
+    val horizontalMarginPx: Int = 48,
+    val lineSpacingMultiplier: Float = 1.25f,
+    val maxLines: Int = 3,
+    val autoWrap: Boolean = true,
+    val alignment: SubtitleAlign = SubtitleAlign.CENTER,
+    val position: SubtitlePosition = SubtitlePosition.BOTTOM,
+    val bold: Boolean = true,
+    val italic: Boolean = false,
+    val customFontId: String = "",
+    val customFontPath: String = "",
+    val customFontName: String = ""
 )
 
 data class SubtitleTrack(
     val id: String = UUID.randomUUID().toString(),
     val titleId: String,
+    val trackName: String = "",
     val fileName: String,
     val sourceUri: String,
     val language: String = "en",
+    val isDefault: Boolean = false,
+    val isForced: Boolean = false,
+    val syncOffsetMs: Long = 0L,
+    val isImageBased: Boolean = false,
     val cues: List<SubtitleCue> = emptyList(),
     val verticalOffsetPx: Int = 44,
     val style: SubtitleStyle = SubtitleStyle()
@@ -174,6 +259,9 @@ data class VideoTitle(
     val width: Int = 0,
     val height: Int = 0,
     val fps: Double = 29.97,
+    val sourceSar: String = "",
+    val sourceDar: String = "",
+    val bitrateKbps: Int = 0,
     val sourceVideoCodec: String = "",
     val sourceAudioCodec: String = "",
     val sourceAudioRateHz: Int = 48000,
@@ -181,6 +269,8 @@ data class VideoTitle(
     val remuxCompatible: Boolean = false,
     val remuxEnabled: Boolean = false,
     val isSlideshow: Boolean = false,
+    val detectedAudioStreams: List<DetectedAudioStream> = emptyList(),
+    val detectedSubtitleStreams: List<DetectedSubtitleStream> = emptyList(),
     val audioStreams: List<VideoAudioStream> = listOf(VideoAudioStream()),
     val settings: VideoConversionSettings = VideoConversionSettings()
 )
@@ -275,7 +365,8 @@ enum class AssetKind(val label: String) {
     MENU_IMAGE("Menu Image"),
     MENU_AUDIO("Menu Audio"),
     SLIDESHOW_IMAGE("Slideshow Photo"),
-    SLIDESHOW_AUDIO("Slideshow Audio")
+    SLIDESHOW_AUDIO("Slideshow Audio"),
+    FONT("Subtitle Font")
 }
 
 enum class AssetHealthStatus(val label: String) {

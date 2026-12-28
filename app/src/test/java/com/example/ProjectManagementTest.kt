@@ -221,4 +221,23 @@ class ProjectManagementTest {
         assertEquals("", resetClearSaf.savedFilePath)
         assertEquals("", repo.getSafWorkspaceDirUri())
     }
+
+    @Test
+    fun `repository uses fast internal filesDir for staging instead of Android data and cleans temp caches`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProjectRepository(context)
+
+        assertFalse(repo.outputDir.absolutePath.contains("Android/data"))
+        assertTrue(repo.outputDir.startsWith(context.filesDir))
+        assertTrue(repo.tempDir.startsWith(context.cacheDir))
+
+        val dummyTemp = File(repo.tempDir, "temp_job/stage.bin").apply {
+            parentFile?.mkdirs()
+            writeBytes(ByteArray(256))
+        }
+        assertTrue(dummyTemp.exists())
+        val freed = repo.clearTempFiles()
+        assertTrue(freed >= 256L)
+        assertFalse(dummyTemp.exists())
+    }
 }

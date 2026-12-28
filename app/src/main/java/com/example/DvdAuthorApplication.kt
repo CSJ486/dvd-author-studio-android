@@ -215,7 +215,8 @@ class AppContainer(private val appContext: Context) {
         inputUriStr: String,
         outputFile: File,
         tvStandard: TvStandard,
-        durationMs: Long
+        durationMs: Long,
+        cachedInputPath: String = ""
     ) {
         toolRunner.resetCancel()
         activeJob?.cancel()
@@ -227,6 +228,7 @@ class AppContainer(private val appContext: Context) {
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             var lastUiMs = 0L
             var lastNotifMs = 0L
+            val workDir = File(repository.tempDir, "conv_${System.currentTimeMillis()}").apply { mkdirs() }
             try {
                 _queueState.value = BuildQueueState(
                     status = JobStatus.RUNNING,
@@ -236,8 +238,9 @@ class AppContainer(private val appContext: Context) {
                     progressPercent = 2
                 )
                 AuthoringService.updateProgress(appContext, "Converting ${outputFile.name}", "Starting FFmpeg...", 2)
-                val workDir = File(repository.tempDir, "conv_${System.currentTimeMillis()}").apply { mkdirs() }
-                val srcFile = storage.resolveOrCopyToWorkFile(inputUriStr, workDir, "input_media")
+                val cached = cachedInputPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                    ?.takeIf { it.exists() && it.isFile && it.length() > 0L }
+                val srcFile = cached ?: storage.resolveOrCopyToWorkFile(inputUriStr, workDir, "input_media")
                 val args = DvdCore.buildStandaloneConvertArgs(presetId, srcFile.absolutePath, outputFile.absolutePath, tvStandard.code)
                 val logBuffer = ArrayDeque<String>()
                 val res = toolRunner.runFfmpegWithProgress(args, durationMs.coerceAtLeast(1000L), tvStandard) { pct, line ->
@@ -266,10 +269,18 @@ class AppContainer(private val appContext: Context) {
                 if (res.exitCode != 0 || !outputFile.exists()) {
                     throw IllegalStateException("FFmpeg conversion failed (exit ${res.exitCode}): ${res.stderr.takeLast(300)}")
                 }
+                val safFolderStr = _project.value.outputFolderUri
+                var safSavedNote = ""
+                if (safFolderStr.startsWith("content://") && storage.hasTreeUriWritePermission(safFolderStr)) {
+                    val savedUri = storage.exportFileToTreeUri(outputFile, android.net.Uri.parse(safFolderStr), outputFile.name)
+                    if (savedUri != null) {
+                        safSavedNote = " · Saved to SAF (${outputFile.name})"
+                    }
+                }
                 _queueState.value = BuildQueueState(
                     status = JobStatus.COMPLETED,
                     taskName = "Convert: ${outputFile.name}",
-                    stageLabel = "Conversion complete (${Formatters.formatBytes(outputFile.length())})",
+                    stageLabel = "Conversion complete (${Formatters.formatBytes(outputFile.length())})$safSavedNote",
                     currentFile = outputFile.name,
                     progressPercent = 100,
                     elapsedMs = System.currentTimeMillis() - startMs,
@@ -284,10 +295,29 @@ class AppContainer(private val appContext: Context) {
                     errors = listOf(t.message ?: "Unknown conversion error")
                 )
             } finally {
+                runCatching { workDir.deleteRecursively() }
                 runCatching { android.os.Process.setThreadPriority(prevPriority) }
                 AuthoringService.stop(appContext)
             }
         }
+    }
+
+    fun retryLastFailedBuild() {
+        val cp = _project.value.checkpoint
+        val canResume = cp.completedSteps.isNotEmpty() &&
+            cp.workDirPath.isNotBlank() &&
+            File(cp.workDirPath).exists()
+        startBuildJob(resumeFromCheckpoint = canResume)
+    }
+
+    suspend fun validateCurrentProject(): ProjectValidationResult = withContext(Dispatchers.IO) {
+        val encoders = toolRunner.detectAvailableEncoders()
+        ProjectValidator.validate(
+            project = _project.value,
+            availableEncoders = encoders,
+            uriReadableCheck = { uri -> storage.isUriReadable(uri) },
+            fileExistsCheck = { path -> File(path).exists() }
+        )
     }
 
     fun cancelActiveBuild() {

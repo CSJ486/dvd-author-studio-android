@@ -115,6 +115,28 @@
                         android:textColor="?attr/appTextPrimary" />
                 </RadioGroup>
 
+                <TextView
+                    style="@style/M1FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/vs_fit_mode_label" />
+
+                <Spinner
+                    android:id="@+id/sp_vs_fit_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+
+                <TextView
+                    android:id="@+id/tv_vs_stretch_warn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="6dp"
+                    android:text="@string/vs_stretch_warning"
+                    android:textColor="@color/md_warning"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <Spinner
                     android:id="@+id/sp_vs_resolution"
                     android:layout_width="match_parent"
@@ -253,6 +275,15 @@
                     android:layout_height="wrap_content"
                     android:paddingBottom="6dp"
                     android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_vs_encoder_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="6dp"
+                    android:textColor="@color/md_warning"
                     android:textSize="12sp"
                     android:visibility="gone" />
 

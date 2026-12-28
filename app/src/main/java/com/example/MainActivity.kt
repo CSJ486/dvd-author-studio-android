@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        drawerFooter.text = "v1.0.0 (GPL-3.0) · ABI: ${DvdCore.getPrimaryAbi()}"
+        drawerFooter.text = "v${BuildConfig.VERSION_NAME} (GPL-3.0) · ABI: ${DvdCore.getPrimaryAbi()}"
 
         lifecycleScope.launchWhenStarted {
             container.project.collect { proj ->

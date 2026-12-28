@@ -12,6 +12,19 @@ enum class DiscCapacity { DVD_5 = 0, DVD_9 = 1, CUSTOM = 2 };
 enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2, DCA = 3 };
 enum class DvdaAudioCodec { LPCM = 0, MLP = 1 };
 enum class ScanMode { PROGRESSIVE = 0, INTERLACED_TFF = 1, INTERLACED_BFF = 2 };
+enum class VideoFitMode { PAD = 0, COVER = 1, STRETCH = 2 };
+
+struct AudioStreamPreset {
+    int sourceStreamIndex = 0;
+    VideoAudioCodec codec = VideoAudioCodec::AC3;
+    int bitrateKbps = 224;
+    int channels = 2;
+    int sourceChannels = 2;
+    int sampleRateHz = 48000;
+    int delayMs = 0;
+    std::string language = "en";
+    bool isDefault = false;
+};
 
 struct CapacityResult {
     int64_t discBytes = 0;
@@ -77,6 +90,8 @@ struct TranscodePresetInput {
     bool palSpeedup4Pct = false;
     bool remuxCopy = false;
     std::string chaptersCommaSeparated;
+    VideoFitMode fitMode = VideoFitMode::PAD;
+    std::vector<AudioStreamPreset> audioStreams;
 };
 
 struct MenuButtonSpec {
@@ -92,6 +107,7 @@ struct TitleXmlSpec {
     std::string vobPath;
     std::string chapters;
     std::vector<std::string> audioLangs;
+    std::vector<VideoAudioCodec> audioCodecs;
     std::vector<std::string> subLangs;
 };
 
@@ -109,6 +125,7 @@ struct SpuSubtitleFrame {
     int64_t startMs = 0;
     int64_t endMs = 0;
     std::string pngPath;
+    bool force = false;
 };
 
 // Capacity & bitrate calculator
@@ -137,6 +154,7 @@ std::string buildChaptersCsv(const std::vector<ChapterMarker>& markers);
 std::string buildForceKeyFramesExpr(const std::vector<ChapterMarker>& markers);
 
 // FFmpeg argument list builders
+std::string buildVideoFitFilter(TvStandard standard, AspectRatio aspect, VideoFitMode fitMode);
 std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& input);
 std::vector<std::string> buildDvdaWavConvertArgs(
     const std::string& inputPath,

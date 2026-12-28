@@ -5,8 +5,45 @@
 
 namespace dvdcore {
 
+std::string buildVideoFitFilter(TvStandard standard, AspectRatio aspect, VideoFitMode fitMode) {
+    const bool isPal = (standard == TvStandard::PAL);
+    const bool is169 = (aspect == AspectRatio::RATIO_16_9);
+    const int targetW = 720;
+    const int targetH = isPal ? 576 : 480;
+    const std::string tdarFrac = is169 ? "16/9" : "4/3";
+    const std::string tsarFrac = isPal
+        ? (is169 ? "64/45" : "16/15")
+        : (is169 ? "32/27" : "8/9");
+
+    std::ostringstream vf;
+    switch (fitMode) {
+        case VideoFitMode::COVER:
+            vf << "scale=w='if(gt(dar,(" << tdarFrac << ")),max(" << targetW
+               << ",ceil(" << targetH << "*dar/(" << tsarFrac << ")/2)*2)," << targetW << ")':"
+               << "h='if(gt(dar,(" << tdarFrac << "))," << targetH
+               << ",max(" << targetH << ",ceil(" << targetW << "*(" << tsarFrac << ")/dar/2)*2))',"
+               << "crop=" << targetW << ":" << targetH << ":(iw-" << targetW << ")/2:(ih-" << targetH << ")/2,"
+               << "setsar=" << tsarFrac << ",setdar=" << tdarFrac;
+            break;
+        case VideoFitMode::STRETCH:
+            vf << "scale=" << targetW << ":" << targetH
+               << ",setsar=" << tsarFrac << ",setdar=" << tdarFrac;
+            break;
+        case VideoFitMode::PAD:
+        default:
+            vf << "scale=w='if(gt(dar,(" << tdarFrac << "))," << targetW
+               << ",max(2,min(" << targetW << ",trunc(" << targetH << "*dar/(" << tsarFrac << ")/2)*2)))':"
+               << "h='if(gt(dar,(" << tdarFrac << ")),max(2,min(" << targetH
+               << ",trunc(" << targetW << "*(" << tsarFrac << ")/dar/2)*2))," << targetH << ")',"
+               << "pad=" << targetW << ":" << targetH << ":(ow-iw)/2:(oh-ih)/2:color=black,"
+               << "setsar=" << tsarFrac << ",setdar=" << tdarFrac;
+            break;
+    }
+    return vf.str();
+}
+
 std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& input) {
-    if (input.remuxCopy) {
+    if (input.remuxCopy && input.audioStreams.size() <= 1 && input.fitMode == VideoFitMode::PAD) {
         return {
             "-y",
             "-i", input.inputPath,
@@ -17,15 +54,22 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     }
 
     const bool isPal = (input.standard == TvStandard::PAL);
-    const int targetW = 720;
-    const int targetH = isPal ? 576 : 480;
     const int vKbps = std::clamp(input.videoKbps, 1500, 9000);
-    const int ch = std::clamp(input.audioChannels, 1, 6);
+    const bool useMultiAudio = !input.audioStreams.empty();
 
     std::vector<std::string> args;
     args.push_back("-y");
     args.push_back("-i");
     args.push_back(input.inputPath);
+    if (useMultiAudio) {
+        args.push_back("-map");
+        args.push_back("0:v:0");
+        for (const auto& s : input.audioStreams) {
+            const int srcIdx = std::max(0, s.sourceStreamIndex);
+            args.push_back("-map");
+            args.push_back("0:a:" + std::to_string(srcIdx));
+        }
+    }
     args.push_back("-target");
     args.push_back(isPal ? "pal-dvd" : "ntsc-dvd");
     args.push_back("-c:v");
@@ -50,9 +94,7 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
             vf << "bwdif=mode=send_field,";
         }
     }
-    vf << "scale=" << targetW << ":" << targetH
-       << ":force_original_aspect_ratio=decrease,pad="
-       << targetW << ":" << targetH << ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+    vf << buildVideoFitFilter(input.standard, input.aspect, input.fitMode);
 
     const bool useInterlace = (input.scanMode == ScanMode::INTERLACED_TFF || input.scanMode == ScanMode::INTERLACED_BFF);
     if (useInterlace) {
@@ -80,32 +122,6 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     args.push_back("-vf");
     args.push_back(vf.str());
 
-    const bool useSurroundUpmix =
-        (input.audioCodec == VideoAudioCodec::AC3 || input.audioCodec == VideoAudioCodec::DCA) &&
-        ch == 6 &&
-        input.sourceAudioChannels > 0 &&
-        input.sourceAudioChannels <= 2;
-
-    std::vector<std::string> afParts;
-    if (isPal && input.palSpeedup4Pct) {
-        afParts.push_back("atempo=1.0427083");
-    }
-    if (useSurroundUpmix) {
-        afParts.push_back("surround=chl_out=5.1");
-    }
-    if (isPal && input.palSpeedup4Pct) {
-        afParts.push_back("aresample=48000");
-    }
-    if (!afParts.empty()) {
-        std::ostringstream af;
-        for (size_t i = 0; i < afParts.size(); ++i) {
-            if (i > 0) af << ",";
-            af << afParts[i];
-        }
-        args.push_back("-af");
-        args.push_back(af.str());
-    }
-
     if (isPal && input.palSpeedup4Pct) {
         args.push_back("-r");
         args.push_back("25");
@@ -114,54 +130,180 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         args.push_back("24000/1001");
     }
 
-    switch (input.audioCodec) {
-        case VideoAudioCodec::AC3: {
-            const int aKbps = std::clamp(input.audioKbps, 128, 448);
-            args.push_back("-c:a");
-            args.push_back("ac3");
-            args.push_back("-b:a");
-            args.push_back(std::to_string(aKbps) + "k");
-            args.push_back("-ar");
-            args.push_back("48000");
-            args.push_back("-ac");
-            args.push_back(std::to_string(ch));
-            break;
+    if (useMultiAudio) {
+        bool anyDca = false;
+        for (const auto& s : input.audioStreams) {
+            if (s.codec == VideoAudioCodec::DCA) anyDca = true;
         }
-        case VideoAudioCodec::MP2: {
-            const int aKbps = std::clamp(input.audioKbps, 128, 384);
-            args.push_back("-c:a");
-            args.push_back("mp2");
-            args.push_back("-b:a");
-            args.push_back(std::to_string(aKbps) + "k");
-            args.push_back("-ar");
-            args.push_back("48000");
-            args.push_back("-ac");
-            args.push_back(std::to_string(std::min(ch, 2)));
-            break;
-        }
-        case VideoAudioCodec::LPCM:
-            args.push_back("-c:a");
-            args.push_back("pcm_dvd");
-            args.push_back("-sample_fmt");
-            args.push_back("s16");
-            args.push_back("-ar");
-            args.push_back("48000");
-            args.push_back("-ac");
-            args.push_back(std::to_string(std::min(ch, 2)));
-            break;
-        case VideoAudioCodec::DCA: {
-            const int aKbps = std::clamp(input.audioKbps, 384, 1536);
-            args.push_back("-c:a");
-            args.push_back("dca");
+        if (anyDca) {
             args.push_back("-strict");
             args.push_back("-2");
-            args.push_back("-b:a");
-            args.push_back(std::to_string(aKbps) + "k");
-            args.push_back("-ar");
-            args.push_back("48000");
-            args.push_back("-ac");
-            args.push_back(std::to_string(ch));
-            break;
+        }
+        for (size_t i = 0; i < input.audioStreams.size(); ++i) {
+            const auto& s = input.audioStreams[i];
+            const std::string idx = std::to_string(i);
+            const int ch = std::clamp(s.channels, 1, 6);
+            const int sr = 48000;
+            const bool useSurroundUpmix =
+                (s.codec == VideoAudioCodec::AC3 || s.codec == VideoAudioCodec::DCA) &&
+                ch == 6 &&
+                s.sourceChannels > 0 &&
+                s.sourceChannels <= 2;
+
+            std::vector<std::string> afParts;
+            if (isPal && input.palSpeedup4Pct) {
+                afParts.push_back("atempo=1.0427083");
+            }
+            if (s.delayMs > 0) {
+                afParts.push_back("adelay=" + std::to_string(s.delayMs) + ":all=1");
+            } else if (s.delayMs < 0) {
+                std::ostringstream trim;
+                trim.precision(3);
+                trim << std::fixed << (-s.delayMs / 1000.0);
+                afParts.push_back("atrim=start=" + trim.str() + ",asetpts=PTS-STARTPTS");
+            }
+            if (useSurroundUpmix) {
+                afParts.push_back("surround=chl_out=5.1");
+            }
+            if ((isPal && input.palSpeedup4Pct) || s.delayMs != 0) {
+                afParts.push_back("aresample=48000");
+            }
+            if (!afParts.empty()) {
+                std::ostringstream af;
+                for (size_t p = 0; p < afParts.size(); ++p) {
+                    if (p > 0) af << ",";
+                    af << afParts[p];
+                }
+                args.push_back("-filter:a:" + idx);
+                args.push_back(af.str());
+            }
+
+            switch (s.codec) {
+                case VideoAudioCodec::AC3: {
+                    const int aKbps = std::clamp(s.bitrateKbps, 128, 448);
+                    args.push_back("-c:a:" + idx);
+                    args.push_back("ac3");
+                    args.push_back("-b:a:" + idx);
+                    args.push_back(std::to_string(aKbps) + "k");
+                    args.push_back("-ar:a:" + idx);
+                    args.push_back(std::to_string(sr));
+                    args.push_back("-ac:a:" + idx);
+                    args.push_back(std::to_string(ch));
+                    break;
+                }
+                case VideoAudioCodec::MP2: {
+                    const int aKbps = std::clamp(s.bitrateKbps, 128, 384);
+                    args.push_back("-c:a:" + idx);
+                    args.push_back("mp2");
+                    args.push_back("-b:a:" + idx);
+                    args.push_back(std::to_string(aKbps) + "k");
+                    args.push_back("-ar:a:" + idx);
+                    args.push_back(std::to_string(sr));
+                    args.push_back("-ac:a:" + idx);
+                    args.push_back(std::to_string(std::min(ch, 2)));
+                    break;
+                }
+                case VideoAudioCodec::LPCM:
+                    args.push_back("-c:a:" + idx);
+                    args.push_back("pcm_dvd");
+                    args.push_back("-sample_fmt:a:" + idx);
+                    args.push_back("s16");
+                    args.push_back("-ar:a:" + idx);
+                    args.push_back(std::to_string(sr));
+                    args.push_back("-ac:a:" + idx);
+                    args.push_back(std::to_string(std::min(ch, 2)));
+                    break;
+                case VideoAudioCodec::DCA: {
+                    const int aKbps = std::clamp(s.bitrateKbps, 384, 1536);
+                    args.push_back("-c:a:" + idx);
+                    args.push_back("dca");
+                    args.push_back("-b:a:" + idx);
+                    args.push_back(std::to_string(aKbps) + "k");
+                    args.push_back("-ar:a:" + idx);
+                    args.push_back(std::to_string(sr));
+                    args.push_back("-ac:a:" + idx);
+                    args.push_back(std::to_string(ch));
+                    break;
+                }
+            }
+        }
+    } else {
+        const int ch = std::clamp(input.audioChannels, 1, 6);
+        const bool useSurroundUpmix =
+            (input.audioCodec == VideoAudioCodec::AC3 || input.audioCodec == VideoAudioCodec::DCA) &&
+            ch == 6 &&
+            input.sourceAudioChannels > 0 &&
+            input.sourceAudioChannels <= 2;
+
+        std::vector<std::string> afParts;
+        if (isPal && input.palSpeedup4Pct) {
+            afParts.push_back("atempo=1.0427083");
+        }
+        if (useSurroundUpmix) {
+            afParts.push_back("surround=chl_out=5.1");
+        }
+        if (isPal && input.palSpeedup4Pct) {
+            afParts.push_back("aresample=48000");
+        }
+        if (!afParts.empty()) {
+            std::ostringstream af;
+            for (size_t i = 0; i < afParts.size(); ++i) {
+                if (i > 0) af << ",";
+                af << afParts[i];
+            }
+            args.push_back("-af");
+            args.push_back(af.str());
+        }
+
+        switch (input.audioCodec) {
+            case VideoAudioCodec::AC3: {
+                const int aKbps = std::clamp(input.audioKbps, 128, 448);
+                args.push_back("-c:a");
+                args.push_back("ac3");
+                args.push_back("-b:a");
+                args.push_back(std::to_string(aKbps) + "k");
+                args.push_back("-ar");
+                args.push_back("48000");
+                args.push_back("-ac");
+                args.push_back(std::to_string(ch));
+                break;
+            }
+            case VideoAudioCodec::MP2: {
+                const int aKbps = std::clamp(input.audioKbps, 128, 384);
+                args.push_back("-c:a");
+                args.push_back("mp2");
+                args.push_back("-b:a");
+                args.push_back(std::to_string(aKbps) + "k");
+                args.push_back("-ar");
+                args.push_back("48000");
+                args.push_back("-ac");
+                args.push_back(std::to_string(std::min(ch, 2)));
+                break;
+            }
+            case VideoAudioCodec::LPCM:
+                args.push_back("-c:a");
+                args.push_back("pcm_dvd");
+                args.push_back("-sample_fmt");
+                args.push_back("s16");
+                args.push_back("-ar");
+                args.push_back("48000");
+                args.push_back("-ac");
+                args.push_back(std::to_string(std::min(ch, 2)));
+                break;
+            case VideoAudioCodec::DCA: {
+                const int aKbps = std::clamp(input.audioKbps, 384, 1536);
+                args.push_back("-c:a");
+                args.push_back("dca");
+                args.push_back("-strict");
+                args.push_back("-2");
+                args.push_back("-b:a");
+                args.push_back(std::to_string(aKbps) + "k");
+                args.push_back("-ar");
+                args.push_back("48000");
+                args.push_back("-ac");
+                args.push_back(std::to_string(ch));
+                break;
+            }
         }
     }
 

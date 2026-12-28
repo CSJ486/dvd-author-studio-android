@@ -213,19 +213,81 @@ class ChaptersFragment : Fragment() {
         val empty = root.findViewById<TextView>(R.id.chapters_empty)
         container.removeAllViews()
         val tid = selectedTitleId
+        val title = app.project.value.videoTitles.firstOrNull { it.id == tid }
         val items = if (tid == null) emptyList() else {
             app.project.value.chapters.filter { it.titleId == tid }.sortedBy { it.timestampMs }
         }
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        items.forEach { ch ->
+        items.forEachIndexed { idx, ch ->
             val row = layoutInflater.inflate(R.layout.item_media_row, container, false)
-            row.findViewById<TextView>(R.id.item_title_text).text = ch.name
-            row.findViewById<TextView>(R.id.item_subtitle_text).text = DvdCore.formatChapterTimestamp(ch.timestampMs)
+            val beyondDuration = title != null && title.durationMs > 0L && ch.timestampMs >= title.durationMs
+            val titleTxt = row.findViewById<TextView>(R.id.item_title_text)
+            val subTxt = row.findViewById<TextView>(R.id.item_subtitle_text)
+            titleTxt.text = "#${idx + 1} · ${ch.name}"
+            subTxt.text = buildString {
+                append(DvdCore.formatChapterTimestamp(ch.timestampMs))
+                if (beyondDuration) {
+                    append(" · WARN: beyond title duration (${DvdCore.formatChapterTimestamp(title!!.durationMs)})")
+                } else {
+                    append(" · Tap to edit/rename")
+                }
+            }
+            row.setOnClickListener { showEditChapterDialog(ch, title) }
             row.findViewById<ImageButton>(R.id.item_btn_delete).setOnClickListener {
                 app.updateProject { p -> p.copy(chapters = p.chapters.filterNot { it.id == ch.id }) }
             }
             container.addView(row)
         }
+    }
+
+    private fun showEditChapterDialog(ch: ChapterEntry, title: VideoTitle?) {
+        val layout = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etName = EditText(requireContext()).apply {
+            hint = "Chapter Name"
+            setText(ch.name)
+        }
+        val etTime = EditText(requireContext()).apply {
+            hint = "HH:MM:SS.mmm"
+            setText(DvdCore.formatChapterTimestamp(ch.timestampMs))
+        }
+        layout.addView(TextView(requireContext()).apply { text = "Name" })
+        layout.addView(etName)
+        layout.addView(TextView(requireContext()).apply {
+            text = if (title != null && title.durationMs > 0L) {
+                "Timestamp (max ${DvdCore.formatChapterTimestamp(title.durationMs)})"
+            } else {
+                "Timestamp (HH:MM:SS.mmm)"
+            }
+        })
+        layout.addView(etTime)
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("Edit Chapter Marker")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val newTime = Formatters.parseTimestamp(etTime.text.toString())
+                if (newTime == null || newTime < 0L) {
+                    Toast.makeText(requireContext(), "Invalid timestamp. Use HH:MM:SS.mmm.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (title != null && title.durationMs > 0L && newTime >= title.durationMs) {
+                    Toast.makeText(requireContext(), "Warning: chapter is at/past the end of this title.", Toast.LENGTH_LONG).show()
+                }
+                val newName = etName.text.toString().trim().ifEmpty { ch.name }
+                app.updateProject { p ->
+                    p.copy(
+                        chapters = p.chapters.map { existing ->
+                            if (existing.id == ch.id) existing.copy(name = newName, timestampMs = newTime) else existing
+                        }.sortedWith(compareBy({ it.titleId }, { it.timestampMs }))
+                    )
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private class ThumbAdapter(

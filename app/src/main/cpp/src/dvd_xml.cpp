@@ -84,15 +84,32 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
         xml << "  <titleset>\n";
         xml << "    <titles>\n";
         xml << "      <video format=\"" << fmt << "\" aspect=\"" << aspect << "\"/>\n";
-        if (title.audioLangs.empty()) {
+        const size_t audioCount = !title.audioLangs.empty()
+            ? title.audioLangs.size()
+            : (!title.audioCodecs.empty() ? title.audioCodecs.size() : 0);
+        if (audioCount == 0) {
             xml << "      <audio format=\"" << audFmt << "\" lang=\"en\"/>\n";
         } else {
-            for (const auto& lang : title.audioLangs) {
-                xml << "      <audio format=\"" << audFmt << "\" lang=\"" << xmlEscape(lang.empty() ? "en" : lang) << "\"/>\n";
+            for (size_t aIdx = 0; aIdx < audioCount; ++aIdx) {
+                const std::string streamFmt = (aIdx < title.audioCodecs.size())
+                    ? codecStr(title.audioCodecs[aIdx])
+                    : audFmt;
+                const std::string lang = (aIdx < title.audioLangs.size())
+                    ? title.audioLangs[aIdx]
+                    : "";
+                xml << "      <audio format=\"" << streamFmt << "\"";
+                if (!lang.empty()) {
+                    xml << " lang=\"" << xmlEscape(lang) << "\"";
+                }
+                xml << "/>\n";
             }
         }
         for (const auto& subLang : title.subLangs) {
-            xml << "      <subpicture lang=\"" << xmlEscape(subLang.empty() ? "en" : subLang) << "\"/>\n";
+            xml << "      <subpicture";
+            if (!subLang.empty()) {
+                xml << " lang=\"" << xmlEscape(subLang) << "\"";
+            }
+            xml << "/>\n";
         }
         xml << "      <pgc>\n";
         xml << "        <vob file=\"" << xmlEscape(title.vobPath) << "\"";
@@ -152,7 +169,11 @@ std::string generateSubtitleSpumuxXml(
         xml << "    <spu start=\"" << formatMsToSpumux(f.startMs) << "\""
             << " end=\"" << formatMsToSpumux(f.endMs) << "\""
             << " image=\"" << xmlEscape(f.pngPath) << "\""
-            << " xoffset=\"0\" yoffset=\"0\"/>\n";
+            << " xoffset=\"0\" yoffset=\"0\"";
+        if (f.force) {
+            xml << " force=\"yes\"";
+        }
+        xml << "/>\n";
     }
     xml << "  </stream>\n";
     xml << "</subpictures>\n";

@@ -43,6 +43,9 @@ object ProjectJsonCodec {
                 put("width", t.width)
                 put("height", t.height)
                 put("fps", t.fps)
+                put("sourceSar", t.sourceSar)
+                put("sourceDar", t.sourceDar)
+                put("bitrateKbps", t.bitrateKbps)
                 put("sourceVideoCodec", t.sourceVideoCodec)
                 put("sourceAudioCodec", t.sourceAudioCodec)
                 put("sourceAudioRateHz", t.sourceAudioRateHz)
@@ -50,15 +53,48 @@ object ProjectJsonCodec {
                 put("remuxCompatible", t.remuxCompatible)
                 put("remuxEnabled", t.remuxEnabled)
                 put("isSlideshow", t.isSlideshow)
+                val dasArr = JSONArray()
+                t.detectedAudioStreams.forEach { d ->
+                    dasArr.put(JSONObject().apply {
+                        put("audioIndex", d.audioIndex)
+                        put("containerStreamIndex", d.containerStreamIndex)
+                        put("codec", d.codec)
+                        put("channels", d.channels)
+                        put("channelLayout", d.channelLayout)
+                        put("sampleRateHz", d.sampleRateHz)
+                        put("bitrateKbps", d.bitrateKbps)
+                        put("durationMs", d.durationMs)
+                        put("language", d.language)
+                        put("title", d.title)
+                    })
+                }
+                put("detectedAudioStreams", dasArr)
+                val dssArr = JSONArray()
+                t.detectedSubtitleStreams.forEach { d ->
+                    dssArr.put(JSONObject().apply {
+                        put("subtitleIndex", d.subtitleIndex)
+                        put("containerStreamIndex", d.containerStreamIndex)
+                        put("codec", d.codec)
+                        put("language", d.language)
+                        put("title", d.title)
+                    })
+                }
+                put("detectedSubtitleStreams", dssArr)
                 val asArr = JSONArray()
                 t.audioStreams.forEach { s ->
                     asArr.put(JSONObject().apply {
                         put("id", s.id)
+                        put("sourceStreamIndex", s.sourceStreamIndex)
+                        put("originalCodec", s.originalCodec)
                         put("language", s.language)
                         put("codec", s.codec)
                         put("channels", s.channels)
+                        put("sourceChannels", s.sourceChannels)
+                        put("sampleRateHz", s.sampleRateHz)
                         put("bitrateKbps", s.bitrateKbps)
                         put("delayMs", s.delayMs)
+                        put("durationMs", s.durationMs)
+                        put("isDefault", s.isDefault)
                     })
                 }
                 put("audioStreams", asArr)
@@ -108,10 +144,16 @@ object ProjectJsonCodec {
             subArr.put(JSONObject().apply {
                 put("id", s.id)
                 put("titleId", s.titleId)
+                put("trackName", s.trackName)
                 put("fileName", s.fileName)
                 put("sourceUri", s.sourceUri)
                 put("language", s.language)
+                put("isDefault", s.isDefault)
+                put("isForced", s.isForced)
+                put("syncOffsetMs", s.syncOffsetMs)
+                put("isImageBased", s.isImageBased)
                 put("verticalOffsetPx", s.verticalOffsetPx)
+                put("style", subtitleStyleToJson(s.style))
                 val cuesArr = JSONArray()
                 s.cues.forEach { cue ->
                     cuesArr.put(JSONObject().apply {
@@ -205,12 +247,53 @@ object ProjectJsonCodec {
                         val so = sa.getJSONObject(j)
                         streams.add(
                             VideoAudioStream(
-                                id = so.optString("id"),
+                                id = so.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                                sourceStreamIndex = so.optInt("sourceStreamIndex", j),
+                                originalCodec = so.optString("originalCodec"),
                                 language = so.optString("language", "en"),
                                 codec = so.optString("codec", "AC-3"),
                                 channels = so.optInt("channels", 2),
+                                sourceChannels = so.optInt("sourceChannels", so.optInt("channels", 2)),
+                                sampleRateHz = so.optInt("sampleRateHz", 48000),
                                 bitrateKbps = so.optInt("bitrateKbps", 224),
-                                delayMs = so.optInt("delayMs", 0)
+                                delayMs = so.optInt("delayMs", 0),
+                                durationMs = so.optLong("durationMs", 0L),
+                                isDefault = so.optBoolean("isDefault", j == 0)
+                            )
+                        )
+                    }
+                }
+                val detectedAudio = mutableListOf<DetectedAudioStream>()
+                o.optJSONArray("detectedAudioStreams")?.let { da ->
+                    for (j in 0 until da.length()) {
+                        val d = da.getJSONObject(j)
+                        detectedAudio.add(
+                            DetectedAudioStream(
+                                audioIndex = d.optInt("audioIndex", j),
+                                containerStreamIndex = d.optInt("containerStreamIndex", j),
+                                codec = d.optString("codec"),
+                                channels = d.optInt("channels", 2),
+                                channelLayout = d.optString("channelLayout", "stereo"),
+                                sampleRateHz = d.optInt("sampleRateHz", 48000),
+                                bitrateKbps = d.optInt("bitrateKbps", 0),
+                                durationMs = d.optLong("durationMs", 0L),
+                                language = d.optString("language"),
+                                title = d.optString("title")
+                            )
+                        )
+                    }
+                }
+                val detectedSubs = mutableListOf<DetectedSubtitleStream>()
+                o.optJSONArray("detectedSubtitleStreams")?.let { ds ->
+                    for (j in 0 until ds.length()) {
+                        val d = ds.getJSONObject(j)
+                        detectedSubs.add(
+                            DetectedSubtitleStream(
+                                subtitleIndex = d.optInt("subtitleIndex", j),
+                                containerStreamIndex = d.optInt("containerStreamIndex", j),
+                                codec = d.optString("codec"),
+                                language = d.optString("language"),
+                                title = d.optString("title")
                             )
                         )
                     }
@@ -228,6 +311,9 @@ object ProjectJsonCodec {
                         width = o.optInt("width", 0),
                         height = o.optInt("height", 0),
                         fps = o.optDouble("fps", 29.97),
+                        sourceSar = o.optString("sourceSar"),
+                        sourceDar = o.optString("sourceDar"),
+                        bitrateKbps = o.optInt("bitrateKbps", 0),
                         sourceVideoCodec = o.optString("sourceVideoCodec"),
                         sourceAudioCodec = o.optString("sourceAudioCodec"),
                         sourceAudioRateHz = o.optInt("sourceAudioRateHz", 48000),
@@ -235,7 +321,9 @@ object ProjectJsonCodec {
                         remuxCompatible = o.optBoolean("remuxCompatible", false),
                         remuxEnabled = o.optBoolean("remuxEnabled", false),
                         isSlideshow = o.optBoolean("isSlideshow", false),
-                        audioStreams = streams.ifEmpty { listOf(VideoAudioStream()) },
+                        detectedAudioStreams = detectedAudio,
+                        detectedSubtitleStreams = detectedSubs,
+                        audioStreams = streams.ifEmpty { listOf(VideoAudioStream(isDefault = true)) },
                         settings = o.optJSONObject("settings")?.let { settingsFromJson(it) } ?: defaults
                     )
                 )
@@ -305,15 +393,24 @@ object ProjectJsonCodec {
                         )
                     }
                 }
+                val vOffset = o.optInt("verticalOffsetPx", 44)
+                val parsedStyle = o.optJSONObject("style")?.let { subtitleStyleFromJson(it) }
+                    ?: SubtitleStyle(bottomMarginPx = vOffset)
                 subs.add(
                     SubtitleTrack(
                         id = o.optString("id"),
                         titleId = o.optString("titleId"),
+                        trackName = o.optString("trackName"),
                         fileName = o.optString("fileName"),
                         sourceUri = o.optString("sourceUri"),
                         language = o.optString("language", "en"),
+                        isDefault = o.optBoolean("isDefault", i == 0),
+                        isForced = o.optBoolean("isForced", false),
+                        syncOffsetMs = o.optLong("syncOffsetMs", 0L),
+                        isImageBased = o.optBoolean("isImageBased", false),
                         cues = cues,
-                        verticalOffsetPx = o.optInt("verticalOffsetPx", 44)
+                        verticalOffsetPx = vOffset,
+                        style = parsedStyle
                     )
                 )
             }
@@ -451,6 +548,7 @@ object ProjectJsonCodec {
         put("frameRateLabel", s.frameRateLabel)
         put("scanMode", s.scanMode)
         put("scalingMode", s.scalingMode)
+        put("fitMode", s.fitMode.name)
         put("deinterlace", s.deinterlace)
         put("pulldown23976", s.pulldown23976)
         put("palSpeedup4Pct", s.palSpeedup4Pct)
@@ -467,35 +565,90 @@ object ProjectJsonCodec {
         put("presetName", s.presetName)
     }
 
-    fun settingsFromJson(o: JSONObject): VideoConversionSettings = VideoConversionSettings(
-        standard = runCatching { TvStandard.valueOf(o.optString("standard")) }.getOrDefault(TvStandard.NTSC),
-        aspectRatio = o.optString("aspectRatio", "16:9"),
-        resolutionProfile = runCatching { ResolutionProfile.valueOf(o.optString("resolutionProfile")) }
-            .getOrDefault(ResolutionProfile.FULL_D1),
-        videoBitrateKbps = o.optInt("videoBitrateKbps", 4500),
-        autoFitBitrate = o.optBoolean("autoFitBitrate", true),
-        rateControlMode = o.optString("rateControlMode", "VBR"),
-        twoPass = o.optBoolean("twoPass", false),
-        maxBitrateKbps = o.optInt("maxBitrateKbps", 9000),
-        gopSize = o.optInt("gopSize", 15),
-        profileLevel = o.optString("profileLevel", "MP@ML"),
-        pixelFormat = o.optString("pixelFormat", "yuv420p"),
-        frameRateLabel = o.optString("frameRateLabel", "29.97 fps (NTSC)"),
-        scanMode = o.optString("scanMode", "Progressive"),
-        scalingMode = o.optString("scalingMode", "Letterbox"),
-        deinterlace = o.optBoolean("deinterlace", false),
-        pulldown23976 = o.optBoolean("pulldown23976", false),
-        palSpeedup4Pct = o.optBoolean("palSpeedup4Pct", false),
-        preferRemux = o.optBoolean("preferRemux", true),
-        cropEnabled = o.optBoolean("cropEnabled", false),
-        padEnabled = o.optBoolean("padEnabled", true),
-        audioCodec = o.optString("audioCodec", "AC-3"),
-        audioChannelLayout = o.optString("audioChannelLayout", "Stereo (2.0)"),
-        audioBitrateKbps = o.optInt("audioBitrateKbps", 224),
-        audioSampleRateHz = o.optInt("audioSampleRateHz", 48000),
-        audioDelayMs = o.optInt("audioDelayMs", 0),
-        audioNormalize = o.optBoolean("audioNormalize", true),
-        audioLanguage = o.optString("audioLanguage", "en"),
-        presetName = o.optString("presetName", "Standard DVD")
+    fun settingsFromJson(o: JSONObject): VideoConversionSettings {
+        val rawScaling = o.optString("scalingMode", "Pad (Black Letterbox)")
+        val parsedFit = runCatching { VideoFitMode.valueOf(o.optString("fitMode")) }.getOrElse {
+            when {
+                rawScaling.contains("Cover", ignoreCase = true) || rawScaling.contains("Crop", ignoreCase = true) -> VideoFitMode.COVER
+                rawScaling.contains("Stretch", ignoreCase = true) || rawScaling.contains("Scale Max", ignoreCase = true) -> VideoFitMode.STRETCH
+                else -> VideoFitMode.PAD
+            }
+        }
+        return VideoConversionSettings(
+            standard = runCatching { TvStandard.valueOf(o.optString("standard")) }.getOrDefault(TvStandard.NTSC),
+            aspectRatio = o.optString("aspectRatio", "16:9"),
+            resolutionProfile = runCatching { ResolutionProfile.valueOf(o.optString("resolutionProfile")) }
+                .getOrDefault(ResolutionProfile.FULL_D1),
+            videoBitrateKbps = o.optInt("videoBitrateKbps", 4500),
+            autoFitBitrate = o.optBoolean("autoFitBitrate", true),
+            rateControlMode = o.optString("rateControlMode", "VBR"),
+            twoPass = o.optBoolean("twoPass", false),
+            maxBitrateKbps = o.optInt("maxBitrateKbps", 9000),
+            gopSize = o.optInt("gopSize", 15),
+            profileLevel = o.optString("profileLevel", "MP@ML"),
+            pixelFormat = o.optString("pixelFormat", "yuv420p"),
+            frameRateLabel = o.optString("frameRateLabel", "29.97 fps (NTSC)"),
+            scanMode = o.optString("scanMode", "Progressive"),
+            scalingMode = rawScaling,
+            fitMode = parsedFit,
+            deinterlace = o.optBoolean("deinterlace", false),
+            pulldown23976 = o.optBoolean("pulldown23976", false),
+            palSpeedup4Pct = o.optBoolean("palSpeedup4Pct", false),
+            preferRemux = o.optBoolean("preferRemux", true),
+            cropEnabled = o.optBoolean("cropEnabled", false),
+            padEnabled = o.optBoolean("padEnabled", true),
+            audioCodec = o.optString("audioCodec", "AC-3"),
+            audioChannelLayout = o.optString("audioChannelLayout", "Stereo (2.0)"),
+            audioBitrateKbps = o.optInt("audioBitrateKbps", 224),
+            audioSampleRateHz = o.optInt("audioSampleRateHz", 48000),
+            audioDelayMs = o.optInt("audioDelayMs", 0),
+            audioNormalize = o.optBoolean("audioNormalize", true),
+            audioLanguage = o.optString("audioLanguage", "en"),
+            presetName = o.optString("presetName", "Standard DVD")
+        )
+    }
+
+    fun subtitleStyleToJson(s: SubtitleStyle): JSONObject = JSONObject().apply {
+        put("fontSizeSp", s.fontSizeSp.toDouble())
+        put("textColorArgb", s.textColorArgb)
+        put("outlineColorArgb", s.outlineColorArgb)
+        put("shadowColorArgb", s.shadowColorArgb)
+        put("outlineThicknessPx", s.outlineThicknessPx.toDouble())
+        put("shadowIntensity", s.shadowIntensity)
+        put("backgroundOpacity", s.backgroundOpacity)
+        put("bottomMarginPx", s.bottomMarginPx)
+        put("horizontalMarginPx", s.horizontalMarginPx)
+        put("lineSpacingMultiplier", s.lineSpacingMultiplier.toDouble())
+        put("maxLines", s.maxLines)
+        put("autoWrap", s.autoWrap)
+        put("alignment", s.alignment.name)
+        put("position", s.position.name)
+        put("bold", s.bold)
+        put("italic", s.italic)
+        put("customFontId", s.customFontId)
+        put("customFontPath", s.customFontPath)
+        put("customFontName", s.customFontName)
+    }
+
+    fun subtitleStyleFromJson(o: JSONObject): SubtitleStyle = SubtitleStyle(
+        fontSizeSp = o.optDouble("fontSizeSp", 26.0).toFloat(),
+        textColorArgb = o.optInt("textColorArgb", 0xFFFFFFFF.toInt()),
+        outlineColorArgb = o.optInt("outlineColorArgb", 0xFF000000.toInt()),
+        shadowColorArgb = o.optInt("shadowColorArgb", 0xFF000000.toInt()),
+        outlineThicknessPx = o.optDouble("outlineThicknessPx", 3.0).toFloat(),
+        shadowIntensity = o.optInt("shadowIntensity", 0),
+        backgroundOpacity = o.optInt("backgroundOpacity", 0),
+        bottomMarginPx = o.optInt("bottomMarginPx", 44),
+        horizontalMarginPx = o.optInt("horizontalMarginPx", 48),
+        lineSpacingMultiplier = o.optDouble("lineSpacingMultiplier", 1.25).toFloat(),
+        maxLines = o.optInt("maxLines", 3),
+        autoWrap = o.optBoolean("autoWrap", true),
+        alignment = runCatching { SubtitleAlign.valueOf(o.optString("alignment")) }.getOrDefault(SubtitleAlign.CENTER),
+        position = runCatching { SubtitlePosition.valueOf(o.optString("position")) }.getOrDefault(SubtitlePosition.BOTTOM),
+        bold = o.optBoolean("bold", true),
+        italic = o.optBoolean("italic", false),
+        customFontId = o.optString("customFontId"),
+        customFontPath = o.optString("customFontPath"),
+        customFontName = o.optString("customFontName")
     )
 }

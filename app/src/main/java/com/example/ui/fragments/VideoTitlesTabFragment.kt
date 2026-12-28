@@ -6,15 +6,20 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.cardview.widget.CardView
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -22,9 +27,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.ChapterEntry
+import com.example.domain.DvdLanguages
 import com.example.domain.Formatters
+import com.example.domain.VideoAudioCodecOption
 import com.example.domain.VideoAudioStream
 import com.example.domain.VideoTitle
+import com.example.ui.UiHelpers
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
@@ -32,12 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Collections
+import java.util.Locale
 
 class VideoTitlesTabFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
     private lateinit var adapter: TitlesAdapter
     private lateinit var touchHelper: ItemTouchHelper
+    private var availableEncoders: Set<String> = emptySet()
 
     private val pickVideosLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -67,6 +77,51 @@ class VideoTitlesTabFragment : Fragment() {
                         val tvStd = cur.videoDefaults.standard
                         val remuxOk = probe.isDvdVideoRemuxCompliant(tvStd)
                         val titleNum = cur.videoTitles.size + idx + 1
+
+                        val defaultCodecLabel = cur.videoDefaults.audioCodec
+                        val defaultKbps = cur.videoDefaults.effectiveAudioBitrateKbps()
+                        val initialAudio = if (probe.detectedAudioStreams.isNotEmpty()) {
+                            probe.detectedAudioStreams.take(8).mapIndexed { aIdx, det ->
+                                val normalizedLang = DvdLanguages.normalizeCode(det.language).ifBlank {
+                                    cur.videoDefaults.audioLanguage.ifBlank { "en" }
+                                }
+                                val targetCh = when {
+                                    det.channels >= 6 -> 6
+                                    det.channels == 1 -> 1
+                                    else -> 2
+                                }
+                                VideoAudioStream(
+                                    sourceStreamIndex = det.audioIndex,
+                                    originalCodec = det.codec,
+                                    language = normalizedLang,
+                                    codec = defaultCodecLabel,
+                                    channels = targetCh,
+                                    sourceChannels = det.channels.coerceAtLeast(1),
+                                    sampleRateHz = 48000,
+                                    bitrateKbps = if (defaultCodecLabel.contains("LPCM", ignoreCase = true)) {
+                                        if (targetCh <= 1) 768 else 1536
+                                    } else defaultKbps,
+                                    durationMs = if (det.durationMs > 0L) det.durationMs else probe.durationMs,
+                                    isDefault = (aIdx == 0)
+                                )
+                            }
+                        } else {
+                            listOf(
+                                VideoAudioStream(
+                                    sourceStreamIndex = 0,
+                                    originalCodec = probe.audioCodec,
+                                    language = DvdLanguages.normalizeCode(cur.videoDefaults.audioLanguage).ifBlank { "en" },
+                                    codec = defaultCodecLabel,
+                                    channels = cur.videoDefaults.audioChannelsInt(),
+                                    sourceChannels = probe.audioChannels.coerceAtLeast(1),
+                                    sampleRateHz = 48000,
+                                    bitrateKbps = defaultKbps,
+                                    durationMs = probe.durationMs,
+                                    isDefault = true
+                                )
+                            )
+                        }
+
                         val title = VideoTitle(
                             titleNumber = titleNum,
                             titleName = name.substringBeforeLast('.').ifBlank { "Title $titleNum" },
@@ -78,11 +133,17 @@ class VideoTitlesTabFragment : Fragment() {
                             width = probe.width,
                             height = probe.height,
                             fps = probe.fps,
+                            sourceSar = probe.sourceSar,
+                            sourceDar = probe.sourceDar,
+                            bitrateKbps = probe.bitrateKbps,
                             sourceVideoCodec = probe.videoCodec,
                             sourceAudioCodec = probe.audioCodec,
                             sourceAudioRateHz = probe.audioSampleRateHz,
+                            detectedAudioStreams = probe.detectedAudioStreams,
+                            detectedSubtitleStreams = probe.detectedSubtitleStreams,
+                            audioStreams = initialAudio,
                             remuxCompatible = remuxOk,
-                            remuxEnabled = remuxOk && cur.videoDefaults.preferRemux,
+                            remuxEnabled = remuxOk && cur.videoDefaults.preferRemux && initialAudio.size <= 1,
                             settings = cur.videoDefaults
                         )
                         addedTitles.add(title)
@@ -115,8 +176,13 @@ class VideoTitlesTabFragment : Fragment() {
         val emptyCard = view.findViewById<CardView>(R.id.card_titles_empty)
         val tvSummary = view.findViewById<TextView>(R.id.tv_titles_summary)
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            availableEncoders = withContext(Dispatchers.IO) { app.toolRunner.detectAvailableEncoders() }
+        }
+
         adapter = TitlesAdapter(
             onStartDrag = { vh -> touchHelper.startDrag(vh) },
+            onRename = { title -> showRenameTitleDialog(title) },
             onToggleRemux = { title ->
                 if (title.remuxCompatible) {
                     app.updateProject { p ->
@@ -128,8 +194,10 @@ class VideoTitlesTabFragment : Fragment() {
                     Toast.makeText(requireContext(), "Source is not MPEG-2/48kHz DVD compliant; transcoding required.", Toast.LENGTH_SHORT).show()
                 }
             },
-            onEditStreams = { title -> showStreamsDialog(title) },
-            onDelete = { pos -> deleteWithUndo(view, pos) }
+            onEditStreams = { title -> showAudioTrackManagerDialog(title.id) },
+            onDelete = { pos -> deleteWithUndo(view, pos) },
+            getSubtitleCount = { tid -> app.project.value.subtitles.count { it.titleId == tid } },
+            getChapterCount = { tid -> app.project.value.chapters.count { it.titleId == tid } }
         )
 
         rv.layoutManager = LinearLayoutManager(requireContext())
@@ -170,7 +238,7 @@ class VideoTitlesTabFragment : Fragment() {
                 adapter.submitList(proj.videoTitles)
                 emptyCard.visibility = if (proj.videoTitles.isEmpty()) View.VISIBLE else View.GONE
                 val totalDur = proj.videoTitles.sumOf { it.durationMs }
-                tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · Drag handle or swipe to delete"
+                tvSummary.text = "${proj.videoTitles.size}/99 titles · Total ${Formatters.formatDurationShort(totalDur)} · Tap name to rename, icon for audio tracks, drag to reorder"
             }
         }
     }
@@ -178,46 +246,415 @@ class VideoTitlesTabFragment : Fragment() {
     private fun deleteWithUndo(anchor: View, pos: Int) {
         val current = app.project.value
         val removed = current.videoTitles.getOrNull(pos) ?: return
-        val remaining = current.videoTitles.filterNot { it.id == removed.id }
-            .mapIndexed { idx, t -> t.copy(titleNumber = idx + 1) }
-        app.updateProject { it.copy(videoTitles = remaining) }
+        val removedChapters = current.chapters.filter { it.titleId == removed.id }
+        val removedSubs = current.subtitles.filter { it.titleId == removed.id }
+
+        app.updateProject { p ->
+            val remaining = p.videoTitles.filterNot { it.id == removed.id }
+                .mapIndexed { idx, t -> t.copy(titleNumber = idx + 1) }
+            p.copy(
+                videoTitles = remaining,
+                chapters = p.chapters.filterNot { it.titleId == removed.id },
+                subtitles = p.subtitles.filterNot { it.titleId == removed.id }
+            )
+        }
 
         Snackbar.make(anchor, "Removed ${removed.titleName}", Snackbar.LENGTH_LONG)
             .setAction("UNDO") {
-                val restored = app.project.value.videoTitles.toMutableList()
-                restored.add(pos.coerceIn(0, restored.size), removed)
-                val renumbered = restored.mapIndexed { idx, t -> t.copy(titleNumber = idx + 1) }
-                app.updateProject { it.copy(videoTitles = renumbered) }
+                app.updateProject { p ->
+                    val restored = p.videoTitles.toMutableList()
+                    restored.add(pos.coerceIn(0, restored.size), removed)
+                    val renumbered = restored.mapIndexed { idx, t -> t.copy(titleNumber = idx + 1) }
+                    p.copy(
+                        videoTitles = renumbered,
+                        chapters = p.chapters + removedChapters,
+                        subtitles = p.subtitles + removedSubs
+                    )
+                }
             }
             .show()
     }
 
-    private fun showStreamsDialog(title: VideoTitle) {
-        val subCount = app.project.value.subtitles.count { it.titleId == title.id }
-        val chapCount = app.project.value.chapters.count { it.titleId == title.id }
-        val msg = buildString {
-            appendLine("Title #${title.titleNumber}: ${title.titleName}")
-            appendLine("Resolution: ${title.width}×${title.height} @ ${String.format("%.2f", title.fps)} fps")
-            appendLine("Codecs: video=${title.sourceVideoCodec.ifBlank { "unknown" }}, audio=${title.sourceAudioCodec.ifBlank { "unknown" }} (${title.sourceAudioRateHz} Hz)")
-            appendLine("Audio Streams (${title.audioStreams.size}/8): ${title.audioStreams.joinToString { "${it.language}:${it.codec}@${it.bitrateKbps}k" }}")
-            appendLine("Subtitle Streams ($subCount/32) · Chapters ($chapCount/99)")
+    private fun showRenameTitleDialog(title: VideoTitle) {
+        val input = EditText(requireContext()).apply {
+            setText(title.titleName)
+            hint = "Title name"
         }
         AlertDialog.Builder(requireContext())
-            .setTitle("Title Streams Inspector")
-            .setMessage(msg)
-            .setPositiveButton("Add Audio Stream") { _, _ ->
-                if (title.audioStreams.size >= 8) {
-                    Toast.makeText(requireContext(), "Max 8 audio streams per DVD title.", Toast.LENGTH_SHORT).show()
-                } else {
-                    val nextLangs = listOf("en", "es", "fr", "de", "ja", "id", "pt", "it")
-                    val lang = nextLangs[title.audioStreams.size % nextLangs.size]
-                    app.updateProject { p ->
-                        p.copy(videoTitles = p.videoTitles.map {
-                            if (it.id == title.id) it.copy(audioStreams = it.audioStreams + VideoAudioStream(language = lang))
-                            else it
-                        })
+            .setTitle("Rename Title #${title.titleNumber}")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val newName = input.text.toString().trim().ifEmpty { title.titleName }
+                app.updateProject { p ->
+                    p.copy(videoTitles = p.videoTitles.map { if (it.id == title.id) it.copy(titleName = newName) else it })
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun showAudioTrackManagerDialog(titleId: String) {
+        val title = app.project.value.videoTitles.firstOrNull { it.id == titleId } ?: return
+        val ctx = requireContext()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(ctx)
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        scroll.addView(root)
+
+        val subCount = app.project.value.subtitles.count { it.titleId == title.id }
+        val chapCount = app.project.value.chapters.count { it.titleId == title.id }
+        val header = TextView(ctx).apply {
+            textSize = 12f
+            text = buildString {
+                appendLine("Source: ${title.width}×${title.height} @ ${String.format(Locale.US, "%.2f", title.fps)} fps · SAR ${title.sourceSar.ifBlank { "1:1" }} · DAR ${title.sourceDar.ifBlank { "-" }}")
+                appendLine("Video codec: ${title.sourceVideoCodec.ifBlank { "unknown" }} · Duration: ${Formatters.formatDurationShort(title.durationMs)}")
+                appendLine("Detected audio streams: ${title.detectedAudioStreams.size} · Detected sub streams: ${title.detectedSubtitleStreams.size}")
+                append("Subtitles: $subCount/32 · Chapters: $chapCount/99")
+            }
+        }
+        root.addView(header)
+
+        val tracksContainer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, pad / 2, 0, 0)
+        }
+        root.addView(tracksContainer)
+
+        var dialogRef: AlertDialog? = null
+
+        fun refreshList() {
+            tracksContainer.removeAllViews()
+            val curTitle = app.project.value.videoTitles.firstOrNull { it.id == titleId } ?: return
+            if (curTitle.audioStreams.isEmpty()) {
+                tracksContainer.addView(TextView(ctx).apply {
+                    text = "No audio tracks configured. Tap Add Audio Track."
+                    setPadding(0, pad / 2, 0, pad / 2)
+                })
+                return
+            }
+            curTitle.audioStreams.forEachIndexed { idx, stream ->
+                val card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(pad / 2, pad / 2, pad / 2, pad / 2)
+                    setBackgroundResource(R.drawable.bg_card)
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.bottomMargin = pad / 2
+                    layoutParams = lp
+                }
+                val langName = DvdLanguages.displayNameFor(stream.language)
+                val defaultTag = if (stream.isDefault) " [DEFAULT]" else ""
+                val chLabel = when (stream.channels) {
+                    1 -> "1.0 Mono"
+                    6 -> "5.1 Surround"
+                    else -> "2.0 Stereo"
+                }
+                val dur = if (stream.durationMs > 0L) Formatters.formatDurationShort(stream.durationMs) else Formatters.formatDurationShort(curTitle.durationMs)
+                val tvTitle = TextView(ctx).apply {
+                    textSize = 13f
+                    text = "Track #${idx + 1} (src 0:a:${stream.sourceStreamIndex}) · $langName$defaultTag"
+                }
+                val tvDetails = TextView(ctx).apply {
+                    textSize = 12f
+                    text = "Orig: ${stream.originalCodec.ifBlank { curTitle.sourceAudioCodec.ifBlank { "?" } }} -> Out: ${stream.codec} · $chLabel · ${stream.sampleRateHz} Hz · ${stream.effectiveBitrateKbps()} kbps · $dur" +
+                        if (stream.delayMs != 0) " · delay ${stream.delayMs} ms" else ""
+                }
+                card.addView(tvTitle)
+                card.addView(tvDetails)
+
+                val btnRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                val btnEdit = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "Edit"
+                    setOnClickListener { showEditAudioStreamDialog(curTitle, idx) { refreshList() } }
+                }
+                val btnDefault = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = if (stream.isDefault) "Default" else "Set Default"
+                    isEnabled = !stream.isDefault
+                    setOnClickListener {
+                        app.updateProject { p ->
+                            p.copy(videoTitles = p.videoTitles.map { t ->
+                                if (t.id == titleId) t.copy(
+                                    audioStreams = t.audioStreams.mapIndexed { i, s -> s.copy(isDefault = i == idx) }
+                                ) else t
+                            })
+                        }
+                        refreshList()
                     }
                 }
+                val btnUp = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "↑"
+                    isEnabled = idx > 0
+                    setOnClickListener {
+                        app.updateProject { p ->
+                            p.copy(videoTitles = p.videoTitles.map { t ->
+                                if (t.id == titleId) {
+                                    val m = t.audioStreams.toMutableList()
+                                    Collections.swap(m, idx, idx - 1)
+                                    t.copy(audioStreams = m)
+                                } else t
+                            })
+                        }
+                        refreshList()
+                    }
+                }
+                val btnDown = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "↓"
+                    isEnabled = idx < curTitle.audioStreams.lastIndex
+                    setOnClickListener {
+                        app.updateProject { p ->
+                            p.copy(videoTitles = p.videoTitles.map { t ->
+                                if (t.id == titleId) {
+                                    val m = t.audioStreams.toMutableList()
+                                    Collections.swap(m, idx, idx + 1)
+                                    t.copy(audioStreams = m)
+                                } else t
+                            })
+                        }
+                        refreshList()
+                    }
+                }
+                val btnRemove = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "Remove"
+                    setOnClickListener {
+                        if (curTitle.audioStreams.size <= 1) {
+                            Toast.makeText(ctx, "Keep at least 1 audio track per title.", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        app.updateProject { p ->
+                            p.copy(videoTitles = p.videoTitles.map { t ->
+                                if (t.id == titleId) {
+                                    val remaining = t.audioStreams.filterIndexed { i, _ -> i != idx }
+                                    val fixed = if (remaining.none { it.isDefault } && remaining.isNotEmpty()) {
+                                        remaining.mapIndexed { i, s -> s.copy(isDefault = i == 0) }
+                                    } else remaining
+                                    t.copy(audioStreams = fixed)
+                                } else t
+                            })
+                        }
+                        refreshList()
+                    }
+                }
+                btnRow.addView(btnEdit)
+                btnRow.addView(btnDefault)
+                btnRow.addView(btnUp)
+                btnRow.addView(btnDown)
+                btnRow.addView(btnRemove)
+                card.addView(btnRow)
+                tracksContainer.addView(card)
+            }
+        }
+
+        val btnAdd = Button(ctx).apply {
+            text = "Add Audio Track (${title.audioStreams.size}/8)"
+            setOnClickListener {
+                val curTitle = app.project.value.videoTitles.firstOrNull { it.id == titleId } ?: return@setOnClickListener
+                if (curTitle.audioStreams.size >= 8) {
+                    Toast.makeText(ctx, "Max 8 audio streams per DVD title.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val nextDet = curTitle.detectedAudioStreams.getOrNull(curTitle.audioStreams.size)
+                val newStream = VideoAudioStream(
+                    sourceStreamIndex = nextDet?.audioIndex ?: 0,
+                    originalCodec = nextDet?.codec ?: curTitle.sourceAudioCodec,
+                    language = DvdLanguages.normalizeCode(nextDet?.language).ifBlank {
+                        DvdLanguages.COMMON_LANGUAGES[curTitle.audioStreams.size % 16].code
+                    },
+                    codec = curTitle.settings.audioCodec,
+                    channels = when {
+                        (nextDet?.channels ?: 2) >= 6 -> 6
+                        nextDet?.channels == 1 -> 1
+                        else -> 2
+                    },
+                    sourceChannels = (nextDet?.channels ?: 2).coerceAtLeast(1),
+                    sampleRateHz = 48000,
+                    bitrateKbps = curTitle.settings.effectiveAudioBitrateKbps(),
+                    durationMs = nextDet?.durationMs?.takeIf { it > 0L } ?: curTitle.durationMs,
+                    isDefault = curTitle.audioStreams.isEmpty()
+                )
+                app.updateProject { p ->
+                    p.copy(videoTitles = p.videoTitles.map { t ->
+                        if (t.id == titleId) t.copy(audioStreams = t.audioStreams + newStream, remuxEnabled = false) else t
+                    })
+                }
+                text = "Add Audio Track (${curTitle.audioStreams.size + 1}/8)"
+                refreshList()
+            }
+        }
+        root.addView(btnAdd)
+
+        refreshList()
+        dialogRef = AlertDialog.Builder(ctx)
+            .setTitle("Audio Tracks & Streams — ${title.titleName}")
+            .setView(scroll)
+            .setPositiveButton("Done", null)
+            .create()
+        dialogRef.show()
+    }
+
+    private fun showEditAudioStreamDialog(title: VideoTitle, streamIdx: Int, onSaved: () -> Unit) {
+        val stream = title.audioStreams.getOrNull(streamIdx) ?: return
+        val ctx = requireContext()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(ctx)
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        scroll.addView(layout)
+
+        // Source stream picker
+        val spSource = Spinner(ctx)
+        val srcLabels = if (title.detectedAudioStreams.isNotEmpty()) {
+            title.detectedAudioStreams.map {
+                "0:a:${it.audioIndex} · ${it.codec} · ${it.channels}ch · ${it.sampleRateHz}Hz · ${DvdLanguages.displayNameFor(DvdLanguages.normalizeCode(it.language))}"
+            }
+        } else {
+            listOf("0:a:0 (default)", "0:a:1", "0:a:2", "0:a:3", "0:a:4", "0:a:5", "0:a:6", "0:a:7")
+        }
+        val curSrcPos = if (title.detectedAudioStreams.isNotEmpty()) {
+            title.detectedAudioStreams.indexOfFirst { it.audioIndex == stream.sourceStreamIndex }.coerceAtLeast(0)
+        } else {
+            stream.sourceStreamIndex.coerceIn(0, 7)
+        }
+        UiHelpers.bindStringListSpinner(spSource, srcLabels, curSrcPos)
+        layout.addView(TextView(ctx).apply { text = "Source Audio Stream" })
+        layout.addView(spSource)
+
+        // Language picker + custom 2-letter ISO code
+        val spLang = Spinner(ctx)
+        val langIdx = DvdLanguages.indexOfCode(stream.language)
+        UiHelpers.bindStringListSpinner(spLang, DvdLanguages.labelsForSpinner(), if (langIdx >= 0) langIdx else 0)
+        val etCustomLang = EditText(ctx).apply {
+            hint = "Optional custom ISO 639-1 code (e.g. pl, tr, sv)"
+            if (langIdx < 0 && stream.language.isNotBlank()) setText(stream.language)
+        }
+        layout.addView(TextView(ctx).apply { text = "Audio Language (ISO 639-1)" })
+        layout.addView(spLang)
+        layout.addView(etCustomLang)
+
+        // Output codec picker (annotated with FFmpeg encoder availability)
+        val codecs = VideoAudioCodecOption.values()
+        val codecLabels = codecs.map { opt ->
+            val ffName = when (opt) {
+                VideoAudioCodecOption.AC3 -> "ac3"
+                VideoAudioCodecOption.MP2 -> "mp2"
+                VideoAudioCodecOption.LPCM -> "pcm_dvd"
+                VideoAudioCodecOption.DCA -> "dca"
+            }
+            if (availableEncoders.isNotEmpty() && ffName !in availableEncoders) {
+                "${opt.label} [missing in FFmpeg]"
+            } else opt.label
+        }
+        val spCodec = Spinner(ctx)
+        UiHelpers.bindStringListSpinner(spCodec, codecLabels, stream.codecCode().coerceIn(0, codecs.lastIndex))
+        layout.addView(TextView(ctx).apply { text = "Output Audio Codec" })
+        layout.addView(spCodec)
+
+        // Channels
+        val chOptions = listOf("Stereo (2.0)", "Mono (1.0)", "Surround (5.1)")
+        val chValues = intArrayOf(2, 1, 6)
+        val spCh = Spinner(ctx)
+        val curChPos = chValues.indexOf(stream.channels).takeIf { it >= 0 } ?: 0
+        UiHelpers.bindStringListSpinner(spCh, chOptions, curChPos)
+        layout.addView(TextView(ctx).apply { text = "Channels (Mono/Stereo -> 5.1 uses surround filter)" })
+        layout.addView(spCh)
+
+        // Bitrate
+        val etBitrate = EditText(ctx).apply {
+            hint = "Bitrate kbps (e.g. 192, 224, 384, 448, 768, 1536)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(stream.effectiveBitrateKbps().toString())
+        }
+        layout.addView(TextView(ctx).apply { text = "Bitrate (kbps, ignored for LPCM 48 kHz fixed)" })
+        layout.addView(etBitrate)
+
+        // Delay
+        val etDelay = EditText(ctx).apply {
+            hint = "Audio sync delay (ms, negative or positive)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(stream.delayMs.toString())
+        }
+        layout.addView(TextView(ctx).apply { text = "Sync Delay (ms)" })
+        layout.addView(etDelay)
+
+        val cbDefault = CheckBox(ctx).apply {
+            text = "Set as default audio track"
+            isChecked = stream.isDefault
+        }
+        layout.addView(cbDefault)
+
+        layout.addView(TextView(ctx).apply {
+            textSize = 12f
+            text = "Sample rate is fixed at 48000 Hz for DVD-Video compliance."
+        })
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Edit Audio Track #${streamIdx + 1}")
+            .setView(scroll)
+            .setPositiveButton("Save") { _, _ ->
+                val customRaw = etCustomLang.text.toString().trim().lowercase(Locale.US)
+                val chosenLang = if (customRaw.isNotEmpty()) {
+                    if (!DvdLanguages.isValidCode(customRaw)) {
+                        Toast.makeText(ctx, "Invalid ISO 639-1 code '$customRaw' (use 2 lowercase letters).", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    customRaw
+                } else {
+                    DvdLanguages.COMMON_LANGUAGES.getOrElse(spLang.selectedItemPosition) { DvdLanguages.COMMON_LANGUAGES.first() }.code
+                }
+
+                val srcIndex = if (title.detectedAudioStreams.isNotEmpty()) {
+                    title.detectedAudioStreams.getOrNull(spSource.selectedItemPosition)?.audioIndex ?: 0
+                } else spSource.selectedItemPosition
+                val det = title.detectedAudioStreams.firstOrNull { it.audioIndex == srcIndex }
+                val chosenCodec = codecs.getOrElse(spCodec.selectedItemPosition) { VideoAudioCodecOption.AC3 }
+                val chosenCh = chValues.getOrElse(spCh.selectedItemPosition) { 2 }
+                val defaultKbps = when (chosenCodec) {
+                    VideoAudioCodecOption.LPCM -> if (chosenCh <= 1) 768 else 1536
+                    VideoAudioCodecOption.DCA -> 768
+                    else -> 224
+                }
+                val chosenKbps = if (chosenCodec == VideoAudioCodecOption.LPCM) {
+                    defaultKbps
+                } else {
+                    (etBitrate.text.toString().toIntOrNull() ?: defaultKbps).coerceIn(64, 1536)
+                }
+                val delayMs = (etDelay.text.toString().toIntOrNull() ?: 0).coerceIn(-10_000, 10_000)
+
+                val updated = stream.copy(
+                    sourceStreamIndex = srcIndex,
+                    originalCodec = det?.codec ?: stream.originalCodec,
+                    sourceChannels = det?.channels?.coerceAtLeast(1) ?: stream.sourceChannels,
+                    language = chosenLang,
+                    codec = chosenCodec.label,
+                    channels = chosenCh,
+                    sampleRateHz = 48000,
+                    bitrateKbps = chosenKbps,
+                    delayMs = delayMs,
+                    durationMs = det?.durationMs?.takeIf { it > 0L } ?: stream.durationMs,
+                    isDefault = cbDefault.isChecked || stream.isDefault
+                )
+
+                app.updateProject { p ->
+                    p.copy(videoTitles = p.videoTitles.map { t ->
+                        if (t.id == title.id) {
+                            val list = t.audioStreams.mapIndexed { i, s ->
+                                when {
+                                    i == streamIdx -> updated
+                                    cbDefault.isChecked -> s.copy(isDefault = false)
+                                    else -> s
+                                }
+                            }
+                            t.copy(audioStreams = list, remuxEnabled = false)
+                        } else t
+                    })
+                }
+                onSaved()
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
@@ -225,9 +662,12 @@ class VideoTitlesTabFragment : Fragment() {
 
     private class TitlesAdapter(
         private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
+        private val onRename: (VideoTitle) -> Unit,
         private val onToggleRemux: (VideoTitle) -> Unit,
         private val onEditStreams: (VideoTitle) -> Unit,
-        private val onDelete: (Int) -> Unit
+        private val onDelete: (Int) -> Unit,
+        private val getSubtitleCount: (String) -> Int,
+        private val getChapterCount: (String) -> Int
     ) : RecyclerView.Adapter<TitlesAdapter.VH>() {
 
         private var items: List<VideoTitle> = emptyList()
@@ -254,14 +694,20 @@ class VideoTitlesTabFragment : Fragment() {
         @SuppressLint("ClickableViewAccessibility")
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
-            holder.nameTxt.text = "Title ${item.titleNumber}: ${item.titleName}"
-            holder.metaTxt.text = "${item.width}×${item.height} · ${Formatters.formatDurationShort(item.durationMs)} · ${Formatters.formatBytes(item.fileSizeBytes)}"
+            val subs = getSubtitleCount(item.id)
+            val chaps = getChapterCount(item.id)
+            val srcMissing = item.sourceUri.isBlank() && (item.localCachedPath.isBlank() || !File(item.localCachedPath).exists())
+            holder.nameTxt.text = "Title ${item.titleNumber}: ${item.titleName}" + if (srcMissing) " [MISSING]" else ""
+            holder.nameTxt.setOnClickListener { onRename(item) }
+            val sarDar = if (item.sourceDar.isNotBlank()) " · DAR ${item.sourceDar}" else ""
+            holder.metaTxt.text = "${item.width}×${item.height}$sarDar · ${Formatters.formatDurationShort(item.durationMs)} · ${Formatters.formatBytes(item.fileSizeBytes)}\nAudio: ${item.audioStreams.size}/8 · Subs: $subs/32 · Ch: $chaps/99"
             holder.remuxBadge.text = when {
-                item.remuxEnabled && item.remuxCompatible -> "Remux copy (No re-encode)"
-                item.remuxCompatible -> "Compliant · Click to Remux"
-                else -> "Transcode -> MPEG-2 (${item.settings.audioCodec})"
+                item.remuxEnabled && item.remuxCompatible && item.audioStreams.size <= 1 -> "Remux copy (No re-encode)"
+                item.remuxCompatible && item.audioStreams.size <= 1 -> "Compliant · Click to Remux"
+                else -> "Transcode -> MPEG-2 (${item.settings.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
             }
             holder.remuxBadge.setOnClickListener { onToggleRemux(item) }
+            holder.streamsBtn.contentDescription = holder.itemView.context.getString(R.string.cd_audio_tracks)
             holder.streamsBtn.setOnClickListener { onEditStreams(item) }
             holder.deleteBtn.setOnClickListener {
                 val pos = holder.bindingAdapterPosition

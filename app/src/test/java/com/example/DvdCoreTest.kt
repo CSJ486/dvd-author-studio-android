@@ -181,7 +181,8 @@ class DvdCoreTest {
             chaptersCsv = "", sourceFps = 59.94, scanModeCode = 1, deinterlace = false
         )
         val tffVf = tffDouble[tffDouble.indexOf("-vf") + 1]
-        assertTrue(tffVf.contains("scale=720:480"))
+        assertTrue(tffVf.contains("pad=720:480"))
+        assertTrue(tffVf.contains("setsar=32/27"))
         assertTrue(tffVf.contains("tinterlace=mode=interleave_top"))
         assertTrue(tffDouble.contains("-flags") && tffDouble[tffDouble.indexOf("-flags") + 1] == "+ilme+ildct")
         assertTrue(tffDouble.contains("-top") && tffDouble[tffDouble.indexOf("-top") + 1] == "1")
@@ -195,7 +196,8 @@ class DvdCoreTest {
             chaptersCsv = "", sourceFps = 50.0, scanModeCode = 2, deinterlace = false
         )
         val bffVf = bffDouble[bffDouble.indexOf("-vf") + 1]
-        assertTrue(bffVf.contains("scale=720:576"))
+        assertTrue(bffVf.contains("pad=720:576"))
+        assertTrue(bffVf.contains("setsar=64/45"))
         assertTrue(bffVf.contains("tinterlace=mode=interleave_bottom"))
         assertTrue(bffDouble.contains("-top") && bffDouble[bffDouble.indexOf("-top") + 1] == "0")
 

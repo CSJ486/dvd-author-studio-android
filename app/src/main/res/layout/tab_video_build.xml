@@ -51,6 +51,13 @@
                     android:checked="true"
                     android:text="Verify IFO/VOB &amp; ISO-9660/UDF headers after build"
                     android:textColor="?attr/appTextPrimary" />
+
+                <Button
+                    android:id="@+id/btn_vb_validate"
+                    style="@style/M1ButtonFlat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_validate" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -192,6 +199,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:text="@string/btn_resume"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/btn_vb_retry"
+                        style="@style/M1ButtonPrimary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="@string/btn_retry"
                         android:visibility="gone" />
 
                     <Button

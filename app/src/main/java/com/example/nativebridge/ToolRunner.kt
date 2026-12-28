@@ -2,6 +2,9 @@ package com.example.nativebridge
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import com.example.domain.DetectedAudioStream
+import com.example.domain.DetectedSubtitleStream
+import com.example.domain.DvdLanguages
 import com.example.domain.TvStandard
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -43,13 +46,17 @@ data class ProbeResult(
     val width: Int = 0,
     val height: Int = 0,
     val fps: Double = 29.97,
+    val sourceSar: String = "",
+    val sourceDar: String = "",
     val videoCodec: String = "",
     val audioCodec: String = "",
     val audioSampleRateHz: Int = 48000,
     val audioChannels: Int = 2,
     val bitDepth: Int = 16,
     val bitrateKbps: Int = 0,
-    val chapterTimestampsMs: List<Long> = emptyList()
+    val chapterTimestampsMs: List<Long> = emptyList(),
+    val detectedAudioStreams: List<DetectedAudioStream> = emptyList(),
+    val detectedSubtitleStreams: List<DetectedSubtitleStream> = emptyList()
 ) {
     fun isDvdVideoRemuxCompliant(standard: TvStandard): Boolean {
         if (!videoCodec.equals("mpeg2video", ignoreCase = true)) return false
@@ -94,6 +101,33 @@ class ToolRunner(private val context: Context) {
 
     private val activeProcess = AtomicReference<Process?>(null)
     private val cancelledFlag = AtomicBoolean(false)
+    @Volatile
+    private var cachedEncoders: Set<String>? = null
+
+    /**
+     * Queries `libffmpeg.so -hide_banner -encoders` once and caches the available
+     * DVD-compliant encoder names (e.g., ac3, mp2, pcm_dvd, dca, mpeg2video, mlp).
+     */
+    fun detectAvailableEncoders(forceRefresh: Boolean = false): Set<String> {
+        if (!forceRefresh) cachedEncoders?.let { return it }
+        val bin = inventory().ffmpeg ?: return emptySet()
+        val found = mutableSetOf<String>()
+        val targets = setOf("ac3", "mp2", "pcm_dvd", "dca", "mpeg2video", "mlp")
+        val lineRegex = Regex("""^\s*[A-Z.]{6}\s+([a-zA-Z0-9_]+)\b""")
+        val res = runCatching {
+            runBinary(bin, listOf("-hide_banner", "-encoders")) { line ->
+                val m = lineRegex.find(line) ?: return@runBinary
+                val name = m.groupValues[1]
+                if (name in targets) found.add(name)
+            }
+        }.getOrNull()
+        return if (res != null && res.exitCode == 0 && found.isNotEmpty()) {
+            cachedEncoders = found
+            found
+        } else {
+            emptySet()
+        }
+    }
 
     fun inventory(): BinaryInventory {
         val nativeLibPath = context.applicationInfo?.nativeLibraryDir
@@ -258,6 +292,7 @@ class ToolRunner(private val context: Context) {
         inputMpg: File,
         outputMpg: File,
         tvStandard: TvStandard,
+        streamIndex: Int = 0,
         onLine: (String) -> Unit = {}
     ): ProcessExecResult {
         val bin = inventory().spumux
@@ -265,7 +300,11 @@ class ToolRunner(private val context: Context) {
         if (cancelledFlag.get()) return ProcessExecResult(-1, true, "", "Cancelled")
         if (!bin.canExecute()) runCatching { bin.setExecutable(true, false) }
 
-        val pb = ProcessBuilder(bin.absolutePath, "-P", xmlFile.absolutePath)
+        val pb = if (streamIndex > 0) {
+            ProcessBuilder(bin.absolutePath, "-s", streamIndex.toString(), "-P", xmlFile.absolutePath)
+        } else {
+            ProcessBuilder(bin.absolutePath, "-P", xmlFile.absolutePath)
+        }
         pb.directory(xmlFile.parentFile)
         val env = pb.environment()
         env["TMPDIR"] = context.cacheDir.apply { mkdirs() }.absolutePath
@@ -396,7 +435,7 @@ class ToolRunner(private val context: Context) {
         return hits
     }
 
-    private fun parseFfprobeJson(jsonStr: String): ProbeResult? {
+    internal fun parseFfprobeJson(jsonStr: String): ProbeResult? {
         return runCatching {
             val root = JSONObject(jsonStr)
             val fmt = root.optJSONObject("format")
@@ -406,35 +445,91 @@ class ToolRunner(private val context: Context) {
             var width = 0
             var height = 0
             var fps = 29.97
+            var sourceSar = ""
+            var sourceDar = ""
             var videoCodec = ""
             var audioCodec = ""
             var audioSampleRate = 48000
             var audioChannels = 2
             var bitDepth = 16
+            val detectedAudio = mutableListOf<DetectedAudioStream>()
+            val detectedSubs = mutableListOf<DetectedSubtitleStream>()
+            var audioIdxCounter = 0
+            var subIdxCounter = 0
 
             val streams = root.optJSONArray("streams")
             if (streams != null) {
                 for (i in 0 until streams.length()) {
                     val s = streams.getJSONObject(i)
                     val type = s.optString("codec_type")
+                    val containerIdx = s.optInt("index", i)
+                    val tags = s.optJSONObject("tags")
+                    val rawLang = tags?.optString("language").orEmpty()
+                    val normLang = DvdLanguages.normalizeCode(rawLang)
+                    val streamTitle = tags?.optString("title").orEmpty()
+
                     if (type == "video" && videoCodec.isEmpty()) {
                         videoCodec = s.optString("codec_name")
                         width = s.optInt("width", 0)
                         height = s.optInt("height", 0)
+                        sourceSar = s.optString("sample_aspect_ratio").takeIf { it != "0:1" && it != "N/A" }.orEmpty()
+                        sourceDar = s.optString("display_aspect_ratio").takeIf { it != "0:1" && it != "N/A" }.orEmpty()
                         val rFps = s.optString("r_frame_rate")
                         fps = parseFrameRate(rFps)
-                    } else if (type == "audio" && audioCodec.isEmpty()) {
-                        audioCodec = s.optString("codec_name")
-                        audioSampleRate = s.optString("sample_rate").toIntOrNull() ?: 48000
-                        audioChannels = s.optInt("channels", 2)
-                        val bitsRaw = s.optInt("bits_per_raw_sample", 0)
-                        val bitsSample = s.optInt("bits_per_sample", 0)
-                        bitDepth = when {
-                            bitsRaw > 0 -> bitsRaw
-                            bitsSample > 0 -> bitsSample
-                            audioCodec.contains("24") -> 24
-                            else -> 16
+                    } else if (type == "audio") {
+                        val sCodec = s.optString("codec_name")
+                        val sRate = s.optString("sample_rate").toIntOrNull() ?: 48000
+                        val sCh = s.optInt("channels", 2).coerceAtLeast(1)
+                        val sLayout = s.optString("channel_layout").ifBlank {
+                            when (sCh) {
+                                1 -> "mono"
+                                2 -> "stereo"
+                                6 -> "5.1"
+                                else -> "${sCh}ch"
+                            }
                         }
+                        val sBitrateKbps = ((s.optString("bit_rate").toLongOrNull() ?: 0L) / 1000L).toInt()
+                        val sDurMs = ((s.optString("duration").toDoubleOrNull() ?: 0.0) * 1000.0).toLong()
+                            .takeIf { it > 0L } ?: durationMs
+
+                        detectedAudio.add(
+                            DetectedAudioStream(
+                                audioIndex = audioIdxCounter++,
+                                containerStreamIndex = containerIdx,
+                                codec = sCodec,
+                                channels = sCh,
+                                channelLayout = sLayout,
+                                sampleRateHz = sRate,
+                                bitrateKbps = sBitrateKbps,
+                                durationMs = sDurMs,
+                                language = normLang,
+                                title = streamTitle
+                            )
+                        )
+                        if (audioCodec.isEmpty()) {
+                            audioCodec = sCodec
+                            audioSampleRate = sRate
+                            audioChannels = sCh
+                            val bitsRaw = s.optInt("bits_per_raw_sample", 0)
+                            val bitsSample = s.optInt("bits_per_sample", 0)
+                            bitDepth = when {
+                                bitsRaw > 0 -> bitsRaw
+                                bitsSample > 0 -> bitsSample
+                                audioCodec.contains("24") -> 24
+                                else -> 16
+                            }
+                        }
+                    } else if (type == "subtitle") {
+                        val sCodec = s.optString("codec_name")
+                        detectedSubs.add(
+                            DetectedSubtitleStream(
+                                subtitleIndex = subIdxCounter++,
+                                containerStreamIndex = containerIdx,
+                                codec = sCodec,
+                                language = normLang,
+                                title = streamTitle
+                            )
+                        )
                     }
                 }
             }
@@ -454,13 +549,17 @@ class ToolRunner(private val context: Context) {
                 width = width,
                 height = height,
                 fps = fps,
+                sourceSar = sourceSar,
+                sourceDar = sourceDar,
                 videoCodec = videoCodec,
                 audioCodec = audioCodec,
                 audioSampleRateHz = audioSampleRate,
                 audioChannels = audioChannels,
                 bitDepth = bitDepth,
                 bitrateKbps = bitrateKbps,
-                chapterTimestampsMs = chapters
+                chapterTimestampsMs = chapters,
+                detectedAudioStreams = detectedAudio,
+                detectedSubtitleStreams = detectedSubs
             )
         }.getOrNull()
     }

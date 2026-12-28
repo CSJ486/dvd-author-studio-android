@@ -1,17 +1,18 @@
 package com.example.ui.fragments
 
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -19,24 +20,54 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
+import com.example.data.FontImportResult
+import com.example.data.ImportedFontRecord
 import com.example.data.MenuAndSubtitleRenderer
 import com.example.data.SrtAssParser
+import com.example.data.SubtitleFontManager
+import com.example.domain.DvdLanguages
+import com.example.domain.Formatters
+import com.example.domain.SubtitleAlign
 import com.example.domain.SubtitleCue
+import com.example.domain.SubtitlePosition
 import com.example.domain.SubtitleStyle
 import com.example.domain.SubtitleTrack
 import com.example.ui.UiHelpers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.Locale
 
 class SubtitlesFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
     private var selectedTitleId: String? = null
-    private val langCodes = listOf("en", "es", "fr", "de", "ja", "id", "pt", "it")
+    private var activeTrackId: String? = null
+    private var customLangCode: String? = null
+    private var importedFonts: List<ImportedFontRecord> = emptyList()
+    private var activeStyle: SubtitleStyle = SubtitleStyle()
+    private var isUpdatingUi = false
+    private var previewJob: Job? = null
+    private var lastPreviewBitmap: Bitmap? = null
+
+    private val textColorValues = intArrayOf(
+        0xFFFFFFFF.toInt(),
+        0xFFFFEB3B.toInt(),
+        0xFF00E5FF.toInt(),
+        0xFFE0E0E0.toInt(),
+        0xFFAEEA00.toInt()
+    )
+    private val outlineColorValues = intArrayOf(
+        0xFF000000.toInt(),
+        0xFF263238.toInt(),
+        0xFF0D1B2A.toInt()
+    )
 
     private val importSubLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -62,21 +93,47 @@ class SubtitlesFragment : Fragment() {
                 Toast.makeText(requireContext(), "No valid SRT/ASS cues parsed.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            val spLang = view?.findViewById<Spinner>(R.id.sp_sub_lang)
-            val margin = view?.findViewById<SeekBar>(R.id.sb_sub_margin)?.progress ?: 44
-            val lang = langCodes.getOrElse(spLang?.selectedItemPosition ?: 0) { "en" }
+            val lang = selectedLanguageCode()
             val track = SubtitleTrack(
                 titleId = tid,
+                trackName = name.substringBeforeLast('.'),
                 fileName = name,
                 sourceUri = uri.toString(),
                 language = lang,
+                isDefault = currentCount == 0,
                 cues = cues,
-                verticalOffsetPx = margin,
-                style = SubtitleStyle(bottomMarginPx = margin)
+                verticalOffsetPx = activeStyle.bottomMarginPx,
+                style = activeStyle
             )
+            activeTrackId = track.id
             app.updateProject { p -> p.copy(subtitles = p.subtitles + track) }
-            renderPreviewCue(cues.first(), margin)
+            schedulePreview()
             Toast.makeText(requireContext(), "Imported ${cues.size} cues from $name", Toast.LENGTH_SHORT).show()
+        }
+
+    private val importFontLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = SubtitleFontManager.importFontFromUri(requireContext(), uri)
+                when (res) {
+                    is FontImportResult.Success -> {
+                        val rec = res.record
+                        refreshFontSpinner(selectFontId = rec.id)
+                        updateActiveStyle {
+                            it.copy(
+                                customFontId = rec.id,
+                                customFontPath = rec.filePath,
+                                customFontName = rec.familyName
+                            )
+                        }
+                        Toast.makeText(requireContext(), "Imported font: ${rec.familyName}", Toast.LENGTH_SHORT).show()
+                    }
+                    is FontImportResult.Failure -> {
+                        Toast.makeText(requireContext(), "Font import failed: ${res.reason}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -86,31 +143,223 @@ class SubtitlesFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val spTitle = view.findViewById<Spinner>(R.id.sp_sub_title)
         val spLang = view.findViewById<Spinner>(R.id.sp_sub_lang)
+        val btnCustomLang = view.findViewById<Button>(R.id.btn_sub_custom_lang)
+        val spFont = view.findViewById<Spinner>(R.id.sp_sub_font)
+        val btnImportFont = view.findViewById<Button>(R.id.btn_sub_import_font)
+        val btnRemoveFont = view.findViewById<Button>(R.id.btn_sub_remove_font)
+        val btnResetFont = view.findViewById<Button>(R.id.btn_sub_reset_font)
+
+        val cbAutoWrap = view.findViewById<CheckBox>(R.id.cb_sub_autowrap)
+        val cbBold = view.findViewById<CheckBox>(R.id.cb_sub_bold)
+        val cbItalic = view.findViewById<CheckBox>(R.id.cb_sub_italic)
+        val spAlign = view.findViewById<Spinner>(R.id.sp_sub_align)
+        val spPos = view.findViewById<Spinner>(R.id.sp_sub_position)
+        val spTextColor = view.findViewById<Spinner>(R.id.sp_sub_text_color)
+        val spOutlineColor = view.findViewById<Spinner>(R.id.sp_sub_outline_color)
+
+        val sbFontSize = view.findViewById<SeekBar>(R.id.sb_sub_font_size)
+        val tvFontSize = view.findViewById<TextView>(R.id.tv_sub_font_size_label)
+        val sbMaxLines = view.findViewById<SeekBar>(R.id.sb_sub_max_lines)
+        val tvMaxLines = view.findViewById<TextView>(R.id.tv_sub_max_lines_label)
+        val sbHMargin = view.findViewById<SeekBar>(R.id.sb_sub_hmargin)
+        val tvHMargin = view.findViewById<TextView>(R.id.tv_sub_hmargin_label)
         val sbMargin = view.findViewById<SeekBar>(R.id.sb_sub_margin)
         val tvMargin = view.findViewById<TextView>(R.id.tv_sub_margin_label)
+        val sbSpacing = view.findViewById<SeekBar>(R.id.sb_sub_spacing)
+        val tvSpacing = view.findViewById<TextView>(R.id.tv_sub_spacing_label)
+        val sbOutline = view.findViewById<SeekBar>(R.id.sb_sub_outline)
+        val tvOutline = view.findViewById<TextView>(R.id.tv_sub_outline_label)
+        val sbShadow = view.findViewById<SeekBar>(R.id.sb_sub_shadow)
+        val tvShadow = view.findViewById<TextView>(R.id.tv_sub_shadow_label)
+        val sbBg = view.findViewById<SeekBar>(R.id.sb_sub_bg)
+        val tvBg = view.findViewById<TextView>(R.id.tv_sub_bg_label)
 
-        UiHelpers.bindSpinner(spLang, R.array.languages, 0)
+        UiHelpers.bindStringListSpinner(spLang, DvdLanguages.labelsForSpinner(), 0)
+        UiHelpers.bindSpinner(spAlign, R.array.subtitle_alignments, 1)
+        UiHelpers.bindSpinner(spPos, R.array.subtitle_positions, 0)
+        UiHelpers.bindSpinner(spTextColor, R.array.subtitle_color_presets, 0)
+        UiHelpers.bindSpinner(spOutlineColor, R.array.subtitle_outline_colors, 0)
+        refreshFontSpinner(selectFontId = activeStyle.customFontId)
 
         spTitle.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
                 selectedTitleId = app.project.value.videoTitles.getOrNull(pos)?.id
+                val firstTrack = app.project.value.subtitles.firstOrNull { it.titleId == selectedTitleId }
+                activeTrackId = firstTrack?.id
+                if (firstTrack != null) {
+                    activeStyle = firstTrack.style
+                    applyStyleToControls(view, activeStyle)
+                }
                 renderTracks(view)
+                schedulePreview()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        sbMargin.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                tvMargin.text = "Bottom Margin: $progress px"
+        spLang.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                customLangCode = null
             }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                val track = app.project.value.subtitles.firstOrNull { it.titleId == selectedTitleId }
-                val sampleCue = track?.cues?.firstOrNull()
-                    ?: SubtitleCue(1, 0L, 4000L, "Sample DVD Subtitle Preview\nSecond Line")
-                renderPreviewCue(sampleCue, sbMargin.progress)
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        btnCustomLang.setOnClickListener {
+            val input = EditText(requireContext()).apply {
+                hint = "2-letter ISO 639-1 code (e.g. pl, tr, sv)"
+                setText(customLangCode.orEmpty())
             }
-        })
+            AlertDialog.Builder(requireContext())
+                .setTitle("Custom Subtitle Language Code")
+                .setView(input)
+                .setPositiveButton("Use") { _, _ ->
+                    val code = input.text.toString().trim().lowercase(Locale.US)
+                    if (!DvdLanguages.isValidCode(code)) {
+                        Toast.makeText(requireContext(), "Enter 2 lowercase letters or leave empty for None.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    customLangCode = code
+                    Toast.makeText(requireContext(), "Next import/cue uses lang='${code.ifEmpty { "none" }}'", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+        }
+
+        spFont.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                if (pos == 0) {
+                    updateFontInfoLabel(null)
+                    updateActiveStyle { it.copy(customFontId = "", customFontPath = "", customFontName = "") }
+                } else {
+                    val rec = importedFonts.getOrNull(pos - 1) ?: return
+                    updateFontInfoLabel(rec)
+                    updateActiveStyle {
+                        it.copy(customFontId = rec.id, customFontPath = rec.filePath, customFontName = rec.familyName)
+                    }
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        btnImportFont.setOnClickListener {
+            importFontLauncher.launch(arrayOf("*/*"))
+        }
+
+        btnRemoveFont.setOnClickListener {
+            val pos = spFont.selectedItemPosition
+            if (pos <= 0) {
+                Toast.makeText(requireContext(), "Select an imported font to remove.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val rec = importedFonts.getOrNull(pos - 1) ?: return@setOnClickListener
+            SubtitleFontManager.removeImportedFont(requireContext(), rec.id)
+            refreshFontSpinner(selectFontId = "")
+            updateActiveStyle { it.copy(customFontId = "", customFontPath = "", customFontName = "") }
+            Toast.makeText(requireContext(), "Removed font '${rec.familyName}'", Toast.LENGTH_SHORT).show()
+        }
+
+        btnResetFont.setOnClickListener {
+            refreshFontSpinner(selectFontId = "")
+            updateActiveStyle { it.copy(customFontId = "", customFontPath = "", customFontName = "") }
+            Toast.makeText(requireContext(), "Reset to built-in Sans-Serif font", Toast.LENGTH_SHORT).show()
+        }
+
+        cbAutoWrap.setOnCheckedChangeListener { _, checked ->
+            if (!isUpdatingUi) updateActiveStyle { it.copy(autoWrap = checked) }
+        }
+        cbBold.setOnCheckedChangeListener { _, checked ->
+            if (!isUpdatingUi) updateActiveStyle { it.copy(bold = checked) }
+        }
+        cbItalic.setOnCheckedChangeListener { _, checked ->
+            if (!isUpdatingUi) updateActiveStyle { it.copy(italic = checked) }
+        }
+
+        spAlign.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                val a = SubtitleAlign.values().getOrElse(pos) { SubtitleAlign.CENTER }
+                updateActiveStyle { it.copy(alignment = a) }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        spPos.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                val p = SubtitlePosition.values().getOrElse(pos) { SubtitlePosition.BOTTOM }
+                updateActiveStyle { it.copy(position = p) }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        spTextColor.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                val col = textColorValues.getOrElse(pos) { 0xFFFFFFFF.toInt() }
+                updateActiveStyle { it.copy(textColorArgb = col) }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        spOutlineColor.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                val col = outlineColorValues.getOrElse(pos) { 0xFF000000.toInt() }
+                updateActiveStyle { it.copy(outlineColorArgb = col) }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        fun bindSeek(sb: SeekBar, onChanged: (Int, Boolean) -> Unit) {
+            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    onChanged(progress, false)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    onChanged(seekBar?.progress ?: 0, true)
+                }
+            })
+        }
+
+        bindSeek(sbFontSize) { p, commit ->
+            val sp = (14 + p).toFloat()
+            tvFontSize.text = "Font Size: ${sp.toInt()} sp"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(fontSizeSp = sp) }
+        }
+        bindSeek(sbMaxLines) { p, commit ->
+            val lines = 1 + p
+            tvMaxLines.text = "Max Lines: $lines"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(maxLines = lines) }
+        }
+        bindSeek(sbHMargin) { p, commit ->
+            tvHMargin.text = "Horizontal Margin: $p px"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(horizontalMarginPx = p) }
+        }
+        bindSeek(sbMargin) { p, commit ->
+            tvMargin.text = "Vertical Margin: $p px"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(bottomMarginPx = p) }
+        }
+        bindSeek(sbSpacing) { p, commit ->
+            val mult = 1.0f + (p / 100f)
+            tvSpacing.text = String.format(Locale.US, "Line Spacing: %.2fx", mult)
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(lineSpacingMultiplier = mult) }
+        }
+        bindSeek(sbOutline) { p, commit ->
+            val thick = p / 2f
+            tvOutline.text = String.format(Locale.US, "Outline Thickness: %.1f px", thick)
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(outlineThicknessPx = thick) }
+        }
+        bindSeek(sbShadow) { p, commit ->
+            tvShadow.text = "Shadow Offset: $p px"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(shadowIntensity = p) }
+        }
+        bindSeek(sbBg) { p, commit ->
+            tvBg.text = "Background Box Opacity: $p%"
+            if (!isUpdatingUi && commit) updateActiveStyle { it.copy(backgroundOpacity = p) }
+        }
 
         view.findViewById<Button>(R.id.btn_import_srt).setOnClickListener {
             importSubLauncher.launch(arrayOf("*/*"))
@@ -121,71 +370,234 @@ class SubtitlesFragment : Fragment() {
                 Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val input = EditText(requireContext()).apply { hint = "Enter subtitle line text" }
+            val input = EditText(requireContext()).apply {
+                hint = "Enter subtitle line text (long lines wrap automatically)"
+                setText("This is a very long subtitle that should automatically continue onto another line instead of being cut off at the screen edges.")
+            }
             AlertDialog.Builder(requireContext())
-                .setTitle("Add Subtitle Cue (00:00:01 -> 00:00:05)")
+                .setTitle("Add Subtitle Cue")
                 .setView(input)
                 .setPositiveButton("Add") { _, _ ->
                     val txt = input.text.toString().trim().ifEmpty { "DVD Subtitle Line" }
-                    val lang = langCodes.getOrElse(spLang.selectedItemPosition) { "en" }
-                    val margin = sbMargin.progress
-                    val existing = app.project.value.subtitles.firstOrNull { it.titleId == tid }
+                    val lang = selectedLanguageCode()
+                    val existing = app.project.value.subtitles.firstOrNull { it.id == activeTrackId && it.titleId == tid }
+                        ?: app.project.value.subtitles.firstOrNull { it.titleId == tid }
                     val updatedTrack = if (existing != null) {
                         val nextStart = (existing.cues.maxOfOrNull { it.endMs } ?: 0L) + 1000L
-                        existing.copy(cues = existing.cues + SubtitleCue(existing.cues.size + 1, nextStart, nextStart + 4000L, txt))
+                        existing.copy(
+                            cues = existing.cues + SubtitleCue(existing.cues.size + 1, nextStart, nextStart + 4000L, txt),
+                            verticalOffsetPx = activeStyle.bottomMarginPx,
+                            style = activeStyle
+                        )
                     } else {
                         SubtitleTrack(
                             titleId = tid,
-                            fileName = "manual_$lang.srt",
+                            trackName = "Manual ($lang)",
+                            fileName = "manual_${lang.ifEmpty { "und" }}.srt",
                             sourceUri = "",
                             language = lang,
+                            isDefault = true,
                             cues = listOf(SubtitleCue(1, 1000L, 5000L, txt)),
-                            verticalOffsetPx = margin,
-                            style = SubtitleStyle(bottomMarginPx = margin)
+                            verticalOffsetPx = activeStyle.bottomMarginPx,
+                            style = activeStyle
                         )
                     }
+                    activeTrackId = updatedTrack.id
                     app.updateProject { p ->
-                        p.copy(subtitles = p.subtitles.filterNot { it.id == updatedTrack.id } + updatedTrack)
+                        val exists = p.subtitles.any { it.id == updatedTrack.id }
+                        val next = if (exists) p.subtitles.map { if (it.id == updatedTrack.id) updatedTrack else it }
+                        else p.subtitles + updatedTrack
+                        p.copy(subtitles = next)
                     }
-                    renderPreviewCue(updatedTrack.cues.last(), margin)
+                    schedulePreview()
                 }
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show()
         }
 
+        applyStyleToControls(view, activeStyle)
+
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.project.collect { proj ->
                 val titles = proj.videoTitles
-                if (titles.isEmpty()) {
-                    selectedTitleId = null
-                    UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
-                } else {
-                    val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
-                    selectedTitleId = titles[idx].id
-                    UiHelpers.bindStringListSpinner(
-                        spTitle,
-                        titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
-                        idx
-                    )
+                isUpdatingUi = true
+                try {
+                    if (titles.isEmpty()) {
+                        selectedTitleId = null
+                        UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
+                    } else {
+                        val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
+                        selectedTitleId = titles[idx].id
+                        UiHelpers.bindStringListSpinner(
+                            spTitle,
+                            titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
+                            idx
+                        )
+                    }
+                } finally {
+                    isUpdatingUi = false
+                }
+                val activeTrack = proj.subtitles.firstOrNull { it.id == activeTrackId && it.titleId == selectedTitleId }
+                    ?: proj.subtitles.firstOrNull { it.titleId == selectedTitleId }
+                if (activeTrack != null && activeTrack.id != activeTrackId) {
+                    activeTrackId = activeTrack.id
+                    activeStyle = activeTrack.style
+                    applyStyleToControls(view, activeStyle)
                 }
                 renderTracks(view)
+                schedulePreview()
             }
         }
     }
 
-    private fun renderPreviewCue(cue: SubtitleCue, marginPx: Int) {
-        val iv = view?.findViewById<ImageView>(R.id.iv_sub_preview) ?: return
-        val previewDir = File(app.repository.tempDir, "sub_preview").apply { mkdirs() }
-        val std = app.project.value.videoDefaults.standard
-        val frames = MenuAndSubtitleRenderer.renderSubtitlePngs(
-            listOf(cue),
-            std,
-            SubtitleStyle(bottomMarginPx = marginPx),
-            previewDir
-        )
-        val firstPng = frames.firstOrNull()?.pngPath?.let { File(it) }
-        if (firstPng != null && firstPng.exists()) {
-            iv.setImageBitmap(BitmapFactory.decodeFile(firstPng.absolutePath))
+    override fun onDestroyView() {
+        previewJob?.cancel()
+        lastPreviewBitmap?.recycle()
+        lastPreviewBitmap = null
+        super.onDestroyView()
+    }
+
+    private fun selectedLanguageCode(): String {
+        customLangCode?.let { return it }
+        val spLang = view?.findViewById<Spinner>(R.id.sp_sub_lang)
+        val pos = spLang?.selectedItemPosition ?: 0
+        return DvdLanguages.COMMON_LANGUAGES.getOrElse(pos) { DvdLanguages.COMMON_LANGUAGES.first() }.code
+    }
+
+    private fun refreshFontSpinner(selectFontId: String) {
+        val spFont = view?.findViewById<Spinner>(R.id.sp_sub_font) ?: return
+        importedFonts = SubtitleFontManager.listImportedFonts(requireContext())
+        val labels = mutableListOf("Built-in Sans-Serif (Default)")
+        importedFonts.forEach { labels.add("${it.familyName} (${it.formatLabel})") }
+        val selPos = if (selectFontId.isBlank()) 0 else {
+            val idx = importedFonts.indexOfFirst { it.id == selectFontId }
+            if (idx >= 0) idx + 1 else 0
+        }
+        isUpdatingUi = true
+        try {
+            UiHelpers.bindStringListSpinner(spFont, labels, selPos)
+        } finally {
+            isUpdatingUi = false
+        }
+        updateFontInfoLabel(if (selPos > 0) importedFonts.getOrNull(selPos - 1) else null)
+    }
+
+    private fun updateFontInfoLabel(record: ImportedFontRecord?) {
+        val tv = view?.findViewById<TextView>(R.id.tv_sub_font_info) ?: return
+        tv.text = if (record == null) {
+            "Using built-in Sans-Serif font (rendered to <=4-color PNG for spumux)"
+        } else {
+            "${record.familyName} · ${record.formatLabel} · ${Formatters.formatBytes(record.fileSizeBytes)} · ${record.fileName}"
+        }
+    }
+
+    private fun applyStyleToControls(root: View, style: SubtitleStyle) {
+        isUpdatingUi = true
+        try {
+            root.findViewById<CheckBox>(R.id.cb_sub_autowrap).isChecked = style.autoWrap
+            root.findViewById<CheckBox>(R.id.cb_sub_bold).isChecked = style.bold
+            root.findViewById<CheckBox>(R.id.cb_sub_italic).isChecked = style.italic
+            root.findViewById<Spinner>(R.id.sp_sub_align).setSelection(style.alignment.ordinal)
+            root.findViewById<Spinner>(R.id.sp_sub_position).setSelection(style.position.ordinal)
+            val txtIdx = textColorValues.indexOf(style.textColorArgb).coerceAtLeast(0)
+            root.findViewById<Spinner>(R.id.sp_sub_text_color).setSelection(txtIdx)
+            val outIdx = outlineColorValues.indexOf(style.outlineColorArgb).coerceAtLeast(0)
+            root.findViewById<Spinner>(R.id.sp_sub_outline_color).setSelection(outIdx)
+
+            val fs = (style.fontSizeSp.toInt() - 14).coerceIn(0, 34)
+            root.findViewById<SeekBar>(R.id.sb_sub_font_size).progress = fs
+            root.findViewById<TextView>(R.id.tv_sub_font_size_label).text = "Font Size: ${style.fontSizeSp.toInt()} sp"
+
+            val ml = (style.maxLines - 1).coerceIn(0, 5)
+            root.findViewById<SeekBar>(R.id.sb_sub_max_lines).progress = ml
+            root.findViewById<TextView>(R.id.tv_sub_max_lines_label).text = "Max Lines: ${style.maxLines}"
+
+            val hm = style.horizontalMarginPx.coerceIn(0, 120)
+            root.findViewById<SeekBar>(R.id.sb_sub_hmargin).progress = hm
+            root.findViewById<TextView>(R.id.tv_sub_hmargin_label).text = "Horizontal Margin: $hm px"
+
+            val vm = style.bottomMarginPx.coerceIn(0, 120)
+            root.findViewById<SeekBar>(R.id.sb_sub_margin).progress = vm
+            root.findViewById<TextView>(R.id.tv_sub_margin_label).text = "Vertical Margin: $vm px"
+
+            val sp = ((style.lineSpacingMultiplier - 1.0f) * 100f).toInt().coerceIn(0, 100)
+            root.findViewById<SeekBar>(R.id.sb_sub_spacing).progress = sp
+            root.findViewById<TextView>(R.id.tv_sub_spacing_label).text =
+                String.format(Locale.US, "Line Spacing: %.2fx", style.lineSpacingMultiplier)
+
+            val ot = (style.outlineThicknessPx * 2f).toInt().coerceIn(0, 12)
+            root.findViewById<SeekBar>(R.id.sb_sub_outline).progress = ot
+            root.findViewById<TextView>(R.id.tv_sub_outline_label).text =
+                String.format(Locale.US, "Outline Thickness: %.1f px", style.outlineThicknessPx)
+
+            val sh = style.shadowIntensity.coerceIn(0, 4)
+            root.findViewById<SeekBar>(R.id.sb_sub_shadow).progress = sh
+            root.findViewById<TextView>(R.id.tv_sub_shadow_label).text = "Shadow Offset: $sh px"
+
+            val bg = style.backgroundOpacity.coerceIn(0, 100)
+            root.findViewById<SeekBar>(R.id.sb_sub_bg).progress = bg
+            root.findViewById<TextView>(R.id.tv_sub_bg_label).text = "Background Box Opacity: $bg%"
+
+            refreshFontSpinner(style.customFontId)
+        } finally {
+            isUpdatingUi = false
+        }
+    }
+
+    private fun updateActiveStyle(transform: (SubtitleStyle) -> SubtitleStyle) {
+        activeStyle = transform(activeStyle)
+        val tid = activeTrackId
+        if (tid != null) {
+            app.updateProject { p ->
+                p.copy(subtitles = p.subtitles.map { tr ->
+                    if (tr.id == tid) tr.copy(verticalOffsetPx = activeStyle.bottomMarginPx, style = activeStyle)
+                    else tr
+                })
+            }
+        }
+        schedulePreview()
+    }
+
+    private fun schedulePreview() {
+        val v = view ?: return
+        val iv = v.findViewById<ImageView>(R.id.iv_sub_preview) ?: return
+        val tvStatus = v.findViewById<TextView>(R.id.tv_sub_preview_status) ?: return
+        val proj = app.project.value
+        val activeTrack = proj.subtitles.firstOrNull { it.id == activeTrackId && it.titleId == selectedTitleId }
+            ?: proj.subtitles.firstOrNull { it.titleId == selectedTitleId }
+        val previewText = activeTrack?.cues?.firstOrNull()?.text
+            ?: "This is a very long subtitle that should automatically continue onto another line instead of being cut off at the screen edges."
+        val std = proj.videoDefaults.standard
+        val aspect = proj.videoTitles.firstOrNull { it.id == selectedTitleId }?.settings?.aspectRatio
+            ?: proj.videoDefaults.aspectRatio
+        val styleSnapshot = activeStyle
+
+        previewJob?.cancel()
+        previewJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(80L)
+            val result = withContext(Dispatchers.Default) {
+                MenuAndSubtitleRenderer.renderSubtitlePreviewBitmap(
+                    text = previewText,
+                    standard = std,
+                    style = styleSnapshot,
+                    aspectRatio = aspect,
+                    showSafeArea = true
+                )
+            }
+            if (!isAdded) {
+                result.bitmap.recycle()
+                return@launch
+            }
+            val old = lastPreviewBitmap
+            lastPreviewBitmap = result.bitmap
+            iv.setImageBitmap(result.bitmap)
+            if (old != null && old !== result.bitmap && !old.isRecycled) old.recycle()
+
+            val warn = if (result.overflowedMaxLines || result.overflowedWidth) {
+                " · WARN: text clipped/truncated"
+            } else ""
+            val fontLabel = styleSnapshot.customFontName.ifBlank { "Sans-Serif" }
+            tvStatus.text = "DAR $aspect (${std.name}) · ${result.lines.size} line(s) · SPU colors: ${result.uniqueColors}/4 · $fontLabel$warn"
         }
     }
 
@@ -197,18 +609,277 @@ class SubtitlesFragment : Fragment() {
         val list = if (tid == null) emptyList() else app.project.value.subtitles.filter { it.titleId == tid }
         empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
 
-        list.forEach { track ->
-            val row = layoutInflater.inflate(R.layout.item_media_row, container, false)
-            row.findViewById<TextView>(R.id.item_title_text).text = "${track.fileName} (${track.language})"
-            row.findViewById<TextView>(R.id.item_subtitle_text).text =
-                "${track.cues.size} cues · Canvas -> spumux PNG ready"
-            row.findViewById<ImageButton>(R.id.item_btn_delete).setOnClickListener {
-                app.updateProject { p -> p.copy(subtitles = p.subtitles.filterNot { it.id == track.id }) }
+        list.forEachIndexed { idx, track ->
+            val card = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                val pad = (12 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad, pad, pad)
+                setBackgroundResource(R.drawable.bg_card)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.bottomMargin = (8 * resources.displayMetrics.density).toInt()
+                layoutParams = lp
             }
-            row.setOnClickListener {
-                track.cues.firstOrNull()?.let { cue -> renderPreviewCue(cue, track.verticalOffsetPx) }
+            val activeTag = if (track.id == activeTrackId) " [EDITING]" else ""
+            val defTag = if (track.isDefault) " [DEFAULT]" else ""
+            val forcedTag = if (track.isForced) " [FORCED]" else ""
+            val displayTitle = track.trackName.ifBlank { track.fileName }
+            val tvTitle = TextView(requireContext()).apply {
+                textSize = 14f
+                text = "#${idx + 1} $displayTitle (${DvdLanguages.displayNameFor(track.language)})$defTag$forcedTag$activeTag"
             }
-            container.addView(row)
+            val offsetLabel = if (track.syncOffsetMs != 0L) " · offset ${track.syncOffsetMs} ms" else ""
+            val fontLabel = track.style.customFontName.ifBlank { "Sans-Serif" }
+            val tvSub = TextView(requireContext()).apply {
+                textSize = 12f
+                text = "${track.cues.size} cues$offsetLabel · $fontLabel · max ${track.style.maxLines} lines · ${track.style.alignment.label}"
+            }
+            card.addView(tvTitle)
+            card.addView(tvSub)
+
+            val btnRow = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL }
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Select"
+                setOnClickListener {
+                    activeTrackId = track.id
+                    activeStyle = track.style
+                    view?.let { applyStyleToControls(it, activeStyle) }
+                    renderTracks(root)
+                    schedulePreview()
+                }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Edit"
+                setOnClickListener { showEditTrackDialog(track) }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Cues"
+                setOnClickListener { showCueEditorDialog(track.id) }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "↑"
+                isEnabled = idx > 0
+                setOnClickListener { reorderTrack(tid!!, idx, idx - 1) }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "↓"
+                isEnabled = idx < list.lastIndex
+                setOnClickListener { reorderTrack(tid!!, idx, idx + 1) }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Del"
+                setOnClickListener {
+                    app.updateProject { p -> p.copy(subtitles = p.subtitles.filterNot { it.id == track.id }) }
+                    if (activeTrackId == track.id) activeTrackId = null
+                }
+            })
+            card.addView(btnRow)
+            container.addView(card)
         }
+    }
+
+    private fun reorderTrack(titleId: String, fromIdx: Int, toIdx: Int) {
+        app.updateProject { p ->
+            val others = p.subtitles.filterNot { it.titleId == titleId }
+            val forTitle = p.subtitles.filter { it.titleId == titleId }.toMutableList()
+            if (fromIdx in forTitle.indices && toIdx in forTitle.indices) {
+                Collections.swap(forTitle, fromIdx, toIdx)
+            }
+            p.copy(subtitles = others + forTitle)
+        }
+    }
+
+    private fun showEditTrackDialog(track: SubtitleTrack) {
+        val ctx = requireContext()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etName = EditText(ctx).apply {
+            hint = "Track Name"
+            setText(track.trackName.ifBlank { track.fileName.substringBeforeLast('.') })
+        }
+        val spLang = Spinner(ctx)
+        val langIdx = DvdLanguages.indexOfCode(track.language)
+        UiHelpers.bindStringListSpinner(spLang, DvdLanguages.labelsForSpinner(), if (langIdx >= 0) langIdx else 0)
+        val etCustomLang = EditText(ctx).apply {
+            hint = "Optional custom ISO 639-1 code"
+            if (langIdx < 0 && track.language.isNotBlank()) setText(track.language)
+        }
+        val etOffset = EditText(ctx).apply {
+            hint = "Sync offset ms (e.g. -500 or 1200)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(track.syncOffsetMs.toString())
+        }
+        val cbDefault = CheckBox(ctx).apply { text = "Default track"; isChecked = track.isDefault }
+        val cbForced = CheckBox(ctx).apply { text = "Forced subtitle display (spu force=\"yes\")"; isChecked = track.isForced }
+
+        layout.addView(TextView(ctx).apply { text = "Track Name" })
+        layout.addView(etName)
+        layout.addView(TextView(ctx).apply { text = "Language" })
+        layout.addView(spLang)
+        layout.addView(etCustomLang)
+        layout.addView(TextView(ctx).apply { text = "Timing Offset (ms)" })
+        layout.addView(etOffset)
+        layout.addView(cbDefault)
+        layout.addView(cbForced)
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Edit Subtitle Track")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val customRaw = etCustomLang.text.toString().trim().lowercase(Locale.US)
+                val chosenLang = if (customRaw.isNotEmpty()) {
+                    if (!DvdLanguages.isValidCode(customRaw)) {
+                        Toast.makeText(ctx, "Invalid ISO 639-1 code '$customRaw'", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    customRaw
+                } else {
+                    DvdLanguages.COMMON_LANGUAGES.getOrElse(spLang.selectedItemPosition) { DvdLanguages.COMMON_LANGUAGES.first() }.code
+                }
+                val newName = etName.text.toString().trim()
+                val newOffset = (etOffset.text.toString().toLongOrNull() ?: 0L).coerceIn(-60_000L, 60_000L)
+                app.updateProject { p ->
+                    p.copy(subtitles = p.subtitles.map { tr ->
+                        when {
+                            tr.id == track.id -> tr.copy(
+                                trackName = newName,
+                                language = chosenLang,
+                                syncOffsetMs = newOffset,
+                                isDefault = cbDefault.isChecked,
+                                isForced = cbForced.isChecked
+                            )
+                            cbDefault.isChecked && tr.titleId == track.titleId -> tr.copy(isDefault = false)
+                            else -> tr
+                        }
+                    })
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun showCueEditorDialog(trackId: String) {
+        val track = app.project.value.subtitles.firstOrNull { it.id == trackId } ?: return
+        val ctx = requireContext()
+        val pad = (12 * resources.displayMetrics.density).toInt()
+        val scroll = ScrollView(ctx)
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        scroll.addView(container)
+
+        fun rebuild() {
+            container.removeAllViews()
+            val cur = app.project.value.subtitles.firstOrNull { it.id == trackId } ?: return
+            cur.cues.take(80).forEachIndexed { idx, cue ->
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundResource(R.drawable.bg_card)
+                    setPadding(pad, pad / 2, pad, pad / 2)
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.bottomMargin = pad / 2
+                    layoutParams = lp
+                }
+                row.addView(TextView(ctx).apply {
+                    textSize = 11f
+                    text = "#${idx + 1} · ${Formatters.formatDurationShort(cue.startMs)} -> ${Formatters.formatDurationShort(cue.endMs)}"
+                })
+                row.addView(TextView(ctx).apply {
+                    textSize = 13f
+                    text = cue.text
+                })
+                row.setOnClickListener {
+                    showEditSingleCueDialog(trackId, idx, cue) { rebuild() }
+                }
+                container.addView(row)
+            }
+            if (cur.cues.size > 80) {
+                container.addView(TextView(ctx).apply {
+                    text = "Showing first 80 of ${cur.cues.size} cues."
+                    textSize = 12f
+                })
+            }
+        }
+
+        rebuild()
+        AlertDialog.Builder(ctx)
+            .setTitle("Edit Cues — ${track.trackName.ifBlank { track.fileName }}")
+            .setView(scroll)
+            .setPositiveButton("Done", null)
+            .show()
+    }
+
+    private fun showEditSingleCueDialog(trackId: String, cueIndex: Int, cue: SubtitleCue, onUpdated: () -> Unit) {
+        val ctx = requireContext()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etStart = EditText(ctx).apply {
+            hint = "Start HH:MM:SS.mmm"
+            setText(com.example.nativebridge.DvdCore.formatChapterTimestamp(cue.startMs))
+        }
+        val etEnd = EditText(ctx).apply {
+            hint = "End HH:MM:SS.mmm"
+            setText(com.example.nativebridge.DvdCore.formatChapterTimestamp(cue.endMs))
+        }
+        val etText = EditText(ctx).apply {
+            hint = "Subtitle text"
+            minLines = 2
+            setText(cue.text)
+        }
+        layout.addView(TextView(ctx).apply { text = "Start Time" })
+        layout.addView(etStart)
+        layout.addView(TextView(ctx).apply { text = "End Time" })
+        layout.addView(etEnd)
+        layout.addView(TextView(ctx).apply { text = "Text" })
+        layout.addView(etText)
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Edit Cue #${cueIndex + 1}")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val sMs = Formatters.parseTimestamp(etStart.text.toString()) ?: cue.startMs
+                val eMs = Formatters.parseTimestamp(etEnd.text.toString()) ?: cue.endMs
+                if (eMs <= sMs) {
+                    Toast.makeText(ctx, "End time must be after start time.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val txt = etText.text.toString()
+                app.updateProject { p ->
+                    p.copy(subtitles = p.subtitles.map { tr ->
+                        if (tr.id == trackId) {
+                            val updatedCues = tr.cues.mapIndexed { i, c ->
+                                if (i == cueIndex) c.copy(startMs = sMs, endMs = eMs, text = txt) else c
+                            }.sortedBy { it.startMs }
+                            tr.copy(cues = updatedCues)
+                        } else tr
+                    })
+                }
+                schedulePreview()
+                onUpdated()
+            }
+            .setNeutralButton("Delete Cue") { _, _ ->
+                app.updateProject { p ->
+                    p.copy(subtitles = p.subtitles.map { tr ->
+                        if (tr.id == trackId) tr.copy(cues = tr.cues.filterIndexed { i, _ -> i != cueIndex })
+                        else tr
+                    })
+                }
+                schedulePreview()
+                onUpdated()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 }

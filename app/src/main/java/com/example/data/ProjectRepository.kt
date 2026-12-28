@@ -23,7 +23,10 @@ class ProjectRepository(private val context: Context) {
         get() = File(context.cacheDir, "dvd_author_temp").apply { mkdirs() }
 
     val outputDir: File
-        get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "DVD_Output").apply { mkdirs() }
+        get() = File(context.filesDir, "dvd_output").apply { mkdirs() }
+
+    private val legacyExternalOutputDir: File?
+        get() = runCatching { context.getExternalFilesDir(null)?.let { File(it, "DVD_Output") } }.getOrNull()
 
     fun isDarkTheme(): Boolean = prefs.getBoolean("pref_dark_theme", false)
 
@@ -366,9 +369,14 @@ class ProjectRepository(private val context: Context) {
     }
 
     fun clearTempFiles(): Long {
-        val before = getFolderSizeBytes(tempDir)
+        val beforeTemp = getFolderSizeBytes(tempDir)
         tempDir.listFiles()?.forEach { it.deleteRecursively() }
-        return before
+        val legacyDir = legacyExternalOutputDir
+        val beforeLegacy = if (legacyDir != null && legacyDir.exists()) getFolderSizeBytes(legacyDir) else 0L
+        if (legacyDir != null && legacyDir.exists()) {
+            legacyDir.deleteRecursively()
+        }
+        return beforeTemp + beforeLegacy
     }
 
     fun readTextFromUri(uri: Uri): String? {

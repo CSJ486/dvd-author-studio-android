@@ -343,6 +343,7 @@ class DvdManagerFragment : Fragment() {
                     AssetKind.AUDIO, AssetKind.MENU_AUDIO, AssetKind.SLIDESHOW_AUDIO -> arrayOf("audio/*", "*/*")
                     AssetKind.MENU_IMAGE, AssetKind.SLIDESHOW_IMAGE -> arrayOf("image/*")
                     AssetKind.SUBTITLE -> arrayOf("text/*", "application/*", "*/*")
+                    AssetKind.FONT -> arrayOf("*/*")
                 }
                 relinkAssetLauncher.launch(mime)
             }

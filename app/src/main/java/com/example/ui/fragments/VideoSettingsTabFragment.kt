@@ -16,18 +16,21 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
 import com.example.domain.*
 import com.example.nativebridge.DvdCore
 import com.example.ui.UiHelpers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class VideoSettingsTabFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
+    private var isUpdatingUi = false
+    private var availableEncoders: Set<String> = emptySet()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         return inflater.inflate(R.layout.tab_video_settings, container, false)
@@ -41,8 +44,9 @@ class VideoSettingsTabFragment : Fragment() {
         val spOutMode = view.findViewById<Spinner>(R.id.sp_vs_output_mode)
         val spStd = view.findViewById<Spinner>(R.id.sp_vs_standard)
         val rgAspect = view.findViewById<RadioGroup>(R.id.rg_vs_aspect)
-        val rb169 = view.findViewById<RadioButton>(R.id.rb_vs_16_9)
         val rb43 = view.findViewById<RadioButton>(R.id.rb_vs_4_3)
+        val spFitMode = view.findViewById<Spinner>(R.id.sp_vs_fit_mode)
+        val tvStretchWarn = view.findViewById<TextView>(R.id.tv_vs_stretch_warn)
         val spRes = view.findViewById<Spinner>(R.id.sp_vs_resolution)
         val cbAutoFit = view.findViewById<CheckBox>(R.id.cb_vs_autofit)
         val etVideoKbps = view.findViewById<EditText>(R.id.et_vs_video_kbps)
@@ -59,21 +63,47 @@ class VideoSettingsTabFragment : Fragment() {
         val spAudKbps = view.findViewById<Spinner>(R.id.sp_vs_audio_kbps)
         val tvLpcmInfo = view.findViewById<TextView>(R.id.tv_vs_lpcm_info)
         val tvAudHint = view.findViewById<TextView>(R.id.tv_vs_audio_hint)
+        val tvEncoderNote = view.findViewById<TextView>(R.id.tv_vs_encoder_note)
         val cbAudNorm = view.findViewById<CheckBox>(R.id.cb_vs_audio_norm)
 
         UiHelpers.bindStringListSpinner(spCap, DiscCapacityPreset.values().map { it.label })
         UiHelpers.bindStringListSpinner(spOutMode, BuildOutputMode.values().map { it.label })
         UiHelpers.bindSpinner(spStd, R.array.tv_standards)
+        UiHelpers.bindStringListSpinner(spFitMode, VideoFitMode.values().map { it.label })
         UiHelpers.bindStringListSpinner(spRes, ResolutionProfile.values().map { it.label })
         UiHelpers.bindStringListSpinner(spRateMode, listOf("VBR (Variable)", "CBR (Constant)"))
         UiHelpers.bindSpinner(spScan, R.array.scan_modes)
         UiHelpers.bindStringListSpinner(spAudCodec, VideoAudioCodecOption.values().map { it.label })
         UiHelpers.bindSpinner(spAudCh, R.array.audio_channel_layouts)
+
         val stdAKbpsList = listOf(192, 224, 256, 384, 448)
         val dcaKbpsList = listOf(768, 1536)
         var currentAKbpsList = stdAKbpsList
         var activeIsDca = false
         UiHelpers.bindStringListSpinner(spAudKbps, stdAKbpsList.map { "$it kbps" })
+
+        fun updateFitModeWarning() {
+            val fit = VideoFitMode.values().getOrElse(spFitMode.selectedItemPosition) { VideoFitMode.PAD }
+            tvStretchWarn.visibility = if (fit == VideoFitMode.STRETCH) View.VISIBLE else View.GONE
+        }
+
+        fun updateEncoderAvailabilityNote() {
+            if (availableEncoders.isEmpty()) {
+                tvEncoderNote.visibility = View.GONE
+                return
+            }
+            val missing = mutableListOf<String>()
+            if ("ac3" !in availableEncoders) missing.add("AC-3 (ac3)")
+            if ("mp2" !in availableEncoders) missing.add("MP2 (mp2)")
+            if ("pcm_dvd" !in availableEncoders) missing.add("LPCM (pcm_dvd)")
+            if ("dca" !in availableEncoders) missing.add("DCA/DTS (dca)")
+            if (missing.isEmpty()) {
+                tvEncoderNote.visibility = View.GONE
+            } else {
+                tvEncoderNote.visibility = View.VISIBLE
+                tvEncoderNote.text = getString(R.string.vs_encoder_missing_note, missing.joinToString(", "))
+            }
+        }
 
         fun updateAudioUiVisibility(preferredKbps: Int? = null) {
             val codec = VideoAudioCodecOption.values().getOrElse(spAudCodec.selectedItemPosition) { VideoAudioCodecOption.AC3 }
@@ -109,6 +139,15 @@ class VideoSettingsTabFragment : Fragment() {
             if ((codec == VideoAudioCodecOption.AC3 || isDca) && isSurround51) {
                 hints.add(getString(R.string.vs_surround_upmix_info))
             }
+            val ffmpegName = when (codec) {
+                VideoAudioCodecOption.AC3 -> "ac3"
+                VideoAudioCodecOption.MP2 -> "mp2"
+                VideoAudioCodecOption.LPCM -> "pcm_dvd"
+                VideoAudioCodecOption.DCA -> "dca"
+            }
+            if (availableEncoders.isNotEmpty() && ffmpegName !in availableEncoders) {
+                hints.add("Warning: Encoder '$ffmpegName' was not reported by the installed FFmpeg binary.")
+            }
             if (hints.isEmpty()) {
                 tvAudHint.visibility = View.GONE
             } else {
@@ -119,6 +158,7 @@ class VideoSettingsTabFragment : Fragment() {
 
         val audioListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
                 updateAudioUiVisibility()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -126,8 +166,17 @@ class VideoSettingsTabFragment : Fragment() {
         spAudCodec.onItemSelectedListener = audioListener
         spAudCh.onItemSelectedListener = audioListener
 
+        spFitMode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
+                updateFitModeWarning()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         spCap.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
                 val preset = DiscCapacityPreset.values().getOrElse(pos) { DiscCapacityPreset.DVD_5 }
                 etCustomMb.visibility = if (preset == DiscCapacityPreset.CUSTOM) View.VISIBLE else View.GONE
             }
@@ -150,16 +199,20 @@ class VideoSettingsTabFragment : Fragment() {
 
         val interlaceListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
                 updateInterlaceInfo()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
         spScan.onItemSelectedListener = interlaceListener
         spStd.onItemSelectedListener = interlaceListener
-        cbDeint.setOnCheckedChangeListener { _, _ -> updateInterlaceInfo() }
+        cbDeint.setOnCheckedChangeListener { _, _ ->
+            if (!isUpdatingUi) updateInterlaceInfo()
+        }
 
         fun collectSettingsFromUi(base: VideoConversionSettings): VideoConversionSettings {
             val std = if (spStd.selectedItemPosition == 1) TvStandard.PAL else TvStandard.NTSC
+            val fitMode = VideoFitMode.values().getOrElse(spFitMode.selectedItemPosition) { VideoFitMode.PAD }
             val res = ResolutionProfile.values().getOrElse(spRes.selectedItemPosition) { ResolutionProfile.FULL_D1 }
             val aCodec = VideoAudioCodecOption.values().getOrElse(spAudCodec.selectedItemPosition) { VideoAudioCodecOption.AC3 }
             val chLayout = spAudCh.selectedItem?.toString() ?: "Stereo (2.0)"
@@ -172,6 +225,10 @@ class VideoSettingsTabFragment : Fragment() {
             return base.copy(
                 standard = std,
                 aspectRatio = if (rb43.isChecked) "4:3" else "16:9",
+                fitMode = fitMode,
+                scalingMode = fitMode.label,
+                cropEnabled = fitMode == VideoFitMode.COVER,
+                padEnabled = fitMode == VideoFitMode.PAD,
                 resolutionProfile = res,
                 autoFitBitrate = cbAutoFit.isChecked,
                 videoBitrateKbps = (etVideoKbps.text.toString().toIntOrNull() ?: 4500).coerceIn(1500, 9000),
@@ -242,54 +299,73 @@ class VideoSettingsTabFragment : Fragment() {
                 .show()
         }
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            val encs = withContext(Dispatchers.IO) { app.toolRunner.detectAvailableEncoders() }
+            availableEncoders = encs
+            updateEncoderAvailabilityNote()
+            updateAudioUiVisibility()
+        }
+
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.project.collect { proj ->
                 val d = proj.videoDefaults
-                spCap.setSelection(proj.capacityPreset.ordinal)
-                spOutMode.setSelection(proj.outputMode.ordinal)
-                spStd.setSelection(d.standard.code)
-                rgAspect.check(if (d.aspectRatio.startsWith("4:3")) R.id.rb_vs_4_3 else R.id.rb_vs_16_9)
-                spRes.setSelection(d.resolutionProfile.ordinal)
-                cbAutoFit.isChecked = d.autoFitBitrate
-                if (!etVideoKbps.hasFocus()) etVideoKbps.setText(d.videoBitrateKbps.toString())
-                cbTwoPass.isChecked = d.twoPass
-                spRateMode.setSelection(if (d.rateControlMode.equals("CBR", ignoreCase = true)) 1 else 0)
-                spScan.setSelection(
-                    when {
-                        d.scanMode.contains("TFF", ignoreCase = true) -> 1
-                        d.scanMode.contains("BFF", ignoreCase = true) -> 2
-                        else -> 0
-                    }
-                )
-                cbDeint.isChecked = d.deinterlace
-                updateInterlaceInfo()
-                cbPulldown.isChecked = d.pulldown23976
-                cbPalSpeedup.isChecked = d.palSpeedup4Pct
-                cbRemux.isChecked = d.preferRemux
-                spAudCodec.setSelection(d.audioCodecCode())
-                spAudCh.setSelection(
-                    when {
-                        d.audioChannelLayout.contains("Mono") -> 1
-                        d.audioChannelLayout.contains("5.1") -> 2
-                        else -> 0
-                    }
-                )
-                updateAudioUiVisibility(preferredKbps = d.audioBitrateKbps)
-                cbAudNorm.isChecked = d.audioNormalize
+                isUpdatingUi = true
+                try {
+                    spCap.setSelection(proj.capacityPreset.ordinal)
+                    etCustomMb.visibility = if (proj.capacityPreset == DiscCapacityPreset.CUSTOM) View.VISIBLE else View.GONE
+                    spOutMode.setSelection(proj.outputMode.ordinal)
+                    spStd.setSelection(d.standard.code)
+                    rgAspect.check(if (d.aspectRatio.startsWith("4:3")) R.id.rb_vs_4_3 else R.id.rb_vs_16_9)
+                    spFitMode.setSelection(d.effectiveFitMode().ordinal)
+                    updateFitModeWarning()
+                    spRes.setSelection(d.resolutionProfile.ordinal)
+                    cbAutoFit.isChecked = d.autoFitBitrate
+                    if (!etVideoKbps.hasFocus()) etVideoKbps.setText(d.videoBitrateKbps.toString())
+                    cbTwoPass.isChecked = d.twoPass
+                    spRateMode.setSelection(if (d.rateControlMode.equals("CBR", ignoreCase = true)) 1 else 0)
+                    spScan.setSelection(
+                        when {
+                            d.scanMode.contains("TFF", ignoreCase = true) -> 1
+                            d.scanMode.contains("BFF", ignoreCase = true) -> 2
+                            else -> 0
+                        }
+                    )
+                    cbDeint.isChecked = d.deinterlace
+                    updateInterlaceInfo()
+                    cbPulldown.isChecked = d.pulldown23976
+                    cbPalSpeedup.isChecked = d.palSpeedup4Pct
+                    cbRemux.isChecked = d.preferRemux
+                    spAudCodec.setSelection(d.audioCodecCode())
+                    spAudCh.setSelection(
+                        when {
+                            d.audioChannelLayout.contains("Mono") -> 1
+                            d.audioChannelLayout.contains("5.1") -> 2
+                            else -> 0
+                        }
+                    )
+                    updateAudioUiVisibility(preferredKbps = d.audioBitrateKbps)
+                    cbAudNorm.isChecked = d.audioNormalize
+                } finally {
+                    isUpdatingUi = false
+                }
 
                 val totalSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
+                val totalAudioKbps = proj.videoTitles.maxOfOrNull { t ->
+                    if (t.audioStreams.isEmpty()) d.effectiveAudioBitrateKbps()
+                    else t.audioStreams.sumOf { it.effectiveBitrateKbps() }
+                } ?: d.effectiveAudioBitrateKbps()
                 val est = DvdCore.calculateCapacity(
                     proj.capacityPreset.coreCode,
                     proj.customCapacityBytes,
                     totalSec,
-                    d.effectiveAudioBitrateKbps(),
+                    totalAudioKbps,
                     if (proj.subtitles.isNotEmpty()) 32 else 0,
                     0L,
                     if (d.autoFitBitrate) 0 else d.videoBitrateKbps
                 )
                 val pct = (est.fillRatio * 100.0).toInt().coerceIn(0, 100)
                 pbCap.progress = pct
-                tvCap.text = "Est: ${Formatters.formatBytes(est.estimatedBytes)} / ${Formatters.formatBytes(est.discBytes)} ($pct%) · Auto bitrate: ${est.recommendedVideoKbps} kbps"
+                tvCap.text = "Est: ${Formatters.formatBytes(est.estimatedBytes)} / ${Formatters.formatBytes(est.discBytes)} ($pct%) · Auto bitrate: ${est.recommendedVideoKbps} kbps\n${getString(R.string.capacity_estimate_disclaimer)}"
             }
         }
     }

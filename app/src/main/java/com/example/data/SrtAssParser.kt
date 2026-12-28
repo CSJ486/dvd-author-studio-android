@@ -9,32 +9,60 @@ import java.util.Locale
 
 object SrtAssParser {
 
-    fun parseAuto(content: String, fileName: String = ""): List<SubtitleCue> {
+    fun stripBom(content: String): String =
+        if (content.startsWith('\uFEFF')) content.substring(1) else content
+
+    fun detectFormat(content: String, fileName: String = ""): String {
         val lower = fileName.lowercase(Locale.US)
-        val looksLikeAss = lower.endsWith(".ass") || lower.endsWith(".ssa") ||
-            content.contains("[Script Info]", ignoreCase = true) ||
-            content.contains("Dialogue:", ignoreCase = true)
-        return if (looksLikeAss) parseAss(content) else parseSrt(content)
+        val clean = stripBom(content)
+        return when {
+            lower.endsWith(".ass") -> "ASS"
+            lower.endsWith(".ssa") -> "SSA"
+            lower.endsWith(".srt") -> "SRT"
+            clean.contains("[V4+ Styles]", ignoreCase = true) -> "ASS"
+            clean.contains("[Script Info]", ignoreCase = true) || clean.contains("Dialogue:", ignoreCase = true) -> "SSA"
+            else -> "SRT"
+        }
+    }
+
+    fun parseAuto(content: String, fileName: String = ""): List<SubtitleCue> {
+        val clean = stripBom(content)
+        val fmt = detectFormat(clean, fileName)
+        return if (fmt == "ASS" || fmt == "SSA") parseAss(clean) else parseSrt(clean)
+    }
+
+    fun applySyncOffset(cues: List<SubtitleCue>, offsetMs: Long): List<SubtitleCue> {
+        if (offsetMs == 0L) return cues
+        return cues.mapIndexed { idx, cue ->
+            val dur = (cue.endMs - cue.startMs).coerceAtLeast(100L)
+            val newStart = (cue.startMs + offsetMs).coerceAtLeast(0L)
+            val newEnd = (cue.endMs + offsetMs).coerceAtLeast(newStart + dur)
+            cue.copy(index = idx + 1, startMs = newStart, endMs = newEnd)
+        }
     }
 
     fun parseSrt(content: String): List<SubtitleCue> {
-        val blocks = content.replace("\r\n", "\n").trim().split(Regex("\n{2,}"))
+        val normalized = stripBom(content).replace("\r\n", "\n").replace('\r', '\n').trim()
+        val blocks = normalized.split(Regex("\n{2,}"))
         val cues = mutableListOf<SubtitleCue>()
         var autoIndex = 1
         for (block in blocks) {
-            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val lines = block.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
             if (lines.size < 2) continue
             val timeLineIndex = when {
                 lines[0].contains("-->") -> 0
                 lines.size >= 2 && lines[1].contains("-->") -> 1
                 else -> continue
             }
-            val idx = if (timeLineIndex == 1) lines[0].toIntOrNull() ?: autoIndex else autoIndex
-            val parts = lines[timeLineIndex].split("-->").map { it.trim() }
+            val idx = if (timeLineIndex == 1) lines[0].trim().toIntOrNull() ?: autoIndex else autoIndex
+            val timeLine = lines[timeLineIndex].trim().substringBefore(" X1:")
+            val parts = timeLine.split("-->").map { it.trim().substringBefore(' ') }
             if (parts.size != 2) continue
             val start = Formatters.parseTimestamp(parts[0]) ?: continue
             val end = Formatters.parseTimestamp(parts[1]) ?: continue
-            val text = lines.drop(timeLineIndex + 1).joinToString("\n")
+            val text = lines.drop(timeLineIndex + 1)
+                .joinToString("\n") { it.replace(Regex("</?[ibuIBU]>"), "").replace(Regex("<font[^>]*>|</font>", RegexOption.IGNORE_CASE), "") }
+                .trim()
             if (end > start && text.isNotBlank()) {
                 cues.add(SubtitleCue(idx, start, end, text))
                 autoIndex++
@@ -44,7 +72,7 @@ object SrtAssParser {
     }
 
     fun parseAss(content: String): List<SubtitleCue> {
-        val lines = content.replace("\r\n", "\n").lines()
+        val lines = stripBom(content).replace("\r\n", "\n").replace('\r', '\n').lines()
         val cues = mutableListOf<SubtitleCue>()
         var inEvents = false
         var startCol = 1
@@ -109,11 +137,13 @@ object SrtAssParser {
     }
 
     fun toSpumuxXmlPreview(track: SubtitleTrack, tvStdCode: Int): String {
-        val frames = track.cues.mapIndexed { idx, cue ->
+        val shifted = applySyncOffset(track.cues, track.syncOffsetMs)
+        val frames = shifted.mapIndexed { idx, cue ->
             XmlSubtitleFrameInput(
                 startMs = cue.startMs,
                 endMs = cue.endMs,
-                pngPath = String.format(Locale.US, "sub_%04d.png", idx + 1)
+                pngPath = String.format(Locale.US, "sub_%04d.png", idx + 1),
+                force = track.isForced
             )
         }
         return DvdCore.generateSubtitleSpumuxXml(tvStdCode, frames)

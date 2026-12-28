@@ -82,7 +82,7 @@ class StorageHelper(private val context: Context) {
             ?: throw IllegalStateException("Cannot open input stream for $uriString")
         input.use { src ->
             FileOutputStream(destFile).use { dst ->
-                val buf = ByteArray(65_536)
+                val buf = ByteArray(262_144)
                 var total = 0L
                 while (true) {
                     val n = src.read(buf)
@@ -118,8 +118,8 @@ class StorageHelper(private val context: Context) {
     fun exportFileToUri(sourceFile: File, destUri: Uri): Boolean {
         return runCatching {
             context.contentResolver.openOutputStream(destUri)?.use { out ->
-                sourceFile.inputStream().buffered(65_536).use { src ->
-                    src.copyTo(out)
+                sourceFile.inputStream().buffered(262_144).use { src ->
+                    src.copyTo(out, 262_144)
                 }
                 out.flush()
             } != null
@@ -186,8 +186,8 @@ class StorageHelper(private val context: Context) {
             rootDoc.findFile(safeName)?.delete()
             val fileDoc = rootDoc.createFile(mimeType, safeName) ?: return@runCatching null
             val wrote = context.contentResolver.openOutputStream(fileDoc.uri)?.use { out ->
-                sourceFile.inputStream().buffered(65_536).use { src ->
-                    src.copyTo(out)
+                sourceFile.inputStream().buffered(262_144).use { src ->
+                    src.copyTo(out, 262_144)
                 }
                 out.flush()
                 true
@@ -289,8 +289,8 @@ class StorageHelper(private val context: Context) {
                 existing?.delete()
                 val fileDoc = destDoc.createFile("application/octet-stream", child.name) ?: continue
                 context.contentResolver.openOutputStream(fileDoc.uri)?.use { out ->
-                    child.inputStream().buffered(65_536).use { src ->
-                        src.copyTo(out)
+                    child.inputStream().buffered(262_144).use { src ->
+                        src.copyTo(out, 262_144)
                     }
                     out.flush()
                 }

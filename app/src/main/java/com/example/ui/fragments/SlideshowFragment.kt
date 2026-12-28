@@ -93,40 +93,44 @@ class SlideshowFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
                     val slideDir = File(app.repository.tempDir, "slideshow_${System.currentTimeMillis()}").apply { mkdirs() }
-                    val copiedPhotos = imgs.mapIndexed { idx, uriStr ->
-                        app.storage.resolveOrCopyToWorkFile(uriStr, slideDir, "slide_${idx + 1}.jpg")
-                    }
-                    val concatFile = File(slideDir, "slides.ffconcat")
-                    val sb = StringBuilder("ffconcat version 1.0\n")
-                    copiedPhotos.forEach { f ->
-                        val escaped = f.absolutePath.replace("'", "'\\''")
-                        sb.append("file '").append(escaped).append("'\n")
-                        sb.append("duration ").append(secPerPhoto).append("\n")
-                    }
-                    val lastEscaped = copiedPhotos.last().absolutePath.replace("'", "'\\''")
-                    sb.append("file '").append(lastEscaped).append("'\n")
-                    concatFile.writeText(sb.toString(), Charsets.UTF_8)
+                    try {
+                        val copiedPhotos = imgs.mapIndexed { idx, uriStr ->
+                            app.storage.resolveOrCopyToWorkFile(uriStr, slideDir, "slide_${idx + 1}.jpg")
+                        }
+                        val concatFile = File(slideDir, "slides.ffconcat")
+                        val sb = StringBuilder("ffconcat version 1.0\n")
+                        copiedPhotos.forEach { f ->
+                            val escaped = f.absolutePath.replace("'", "'\\''")
+                            sb.append("file '").append(escaped).append("'\n")
+                            sb.append("duration ").append(secPerPhoto).append("\n")
+                        }
+                        val lastEscaped = copiedPhotos.last().absolutePath.replace("'", "'\\''")
+                        sb.append("file '").append(lastEscaped).append("'\n")
+                        concatFile.writeText(sb.toString(), Charsets.UTF_8)
 
-                    val audioPath = if (proj.slideshow.backgroundMusicUri.isNotBlank()) {
-                        app.storage.resolveOrCopyToWorkFile(proj.slideshow.backgroundMusicUri, slideDir, "slide_music.audio").absolutePath
-                    } else ""
+                        val audioPath = if (proj.slideshow.backgroundMusicUri.isNotBlank()) {
+                            app.storage.resolveOrCopyToWorkFile(proj.slideshow.backgroundMusicUri, slideDir, "slide_music.audio").absolutePath
+                        } else ""
 
-                    val outMpg = File(app.repository.outputDir, "${titleName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.mpg")
-                    val totalSec = copiedPhotos.size * secPerPhoto
-                    val std = proj.videoDefaults.standard
-                    val args = DvdCore.buildSlideshowArgs(
-                        concatFile.absolutePath,
-                        audioPath,
-                        outMpg.absolutePath,
-                        std.code,
-                        proj.videoDefaults.aspectCode(),
-                        proj.videoDefaults.videoBitrateKbps,
-                        totalSec
-                    )
-                    val execRes = app.toolRunner.runFfmpegWithProgress(args, (totalSec * 1000).toLong(), std) { pct, line ->
-                        tvStatus.post { tvStatus.text = "$pct% · $line" }
+                        val outMpg = File(app.repository.outputDir, "${titleName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.mpg")
+                        val totalSec = copiedPhotos.size * secPerPhoto
+                        val std = proj.videoDefaults.standard
+                        val args = DvdCore.buildSlideshowArgs(
+                            concatFile.absolutePath,
+                            audioPath,
+                            outMpg.absolutePath,
+                            std.code,
+                            proj.videoDefaults.aspectCode(),
+                            proj.videoDefaults.videoBitrateKbps,
+                            totalSec
+                        )
+                        val execRes = app.toolRunner.runFfmpegWithProgress(args, (totalSec * 1000).toLong(), std) { pct, line ->
+                            tvStatus.post { tvStatus.text = "$pct% · $line" }
+                        }
+                        Triple(execRes, outMpg, (totalSec * 1000).toLong())
+                    } finally {
+                        runCatching { slideDir.deleteRecursively() }
                     }
-                    Triple(execRes, outMpg, (totalSec * 1000).toLong())
                 }
 
                 btnBuild.isEnabled = true

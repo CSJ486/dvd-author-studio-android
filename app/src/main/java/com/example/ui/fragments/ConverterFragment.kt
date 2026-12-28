@@ -10,6 +10,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -26,6 +27,7 @@ class ConverterFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
     private var selectedSourceUri: String = ""
+    private var selectedCachedPath: String = ""
     private var selectedFileName: String = ""
     private var selectedDurationMs: Long = 0L
     private var lastConvertedFile: File? = null
@@ -52,6 +54,7 @@ class ConverterFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 val dir = File(app.repository.tempDir, "conv_probe").apply { mkdirs() }
                 val staged = app.storage.resolveOrCopyToWorkFile(selectedSourceUri, dir, selectedFileName)
+                selectedCachedPath = staged.absolutePath
                 val probe = app.toolRunner.probeMediaFile(staged)
                 selectedDurationMs = probe.durationMs
                 view?.findViewById<TextView>(R.id.tv_converter_source)?.text =
@@ -99,7 +102,7 @@ class ConverterFragment : Fragment() {
             val base = selectedFileName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "converted" }
             val outFile = File(app.repository.outputDir, "${base}_$presetId$ext")
             lastConvertedFile = outFile
-            app.runStandaloneConvert(presetId, selectedSourceUri, outFile, std, selectedDurationMs)
+            app.runStandaloneConvert(presetId, selectedSourceUri, outFile, std, selectedDurationMs, selectedCachedPath)
         }
 
         view.findViewById<Button>(R.id.btn_conv_cancel).setOnClickListener {
@@ -107,8 +110,16 @@ class ConverterFragment : Fragment() {
         }
 
         btnExport.setOnClickListener {
-            val out = lastConvertedFile ?: return@setOnClickListener
-            exportConvertedLauncher.launch(out.name)
+            val out = lastConvertedFile
+            if (out == null || !out.exists() || out.length() <= 0L) {
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.output_not_built_title)
+                    .setMessage(getString(R.string.output_not_built_with_saf, "converted media file"))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            } else {
+                exportConvertedLauncher.launch(out.name)
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {

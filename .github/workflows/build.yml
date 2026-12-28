@@ -159,6 +159,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download compiled native jniLibs
         uses: actions/download-artifact@v4
@@ -278,21 +280,65 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Determine GitHub Release tag
+      - name: Determine GitHub Release tag and build release notes
         id: release_meta
         if: steps.check_sdk30.outputs.ready == 'true' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           else
             VERSION_NAME="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
             if [ -z "${VERSION_NAME}" ]; then
-              VERSION_NAME="1.0.0"
+              VERSION_NAME="1.1.0"
             fi
             TAG="v${VERSION_NAME}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "name=DVD Author Studio ${TAG}" >> "$GITHUB_OUTPUT"
+
+          git fetch --tags --force || true
+          PREV_TAG="$(git tag --sort=-creatordate | grep -vxF "$TAG" | head -n 1 || true)"
+
+          NOTES_RAW=""
+          if command -v gh >/dev/null 2>&1; then
+            if [ -n "$PREV_TAG" ]; then
+              NOTES_RAW="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+                -f tag_name="$TAG" \
+                -f target_commitish="${GITHUB_SHA}" \
+                -f previous_tag_name="$PREV_TAG" \
+                -q .body 2>/dev/null || true)"
+            else
+              NOTES_RAW="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+                -f tag_name="$TAG" \
+                -f target_commitish="${GITHUB_SHA}" \
+                -q .body 2>/dev/null || true)"
+            fi
+          fi
+
+          if [ -z "$NOTES_RAW" ]; then
+            if [ -n "$PREV_TAG" ]; then
+              NOTES_RAW="$(git log --no-merges --pretty=format:'- %s (%h)' "${PREV_TAG}..HEAD" | head -n 30)"
+            else
+              NOTES_RAW="$(git log --no-merges --pretty=format:'- %s (%h)' -n 20)"
+            fi
+          fi
+
+          {
+            echo "## DVD Author Studio ${TAG}"
+            echo ""
+            if [ -n "$NOTES_RAW" ]; then
+              printf '%s\n' "$NOTES_RAW"
+            else
+              echo "- Maintenance and stability release."
+            fi
+            echo ""
+            echo "### APK Checksums (SHA-256)"
+            echo '```text'
+            sha256sum app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
+            echo '```'
+          } > /tmp/release_notes.md
 
       - name: Publish GitHub Release
         if: steps.check_sdk30.outputs.ready == 'true' && github.event_name != 'pull_request'
@@ -301,8 +347,9 @@ jobs:
           tag_name: ${{ steps.release_meta.outputs.tag }}
           name: ${{ steps.release_meta.outputs.name }}
           target_commitish: ${{ github.sha }}
+          body_path: /tmp/release_notes.md
           make_latest: 'true'
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk

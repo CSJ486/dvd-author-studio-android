@@ -1,0 +1,276 @@
+package com.example
+
+import com.example.data.ProjectJsonCodec
+import com.example.domain.ChapterEntry
+import com.example.domain.DvdLanguages
+import com.example.domain.DvdProject
+import com.example.domain.ProjectValidator
+import com.example.domain.SubtitleAlign
+import com.example.domain.SubtitleCue
+import com.example.domain.SubtitlePosition
+import com.example.domain.SubtitleStyle
+import com.example.domain.SubtitleTrack
+import com.example.domain.TvStandard
+import com.example.domain.VideoAudioStream
+import com.example.domain.VideoConversionSettings
+import com.example.domain.VideoFitMode
+import com.example.domain.VideoTitle
+import com.example.nativebridge.AudioStreamPresetInput
+import com.example.nativebridge.DvdCore
+import com.example.nativebridge.ToolRunner
+import com.example.nativebridge.XmlSubtitleFrameInput
+import com.example.nativebridge.XmlTitleInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30])
+class ProjectFeaturesTest {
+
+    @Test
+    fun `dvd languages registry normalizes ISO 639-2 codes and accepts empty none`() {
+        assertEquals("en", DvdLanguages.normalizeCode("eng"))
+        assertEquals("id", DvdLanguages.normalizeCode("ind"))
+        assertEquals("ja", DvdLanguages.normalizeCode("jpn"))
+        assertEquals("fr", DvdLanguages.normalizeCode("fra"))
+        assertEquals("fr", DvdLanguages.normalizeCode("fre"))
+        assertEquals("", DvdLanguages.normalizeCode("und"))
+        assertEquals("", DvdLanguages.normalizeCode(""))
+        assertTrue(DvdLanguages.isValidCode(""))
+        assertTrue(DvdLanguages.isValidCode("pl"))
+        assertFalse(DvdLanguages.isValidCode("english"))
+        assertFalse(DvdLanguages.isValidCode("12"))
+        assertTrue(DvdLanguages.COMMON_LANGUAGES.size >= 17)
+    }
+
+    @Test
+    fun `project json round trip preserves subtitle style, multi-audio streams, and fit mode`() {
+        val style = SubtitleStyle(
+            fontSizeSp = 30f,
+            textColorArgb = 0xFFFFEB3B.toInt(),
+            outlineColorArgb = 0xFF0D1B2A.toInt(),
+            outlineThicknessPx = 4.5f,
+            shadowIntensity = 2,
+            backgroundOpacity = 60,
+            bottomMarginPx = 56,
+            horizontalMarginPx = 64,
+            lineSpacingMultiplier = 1.4f,
+            maxLines = 4,
+            autoWrap = true,
+            alignment = SubtitleAlign.LEFT,
+            position = SubtitlePosition.TOP,
+            bold = false,
+            italic = true,
+            customFontId = "abc12345",
+            customFontPath = "/data/user/0/app/files/subtitle_fonts/abc12345_test.ttf",
+            customFontName = "StudioSans"
+        )
+        val proj = DvdProject(
+            name = "MultiAudioTest",
+            videoDefaults = VideoConversionSettings(
+                standard = TvStandard.PAL,
+                aspectRatio = "16:9",
+                fitMode = VideoFitMode.COVER,
+                scalingMode = VideoFitMode.COVER.label
+            ),
+            videoTitles = listOf(
+                VideoTitle(
+                    id = "t1",
+                    titleNumber = 1,
+                    titleName = "Feature Film",
+                    fileName = "film.mkv",
+                    sourceUri = "content://example/film.mkv",
+                    durationMs = 120_000L,
+                    sourceSar = "1:1",
+                    sourceDar = "16:9",
+                    bitrateKbps = 4500,
+                    audioStreams = listOf(
+                        VideoAudioStream(sourceStreamIndex = 0, originalCodec = "aac", language = "en", codec = "AC-3", channels = 6, sourceChannels = 2, bitrateKbps = 384, isDefault = true),
+                        VideoAudioStream(sourceStreamIndex = 1, originalCodec = "ac3", language = "id", codec = "DCA / DTS", channels = 2, sourceChannels = 2, bitrateKbps = 768, delayMs = -200, isDefault = false)
+                    )
+                )
+            ),
+            subtitles = listOf(
+                SubtitleTrack(
+                    id = "s1",
+                    titleId = "t1",
+                    trackName = "Indonesian Forced",
+                    fileName = "id.srt",
+                    sourceUri = "content://example/id.srt",
+                    language = "id",
+                    isDefault = true,
+                    isForced = true,
+                    syncOffsetMs = 350L,
+                    cues = listOf(SubtitleCue(1, 1000L, 4000L, "Halo dunia")),
+                    style = style
+                )
+            )
+        )
+
+        val json = ProjectJsonCodec.toJson(proj)
+        val decoded = ProjectJsonCodec.fromJson(json)
+        assertEquals(VideoFitMode.COVER, decoded.videoDefaults.effectiveFitMode())
+        assertEquals(2, decoded.videoTitles.first().audioStreams.size)
+        assertEquals("id", decoded.videoTitles.first().audioStreams[1].language)
+        assertEquals(-200, decoded.videoTitles.first().audioStreams[1].delayMs)
+        assertEquals("16:9", decoded.videoTitles.first().sourceDar)
+        val decodedSub = decoded.subtitles.first()
+        assertEquals("Indonesian Forced", decodedSub.trackName)
+        assertTrue(decodedSub.isForced)
+        assertEquals(350L, decodedSub.syncOffsetMs)
+        assertEquals(style, decodedSub.style)
+    }
+
+    @Test
+    fun `ffprobe json parser detects multiple audio streams, subtitle streams, and sar dar`() {
+        val sampleJson = """
+            {
+              "streams": [
+                { "index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "r_frame_rate": "24000/1001", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "bit_rate": "6000000" },
+                { "index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2, "channel_layout": "stereo", "sample_rate": "48000", "bit_rate": "192000", "tags": { "language": "eng", "title": "English" } },
+                { "index": 2, "codec_type": "audio", "codec_name": "ac3", "channels": 6, "channel_layout": "5.1(side)", "sample_rate": "48000", "bit_rate": "384000", "tags": { "language": "ind", "title": "Indonesian 5.1" } },
+                { "index": 3, "codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle", "tags": { "language": "jpn", "title": "Japanese PGS" } }
+              ],
+              "format": { "duration": "125.5", "bit_rate": "6500000" },
+              "chapters": [ { "start_time": "0.0" }, { "start_time": "60.5" } ]
+            }
+        """.trimIndent()
+        val runner = ToolRunner(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val parsed = runner.parseFfprobeJson(sampleJson)!!
+        assertEquals(1920, parsed.width)
+        assertEquals(1080, parsed.height)
+        assertEquals("1:1", parsed.sourceSar)
+        assertEquals("16:9", parsed.sourceDar)
+        assertEquals(2, parsed.detectedAudioStreams.size)
+        assertEquals("en", parsed.detectedAudioStreams[0].language)
+        assertEquals(6, parsed.detectedAudioStreams[1].channels)
+        assertEquals(1, parsed.detectedAudioStreams[1].audioIndex)
+        assertEquals(1, parsed.detectedSubtitleStreams.size)
+        assertTrue(parsed.detectedSubtitleStreams[0].isImageBased)
+        assertEquals(2, parsed.chapterTimestampsMs.size)
+    }
+
+    @Test
+    fun `fit modes produce valid ffmpeg filter expressions for all standards and aspects`() {
+        val ntsc169Pad = DvdCore.buildVideoFitFilter(0, 0, VideoFitMode.PAD.code)
+        assertTrue(ntsc169Pad.contains("pad=720:480"))
+        assertTrue(ntsc169Pad.contains("setsar=32/27"))
+
+        val pal43Cover = DvdCore.buildVideoFitFilter(1, 1, VideoFitMode.COVER.code)
+        assertTrue(pal43Cover.contains("crop=720:576"))
+        assertTrue(pal43Cover.contains("setsar=16/15"))
+
+        val ntsc43Stretch = DvdCore.buildVideoFitFilter(0, 1, VideoFitMode.STRETCH.code)
+        assertTrue(ntsc43Stretch.contains("scale=720:480"))
+        assertFalse(ntsc43Stretch.contains("pad="))
+        assertFalse(ntsc43Stretch.contains("crop="))
+        assertTrue(ntsc43Stretch.contains("setsar=8/9"))
+    }
+
+    @Test
+    fun `multi-audio transcode and extended xml omit empty language and mark forced spu`() {
+        val args = DvdCore.buildVideoTranscodeMultiAudioArgs(
+            inputPath = "/tmp/in.mkv",
+            outputPath = "/tmp/out.mpg",
+            tvStdCode = 0,
+            aspectCode = 0,
+            videoKbps = 4500,
+            fitModeCode = VideoFitMode.PAD.code,
+            audioStreams = listOf(
+                AudioStreamPresetInput(0, 0, 384, 6, 2, 48000, 0, "en", true),
+                AudioStreamPresetInput(1, 3, 768, 2, 2, 48000, 150, "", false)
+            ),
+            pulldown23976 = false,
+            palSpeedup4Pct = false,
+            remuxCopy = false,
+            chaptersCsv = ""
+        )
+        assertTrue(args.contains("-map") && args.contains("0:v:0") && args.contains("0:a:1"))
+        assertTrue(args.contains("-c:a:0") && args.contains("ac3"))
+        assertTrue(args.contains("-c:a:1") && args.contains("dca"))
+        assertTrue(args.contains("-strict") && args.contains("-2"))
+        assertTrue(args.any { it == "surround=chl_out=5.1" })
+        assertTrue(args.any { it.contains("adelay=150:all=1") })
+
+        val xml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 0,
+            menuMpgPath = "",
+            titles = listOf(
+                XmlTitleInput(
+                    vobPath = "/tmp/out.mpg",
+                    chaptersCsv = "00:00:00.000",
+                    audioLangs = listOf("en", ""),
+                    subLangs = listOf("id", ""),
+                    audioCodecCodes = listOf(0, 3)
+                )
+            ),
+            buttons = emptyList()
+        )
+        assertTrue(xml.contains("<audio format=\"ac3\" lang=\"en\"/>"))
+        assertTrue(xml.contains("<audio format=\"dts\"/>"))
+        assertTrue(xml.contains("<subpicture lang=\"id\"/>"))
+        assertTrue(xml.contains("<subpicture/>"))
+
+        val spuXml = DvdCore.generateSubtitleSpumuxXml(
+            tvStdCode = 1,
+            frames = listOf(XmlSubtitleFrameInput(0L, 2000L, "/tmp/s1.png", force = true))
+        )
+        assertTrue(spuXml.contains("force=\"yes\""))
+    }
+
+    @Test
+    fun `project validator flags stretch distortion, missing font, missing encoder, and chapter bounds`() {
+        val proj = DvdProject(
+            videoDefaults = VideoConversionSettings(fitMode = VideoFitMode.STRETCH, scalingMode = VideoFitMode.STRETCH.label),
+            videoTitles = listOf(
+                VideoTitle(
+                    id = "t1",
+                    titleNumber = 1,
+                    titleName = "Clip",
+                    fileName = "clip.mp4",
+                    sourceUri = "content://ok/clip.mp4",
+                    durationMs = 30_000L,
+                    audioStreams = listOf(VideoAudioStream(language = "en", codec = "DCA / DTS", bitrateKbps = 768))
+                )
+            ),
+            chapters = listOf(ChapterEntry(titleId = "t1", name = "Too Late", timestampMs = 45_000L)),
+            subtitles = listOf(
+                SubtitleTrack(
+                    titleId = "t1",
+                    fileName = "s.srt",
+                    sourceUri = "",
+                    language = "en",
+                    cues = listOf(SubtitleCue(1, 0L, 2000L, "Hi")),
+                    style = SubtitleStyle(customFontId = "missing", customFontPath = "/nonexistent/font.ttf", customFontName = "MissingFont")
+                )
+            )
+        )
+        val res = ProjectValidator.validate(
+            project = proj,
+            availableEncoders = setOf("ac3", "mp2", "pcm_dvd"),
+            uriReadableCheck = { true },
+            fileExistsCheck = { false }
+        )
+        assertFalse(res.canBuild) // missing dca encoder
+        assertTrue(res.warnings.any { it.message.contains("SAF", ignoreCase = true) })
+        assertTrue(res.warnings.any { it.message.contains("Stretch", ignoreCase = true) })
+        assertTrue(res.warnings.any { it.message.contains("font", ignoreCase = true) })
+        assertTrue(res.warnings.any { it.message.contains("chapter", ignoreCase = true) || it.message.contains("duration", ignoreCase = true) })
+
+        val resWithSaf = ProjectValidator.validate(
+            project = proj.copy(outputFolderUri = "content://com.android.externalstorage.documents/tree/primary%3ADVD"),
+            availableEncoders = setOf("ac3", "mp2", "pcm_dvd"),
+            uriReadableCheck = { true },
+            fileExistsCheck = { false }
+        )
+        assertFalse(resWithSaf.warnings.any { it.section.contains("Output Folder", ignoreCase = true) })
+    }
+}

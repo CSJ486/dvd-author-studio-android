@@ -218,6 +218,66 @@ int main() {
     assert(spuXml.find("<button name=\"b1\"") != std::string::npos);
     assert(spuXml.find("x1=\"300\"") != std::string::npos);
 
+    // 6. Video Fit Modes (PAD, COVER, STRETCH) for NTSC/PAL x 16:9/4:3
+    const auto ntsc169Pad = buildVideoFitFilter(TvStandard::NTSC, AspectRatio::RATIO_16_9, VideoFitMode::PAD);
+    assert(ntsc169Pad.find("pad=720:480") != std::string::npos);
+    assert(ntsc169Pad.find("setsar=32/27") != std::string::npos);
+
+    const auto ntsc43Cover = buildVideoFitFilter(TvStandard::NTSC, AspectRatio::RATIO_4_3, VideoFitMode::COVER);
+    assert(ntsc43Cover.find("crop=720:480") != std::string::npos);
+    assert(ntsc43Cover.find("setsar=8/9") != std::string::npos);
+
+    const auto pal169Stretch = buildVideoFitFilter(TvStandard::PAL, AspectRatio::RATIO_16_9, VideoFitMode::STRETCH);
+    assert(pal169Stretch.find("scale=720:576") != std::string::npos);
+    assert(pal169Stretch.find("pad=") == std::string::npos);
+    assert(pal169Stretch.find("crop=") == std::string::npos);
+    assert(pal169Stretch.find("setsar=64/45") != std::string::npos);
+
+    const auto pal43Pad = buildVideoFitFilter(TvStandard::PAL, AspectRatio::RATIO_4_3, VideoFitMode::PAD);
+    assert(pal43Pad.find("setsar=16/15") != std::string::npos);
+
+    // 7. Multi-audio transcoding args
+    TranscodePresetInput multiIn;
+    multiIn.inputPath = "/tmp/multi.mkv";
+    multiIn.outputPath = "/tmp/multi.mpg";
+    multiIn.standard = TvStandard::NTSC;
+    multiIn.aspect = AspectRatio::RATIO_16_9;
+    multiIn.fitMode = VideoFitMode::COVER;
+    multiIn.audioStreams.push_back(AudioStreamPreset{0, VideoAudioCodec::AC3, 384, 6, 2, 48000, 0});
+    multiIn.audioStreams.push_back(AudioStreamPreset{2, VideoAudioCodec::DCA, 768, 2, 2, 48000, 250});
+    const auto multiArgs = buildVideoTranscodeArgs(multiIn);
+    assert(containsPair(multiArgs, "-map", "0:v:0"));
+    assert(containsPair(multiArgs, "-map", "0:a:0"));
+    assert(containsPair(multiArgs, "-map", "0:a:2"));
+    assert(containsPair(multiArgs, "-c:a:0", "ac3"));
+    assert(containsPair(multiArgs, "-c:a:1", "dca"));
+    assert(containsPair(multiArgs, "-strict", "-2"));
+    assert(containsPair(multiArgs, "-b:a:0", "384k"));
+    assert(containsPair(multiArgs, "-b:a:1", "768k"));
+    assert(containsPair(multiArgs, "-filter:a:0", "surround=chl_out=5.1"));
+    assert(containsPair(multiArgs, "-filter:a:1", "adelay=250:all=1,aresample=48000"));
+
+    // 8. Per-stream audio codecs, empty lang omission, and forced subtitles
+    DvdAuthorXmlInput multiXmlIn;
+    multiXmlIn.destDir = "/tmp/disc_multi";
+    TitleXmlSpec multiTitle;
+    multiTitle.mpgPath = "/tmp/multi.mpg";
+    multiTitle.chaptersCsv = "00:00:00.000";
+    multiTitle.audioLangs = {"en", ""};
+    multiTitle.audioCodecs = {VideoAudioCodec::AC3, VideoAudioCodec::DCA};
+    multiTitle.subLangs = {"id", ""};
+    multiXmlIn.titles.push_back(multiTitle);
+    const auto multiXml = generateDvdAuthorXml(multiXmlIn);
+    assert(multiXml.find("<audio format=\"ac3\" lang=\"en\"/>") != std::string::npos);
+    assert(multiXml.find("<audio format=\"dts\"/>") != std::string::npos);
+    assert(multiXml.find("<subpicture lang=\"id\"/>") != std::string::npos);
+    assert(multiXml.find("<subpicture/>") != std::string::npos);
+
+    std::vector<SpuSubtitleFrame> spuFrames;
+    spuFrames.push_back(SpuSubtitleFrame{1000, 3000, "/tmp/f1.png", true});
+    const auto subSpuXml = generateSubtitleSpumuxXml(TvStandard::PAL, spuFrames);
+    assert(subSpuXml.find("force=\"yes\"") != std::string::npos);
+
     std::cout << "All libdvdcore C++17 unit tests passed." << std::endl;
     return 0;
 }

@@ -17,6 +17,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -52,6 +53,7 @@ class DvdAudioFragment : Fragment() {
     private lateinit var tvRateStatus: TextView
     private lateinit var btnDownsample: Button
     private var syncingFromProject = false
+    private var pendingBuildAfterSaf = false
 
     private fun selectedCodec(): DvdaAudioCodecOption =
         DvdaAudioCodecOption.values().getOrElse(spCodec.selectedItemPosition) { DvdaAudioCodecOption.MLP }
@@ -61,11 +63,18 @@ class DvdAudioFragment : Fragment() {
 
     private val pickOutputFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
-            if (treeUri == null) return@registerForActivityResult
+            if (treeUri == null) {
+                pendingBuildAfterSaf = false
+                return@registerForActivityResult
+            }
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { requireContext().contentResolver.takePersistableUriPermission(treeUri, flags) }
             app.updateProject { it.copy(outputFolderUri = treeUri.toString()) }
             Toast.makeText(requireContext(), "Output folder set (SAF)", Toast.LENGTH_SHORT).show()
+            if (pendingBuildAfterSaf) {
+                pendingBuildAfterSaf = false
+                app.startBuildJob(resumeFromCheckpoint = false)
+            }
         }
 
     private val pickAudioLauncher =
@@ -272,8 +281,26 @@ class DvdAudioFragment : Fragment() {
                 Toast.makeText(requireContext(), rep.errors.firstOrNull() ?: "Format blocked (>9.6 Mbps)", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            app.startBuildJob(resumeFromCheckpoint = false)
-            Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+            val safUri = app.project.value.outputFolderUri
+            if (!safUri.startsWith("content://") || !app.storage.hasTreeUriWritePermission(safUri)) {
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.saf_not_set_build_title)
+                    .setMessage(R.string.saf_not_set_build_message)
+                    .setPositiveButton(R.string.btn_choose_saf_and_build) { _, _ ->
+                        pendingBuildAfterSaf = true
+                        val initial = safUri.takeIf { it.startsWith("content://") }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                        pickOutputFolderLauncher.launch(initial)
+                    }
+                    .setNeutralButton(R.string.btn_build_private_staging) { _, _ ->
+                        app.startBuildJob(resumeFromCheckpoint = false)
+                        Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .show()
+            } else {
+                app.startBuildJob(resumeFromCheckpoint = false)
+                Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
@@ -315,13 +342,20 @@ class DvdAudioFragment : Fragment() {
                 app.queueState.collect { q ->
                     val running = q.status == JobStatus.RUNNING
                     btnBuild.isEnabled = !running
-                    val showStatus = q.status != JobStatus.IDLE
-                    pbProgress.visibility = if (showStatus) View.VISIBLE else View.GONE
-                    tvBuildStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
-                    if (showStatus) {
+                    val showBar = q.status != JobStatus.IDLE
+                    pbProgress.visibility = if (showBar) View.VISIBLE else View.GONE
+                    tvBuildStatus.visibility = View.VISIBLE
+                    if (showBar) {
                         pbProgress.progress = q.progressPercent
                         val err = q.errors.firstOrNull()?.let { "\nERROR: $it" }.orEmpty()
                         tvBuildStatus.text = "${q.progressPercent}% (${q.status.name}) · ${q.stageLabel}$err"
+                    } else {
+                        val safUri = app.project.value.outputFolderUri
+                        tvBuildStatus.text = if (!safUri.startsWith("content://")) {
+                            "Not built yet · Choose a SAF (content://) output folder or tap Build DVD-Audio."
+                        } else {
+                            "Not built yet · Ready to export to SAF: ${app.storage.describeTreeUri(safUri)}"
+                        }
                     }
                 }
             }

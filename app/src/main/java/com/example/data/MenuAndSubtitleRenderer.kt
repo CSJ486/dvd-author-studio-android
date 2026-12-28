@@ -13,7 +13,9 @@ import android.graphics.Typeface
 import android.net.Uri
 import com.example.domain.MenuButton
 import com.example.domain.MenuConfig
+import com.example.domain.SubtitleAlign
 import com.example.domain.SubtitleCue
+import com.example.domain.SubtitlePosition
 import com.example.domain.SubtitleStyle
 import com.example.domain.TvStandard
 import com.example.nativebridge.XmlMenuButtonInput
@@ -21,6 +23,22 @@ import com.example.nativebridge.XmlSubtitleFrameInput
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+data class SubtitleWrapResult(
+    val lines: List<String>,
+    val overflowedMaxLines: Boolean,
+    val overflowedWidth: Boolean
+)
+
+data class SubtitleRenderResult(
+    val bitmap: Bitmap,
+    val lines: List<String>,
+    val overflowedMaxLines: Boolean,
+    val overflowedWidth: Boolean,
+    val uniqueColors: Int
+)
 
 data class RenderedMenuAssets(
     val backgroundPng: File,
@@ -291,58 +309,322 @@ object MenuAndSubtitleRenderer {
     }
 
     /**
-     * Renders timed subtitle PNG bitmaps with zero anti-aliasing (3 colors: transparent, black outline, white fill)
+     * Computes pixel aspect compensation so subtitle glyphs render at natural proportions
+     * when stretched by DVD players to 16:9 or 4:3 DAR.
+     */
+    fun subtitleTextScaleX(standard: TvStandard, aspectRatio: String): Float {
+        val isPal = (standard == TvStandard.PAL)
+        val is169 = !aspectRatio.startsWith("4:3")
+        val targetSar = when {
+            isPal && is169 -> 64f / 45f
+            isPal -> 16f / 15f
+            is169 -> 32f / 27f
+            else -> 8f / 9f
+        }
+        return (1f / targetSar).coerceIn(0.65f, 1.2f)
+    }
+
+    /**
+     * Font-metric pixel-width subtitle line wrapper.
+     * Preserves manual line breaks, prefers word boundaries, safely hard-breaks very long words
+     * without splitting Unicode surrogate pairs, and tracks max-line / width overflow flags.
+     */
+    fun wrapSubtitleText(
+        text: String,
+        paint: Paint,
+        maxWidthPx: Float,
+        autoWrap: Boolean,
+        maxLines: Int
+    ): SubtitleWrapResult {
+        val safeMaxWidth = max(40f, maxWidthPx)
+        val safeMaxLines = maxLines.coerceIn(1, 8)
+        val rawParagraphs = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+
+        val wrapped = mutableListOf<String>()
+        var widthOverflow = false
+
+        for (para in rawParagraphs) {
+            val trimmed = para.trimEnd()
+            if (trimmed.isEmpty()) {
+                wrapped.add("")
+                continue
+            }
+            if (!autoWrap) {
+                if (paint.measureText(trimmed) > safeMaxWidth) widthOverflow = true
+                wrapped.add(trimmed)
+                continue
+            }
+
+            if (paint.measureText(trimmed) <= safeMaxWidth) {
+                wrapped.add(trimmed)
+                continue
+            }
+
+            val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            var currentLine = StringBuilder()
+
+            fun flushCurrent() {
+                if (currentLine.isNotEmpty()) {
+                    wrapped.add(currentLine.toString())
+                    currentLine = StringBuilder()
+                }
+            }
+
+            for (word in words) {
+                val candidate = if (currentLine.isEmpty()) word else "$currentLine $word"
+                if (paint.measureText(candidate) <= safeMaxWidth) {
+                    currentLine = StringBuilder(candidate)
+                    continue
+                }
+                if (currentLine.isNotEmpty()) {
+                    flushCurrent()
+                }
+                if (paint.measureText(word) <= safeMaxWidth) {
+                    currentLine.append(word)
+                } else {
+                    // Hard-break overly long unbroken word safely on Unicode code point boundaries
+                    var chunk = StringBuilder()
+                    var offset = 0
+                    while (offset < word.length) {
+                        val cp = word.codePointAt(offset)
+                        val charCount = Character.charCount(cp)
+                        val piece = word.substring(offset, offset + charCount)
+                        val test = chunk.toString() + piece
+                        if (chunk.isNotEmpty() && paint.measureText(test) > safeMaxWidth) {
+                            wrapped.add(chunk.toString())
+                            chunk = StringBuilder(piece)
+                        } else {
+                            chunk.append(piece)
+                        }
+                        offset += charCount
+                    }
+                    if (chunk.isNotEmpty()) {
+                        currentLine = chunk
+                    }
+                }
+            }
+            flushCurrent()
+        }
+
+        // Remove trailing empty lines only if we added them unnecessarily
+        while (wrapped.size > 1 && wrapped.last().isEmpty()) {
+            wrapped.removeAt(wrapped.lastIndex)
+        }
+
+        val maxLinesOverflow = wrapped.size > safeMaxLines
+        val finalLines = if (maxLinesOverflow) {
+            wrapped.take(safeMaxLines)
+        } else {
+            wrapped
+        }
+        if (finalLines.any { paint.measureText(it) > safeMaxWidth + 1f }) {
+            widthOverflow = true
+        }
+        return SubtitleWrapResult(
+            lines = finalLines,
+            overflowedMaxLines = maxLinesOverflow,
+            overflowedWidth = widthOverflow
+        )
+    }
+
+    /**
+     * Renders a single DVD-compliant subtitle frame (strictly <= 4 unique ARGB colors, no AA)
+     * with real font metrics, custom TTF/OTF typeface, alignment, position, safe-area margins,
+     * outline thickness, optional shadow, and optional background box.
+     */
+    fun renderSubtitleCueBitmap(
+        text: String,
+        standard: TvStandard,
+        style: SubtitleStyle,
+        aspectRatio: String = "16:9"
+    ): SubtitleRenderResult {
+        val w = frameWidth(standard)
+        val h = frameHeight(standard)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.TRANSPARENT)
+        val canvas = Canvas(bmp)
+
+        val tf = SubtitleFontManager.loadTypeface(style.customFontPath, style.bold, style.italic)
+        val fillColor = style.textColorArgb or (0xFF shl 24)
+        val outlineColor = style.outlineColorArgb or (0xFF shl 24)
+        val outlineWidth = style.outlineThicknessPx.coerceIn(0f, 8f)
+        val useBgBox = style.backgroundOpacity > 0
+        val useShadow = style.shadowIntensity > 0
+        val scaleX = subtitleTextScaleX(standard, aspectRatio)
+
+        // Preserve strict DVD SPU <= 4 unique ARGB colors:
+        // Color 0: transparent, Color 1: fill, Color 2: outline, Color 3: bg box OR shadow
+        val bgAlpha = ((style.backgroundOpacity.coerceIn(0, 100) * 255) / 100).coerceIn(32, 255)
+        val bgColor = Color.argb(bgAlpha, 0, 0, 0)
+        val rawShadowColor = style.shadowColorArgb or (0xFF shl 24)
+        val shadowColor = if (useBgBox) outlineColor else rawShadowColor
+
+        val textSizePx = style.fontSizeSp.coerceIn(14f, 44f)
+        val fillPaint = Paint().apply {
+            isAntiAlias = false
+            isDither = false
+            isFilterBitmap = false
+            color = fillColor
+            textSize = textSizePx
+            typeface = tf
+            this.textScaleX = scaleX
+            textAlign = when (style.alignment) {
+                SubtitleAlign.LEFT -> Paint.Align.LEFT
+                SubtitleAlign.RIGHT -> Paint.Align.RIGHT
+                SubtitleAlign.CENTER -> Paint.Align.CENTER
+            }
+        }
+        val outlinePaint = Paint(fillPaint).apply {
+            color = outlineColor
+            this.style = Paint.Style.STROKE
+            strokeWidth = outlineWidth
+            strokeJoin = Paint.Join.ROUND
+        }
+        val shadowPaint = Paint(fillPaint).apply {
+            color = shadowColor
+            this.style = Paint.Style.FILL
+        }
+
+        // DVD title/subtitle safe area + user horizontal margin (clamped safely inside frame)
+        val minSafeH = (w * 0.05f).toInt()
+        val hMargin = style.horizontalMarginPx.coerceIn(minSafeH, w / 3)
+        val extraPad = (outlineWidth.toInt() + style.shadowIntensity.coerceIn(0, 4) + if (useBgBox) 8 else 2)
+        val maxTextWidth = (w - (hMargin * 2) - (extraPad * 2)).toFloat().coerceAtLeast(120f)
+
+        val wrap = wrapSubtitleText(text, fillPaint, maxTextWidth, style.autoWrap, style.maxLines)
+        val lines = wrap.lines.ifEmpty { listOf("") }
+
+        val fm = fillPaint.fontMetrics
+        val baseLineHeight = max(textSizePx * 1.05f, fm.descent - fm.ascent)
+        val lineStep = baseLineHeight * style.lineSpacingMultiplier.coerceIn(0.9f, 2.0f)
+        val totalBlockHeight = baseLineHeight + (lines.size - 1) * lineStep
+
+        val minSafeV = (h * 0.05f).toInt()
+        val vMargin = style.bottomMarginPx.coerceIn(minSafeV, (h * 0.40f).toInt())
+
+        val blockTopY = when (style.position) {
+            SubtitlePosition.TOP -> (vMargin + extraPad).toFloat()
+            SubtitlePosition.MIDDLE -> ((h - totalBlockHeight) / 2f)
+            SubtitlePosition.BOTTOM -> (h - vMargin - extraPad - totalBlockHeight)
+        }.coerceIn(minSafeV.toFloat(), max(minSafeV.toFloat(), h - minSafeV - totalBlockHeight))
+
+        val firstBaselineY = blockTopY - fm.ascent
+
+        val anchorX = when (style.alignment) {
+            SubtitleAlign.LEFT -> (hMargin + extraPad).toFloat()
+            SubtitleAlign.RIGHT -> (w - hMargin - extraPad).toFloat()
+            SubtitleAlign.CENTER -> w / 2f
+        }
+
+        if (useBgBox) {
+            val bgPaint = Paint().apply {
+                isAntiAlias = false
+                isDither = false
+                color = bgColor
+                this.style = Paint.Style.FILL
+            }
+            val boxPadX = 10f
+            val boxPadY = 6f
+            val maxLineW = lines.maxOfOrNull { fillPaint.measureText(it) } ?: 0f
+            val boxLeft = when (style.alignment) {
+                SubtitleAlign.LEFT -> anchorX - boxPadX
+                SubtitleAlign.RIGHT -> anchorX - maxLineW - boxPadX
+                SubtitleAlign.CENTER -> anchorX - (maxLineW / 2f) - boxPadX
+            }.coerceAtLeast(2f)
+            val boxRight = (boxLeft + maxLineW + boxPadX * 2f).coerceAtMost((w - 2).toFloat())
+            val boxTop = (blockTopY - boxPadY).coerceAtLeast(2f)
+            val boxBottom = (blockTopY + totalBlockHeight + boxPadY).coerceAtMost((h - 2).toFloat())
+            canvas.drawRect(boxLeft, boxTop, boxRight, boxBottom, bgPaint)
+        }
+
+        val shadowOff = style.shadowIntensity.coerceIn(0, 4).toFloat()
+        lines.forEachIndexed { lineIdx, line ->
+            if (line.isEmpty()) return@forEachIndexed
+            val y = firstBaselineY + lineIdx * lineStep
+            if (useShadow) {
+                canvas.drawText(line, anchorX + shadowOff, y + shadowOff, shadowPaint)
+            }
+            if (outlineWidth > 0f) {
+                canvas.drawText(line, anchorX, y, outlinePaint)
+            }
+            canvas.drawText(line, anchorX, y, fillPaint)
+        }
+
+        val colors = countUniqueColors(bmp, 6)
+        return SubtitleRenderResult(
+            bitmap = bmp,
+            lines = wrap.lines,
+            overflowedMaxLines = wrap.overflowedMaxLines,
+            overflowedWidth = wrap.overflowedWidth,
+            uniqueColors = colors
+        )
+    }
+
+    /**
+     * Renders a DAR-accurate live preview bitmap matching final DVD playback (16:9 or 4:3)
+     * with optional safe-area guide lines.
+     */
+    fun renderSubtitlePreviewBitmap(
+        text: String,
+        standard: TvStandard,
+        style: SubtitleStyle,
+        aspectRatio: String = "16:9",
+        showSafeArea: Boolean = true
+    ): SubtitleRenderResult {
+        val raw = renderSubtitleCueBitmap(text, standard, style, aspectRatio)
+        val previewW = if (aspectRatio.startsWith("4:3")) 640 else 854
+        val previewH = 480
+        val out = Bitmap.createBitmap(previewW, previewH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.rgb(24, 28, 38))
+
+        // Subtle mock cinema band so subtitle position & contrast are immediately visible
+        val bandPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, previewH.toFloat(),
+                Color.rgb(36, 44, 62), Color.rgb(16, 20, 28),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, previewW.toFloat(), previewH.toFloat(), bandPaint)
+
+        if (showSafeArea) {
+            val safeX = previewW * 0.05f
+            val safeY = previewH * 0.05f
+            val guidePaint = Paint().apply {
+                color = Color.argb(90, 144, 202, 249)
+                this.style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+            }
+            canvas.drawRect(safeX, safeY, previewW - safeX, previewH - safeY, guidePaint)
+        }
+
+        val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(raw.bitmap, null, Rect(0, 0, previewW, previewH), scalePaint)
+        raw.bitmap.recycle()
+        return raw.copy(bitmap = out)
+    }
+
+    /**
+     * Renders timed subtitle PNG bitmaps with zero anti-aliasing (<= 4 colors)
      * so spumux can multiplex them directly into DVD MPEG-2 streams.
      */
     fun renderSubtitlePngs(
         cues: List<SubtitleCue>,
         standard: TvStandard,
         style: SubtitleStyle,
-        outDir: File
+        outDir: File,
+        aspectRatio: String = "16:9",
+        forceDisplay: Boolean = false
     ): List<XmlSubtitleFrameInput> {
         outDir.mkdirs()
-        val w = frameWidth(standard)
-        val h = frameHeight(standard)
-
-        val fillPaint = Paint().apply {
-            isAntiAlias = false
-            isDither = false
-            color = (style.textColorArgb or (0xFF shl 24))
-            textSize = style.fontSizeSp.coerceIn(18f, 36f)
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val outlinePaint = Paint().apply {
-            isAntiAlias = false
-            isDither = false
-            color = (style.outlineColorArgb or (0xFF shl 24))
-            textSize = fillPaint.textSize
-            typeface = fillPaint.typeface
-            textAlign = Paint.Align.CENTER
-            this.style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
-
         val frames = ArrayList<XmlSubtitleFrameInput>(cues.size)
         cues.forEachIndexed { idx, cue ->
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bmp.eraseColor(Color.TRANSPARENT)
-            val canvas = Canvas(bmp)
-            val lines = cue.text.lines().take(3)
-            val lineHeight = (fillPaint.textSize * 1.25f)
-            val baseY = (h - style.bottomMarginPx.coerceIn(20, 120)).toFloat() - (lines.size - 1) * lineHeight
-
-            lines.forEachIndexed { lineIdx, line ->
-                val y = baseY + lineIdx * lineHeight
-                val x = w / 2f
-                canvas.drawText(line, x, y, outlinePaint)
-                canvas.drawText(line, x, y, fillPaint)
-            }
-
+            val rendered = renderSubtitleCueBitmap(cue.text, standard, style, aspectRatio)
             val pngFile = File(outDir, String.format(Locale.US, "sub_%04d.png", idx + 1))
-            writePng(bmp, pngFile)
-            bmp.recycle()
-            frames.add(XmlSubtitleFrameInput(cue.startMs, cue.endMs, pngFile.absolutePath))
+            writePng(rendered.bitmap, pngFile)
+            rendered.bitmap.recycle()
+            frames.add(XmlSubtitleFrameInput(cue.startMs, cue.endMs, pngFile.absolutePath, force = forceDisplay))
         }
         return frames
     }
