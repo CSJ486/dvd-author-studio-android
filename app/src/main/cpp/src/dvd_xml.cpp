@@ -1,5 +1,6 @@
 #include "dvdcore.hpp"
 
+#include <cstdio>
 #include <sstream>
 
 namespace dvdcore {

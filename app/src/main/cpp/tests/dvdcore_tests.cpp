@@ -201,7 +201,7 @@ int main() {
     xmlIn.destDir = "/tmp/out&dir";
     xmlIn.menuMpgPath = "/tmp/menu.mpg";
     xmlIn.menuButtons.push_back(MenuButtonSpec{"b1", 1, 100, 100, 300, 160});
-    xmlIn.titles.push_back(TitleXmlSpec{"/tmp/t1.mpg", "00:00:00.000", {"en"}, {"es"}});
+    xmlIn.titles.push_back(TitleXmlSpec{"/tmp/t1.mpg", "00:00:00.000", {"en"}, {}, {"es"}});
     const auto dvdXml = generateDvdAuthorXml(xmlIn);
     assert(dvdXml.find("out&amp;dir") != std::string::npos);
     assert(dvdXml.find("<button name=\"b1\">jump title 1;</button>") != std::string::npos);
@@ -261,8 +261,8 @@ int main() {
     DvdAuthorXmlInput multiXmlIn;
     multiXmlIn.destDir = "/tmp/disc_multi";
     TitleXmlSpec multiTitle;
-    multiTitle.mpgPath = "/tmp/multi.mpg";
-    multiTitle.chaptersCsv = "00:00:00.000";
+    multiTitle.vobPath = "/tmp/multi.mpg";
+    multiTitle.chapters = "00:00:00.000";
     multiTitle.audioLangs = {"en", ""};
     multiTitle.audioCodecs = {VideoAudioCodec::AC3, VideoAudioCodec::DCA};
     multiTitle.subLangs = {"id", ""};

@@ -1,0 +1,42 @@
+﻿﻿2026-12-28T12:42:30.6247206Z ##[group]Run g++ -std=c++17 -O2 -Wall -Wextra -Werror \
+g++ -std=c++17 -O2 -Wall -Wextra -Werror \
+  -Iapp/src/main/cpp/include \
+  app/src/main/cpp/src/dvd_capacity.cpp \
+  app/src/main/cpp/src/dvd_compliance.cpp \
+  app/src/main/cpp/src/dvd_chapters.cpp \
+  app/src/main/cpp/src/dvd_presets.cpp \
+  app/src/main/cpp/src/dvd_xml.cpp \
+  app/src/main/cpp/tests/dvdcore_tests.cpp \
+  -o /tmp/dvdcore_tests
+/tmp/dvdcore_tests
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+  GRADLE_ACTION_ID: gradle/actions/setup-gradle
+  GRADLE_USER_HOME: /home/runner/.gradle
+  GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+  GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+  DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+  DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+  GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+  KEYSTORE_PATH: /home/runner/work/dvd-author-studio-android/dvd-author-studio-android/my-upload-key.jks
+  STORE_PASSWORD: androidrelease
+  KEY_PASSWORD: androidrelease
+app/src/main/cpp/tests/dvdcore_tests.cpp: In function ‘int main()’:
+app/src/main/cpp/tests/dvdcore_tests.cpp:204:86: error: could not convert ‘{"es"}’ from ‘<brace-enclosed initializer list>’ to ‘std::vector<dvdcore::VideoAudioCodec>’
+  204 |     xmlIn.titles.push_back(TitleXmlSpec{"/tmp/t1.mpg", "00:00:00.000", {"en"}, {"es"}});
+      |                                                                                      ^
+      |                                                                                      |
+      |                                                                                      <brace-enclosed initializer list>
+app/src/main/cpp/tests/dvdcore_tests.cpp:264:16: error: ‘struct dvdcore::TitleXmlSpec’ has no member named ‘mpgPath’
+  264 |     multiTitle.mpgPath = "/tmp/multi.mpg";
+      |                ^~~~~~~
+app/src/main/cpp/tests/dvdcore_tests.cpp:265:16: error: ‘struct dvdcore::TitleXmlSpec’ has no member named ‘chaptersCsv’; did you mean ‘chapters’?
+  265 |     multiTitle.chaptersCsv = "00:00:00.000";
+      |                ^~~~~~~~~~~
+      |                chapters
+ERROR: Process completed with exit code
