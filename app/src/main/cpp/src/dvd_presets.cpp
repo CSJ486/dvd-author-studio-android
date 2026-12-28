@@ -42,9 +42,37 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     args.push_back("yuv420p");
 
     std::ostringstream vf;
+    if (input.deinterlace) {
+        if (input.scanMode == ScanMode::PROGRESSIVE) {
+            vf << "bwdif=mode=send_frame,";
+        } else {
+            // Double field rate before scaling so re-interlacing uses clean progressive 50/59.94 fps frames
+            vf << "bwdif=mode=send_field,";
+        }
+    }
     vf << "scale=" << targetW << ":" << targetH
        << ":force_original_aspect_ratio=decrease,pad="
        << targetW << ":" << targetH << ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+
+    const bool useInterlace = (input.scanMode == ScanMode::INTERLACED_TFF || input.scanMode == ScanMode::INTERLACED_BFF);
+    if (useInterlace) {
+        const double effectiveFps = (input.sourceFps > 0.0)
+            ? (input.deinterlace ? input.sourceFps * 2.0 : input.sourceFps)
+            : (input.deinterlace ? 59.94 : 29.97);
+        const bool isDoubleRate = (effectiveFps >= 45.0);
+        const bool isTff = (input.scanMode == ScanMode::INTERLACED_TFF);
+        if (isDoubleRate) {
+            vf << (isTff ? ",tinterlace=mode=interleave_top" : ",tinterlace=mode=interleave_bottom");
+        } else {
+            // Low framerate (e.g. 25, 29.97 fps): generate a new frame per field pair without dropping frames
+            vf << ",tinterlace=6," << (isTff ? "setfield=tff" : "setfield=bff");
+        }
+        args.push_back("-flags");
+        args.push_back("+ilme+ildct");
+        args.push_back("-top");
+        args.push_back(isTff ? "1" : "0");
+    }
+
     if (isPal && input.palSpeedup4Pct) {
         // Speed up 23.976 fps film PTS cleanly to 25 fps with matching audio tempo
         vf << ",setpts=PTS/1.0427083";
@@ -57,7 +85,7 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         args.push_back("25");
         args.push_back("-af");
         args.push_back("atempo=1.0427083,aresample=48000");
-    } else if (!isPal && input.pulldown23976) {
+    } else if (!isPal && input.pulldown23976 && !useInterlace) {
         args.push_back("-r");
         args.push_back("24000/1001");
     }

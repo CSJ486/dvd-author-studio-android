@@ -123,6 +123,9 @@ class VideoBuildTabFragment : Fragment() {
             val safe = app.project.value.name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVD_Image" }
             exportIsoLauncher.launch("$safe.iso")
         }
+        view.findViewById<Button>(R.id.btn_vb_reset).setOnClickListener {
+            (requireActivity() as MainActivity).showResetProjectDialog()
+        }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             launch {

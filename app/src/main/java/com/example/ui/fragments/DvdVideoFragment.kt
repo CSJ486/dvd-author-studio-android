@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import com.example.MainActivity
 import com.example.R
 import com.google.android.material.tabs.TabLayout
 
@@ -23,13 +24,15 @@ class DvdVideoFragment : Fragment() {
         tabs.addTab(tabs.newTab().setText(R.string.tab_settings))
         tabs.addTab(tabs.newTab().setText(R.string.tab_build))
 
-        selectedTabIndex = savedInstanceState?.getInt(KEY_TAB) ?: 0
+        val app = (requireActivity() as MainActivity).container
+        selectedTabIndex = savedInstanceState?.getInt(KEY_TAB) ?: app.session.value.lastVideoTabIndex.coerceIn(0, 3)
         tabs.getTabAt(selectedTabIndex)?.select()
         showTab(selectedTabIndex)
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 selectedTabIndex = tab.position
+                app.updateSession { it.copy(lastVideoTabIndex = selectedTabIndex) }
                 showTab(selectedTabIndex)
             }
 

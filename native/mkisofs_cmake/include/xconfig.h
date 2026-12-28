@@ -140,18 +140,18 @@
 #define HAVE_INT8_T 1
 #define HAVE_INT16_T 1
 #define HAVE_INT32_T 1
-#define HAVE_INT64_T
+#define HAVE_INT64_T 1
 #define HAVE_UINT8_T 1
 #define HAVE_UINT16_T 1
 #define HAVE_UINT32_T 1
-#define HAVE_UINT64_T
+#define HAVE_UINT64_T 1
 #define HAVE_INTPTR_T 1
 #define HAVE_UINTPTR_T 1
 #define HAVE_INTMAX_T 1
 #define HAVE_UINTMAX_T 1
 
 #define HAVE_LARGEFILES 1
-#define USE_LARGEFILES
+#define USE_LARGEFILES 1
 #define HAVE_FSEEKO 1
 #define HAVE_FTELLO 1
 #define HAVE_PREAD 1
@@ -284,7 +284,8 @@
 #define HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC 1
 #define HAVE_STRUCT_TIMESPEC 1
 #define HAVE_STRUCT_TIMEZONE 1
-#define HAVE_DIRENT_D_TYPE 1
+/* Undef so cdrtools always falls back to stat/lstat instead of trusting d_type (DT_UNKNOWN on Android FUSE/sdcardfs) */
+#undef HAVE_DIRENT_D_TYPE
 #define HAVE_ENVIRON 1
 #define HAVE_DECL_ENVIRON 1
 

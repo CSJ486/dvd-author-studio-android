@@ -64,6 +64,17 @@
     <string name="btn_open_saf">Open (SAF)</string>
     <string name="btn_save_saf">Save As (SAF)</string>
     <string name="btn_save_log_saf">Save Log (SAF)</string>
+    <string name="btn_reset_project">Reset</string>
+    <string name="action_reset_project">Reset Project…</string>
+    <string name="reset_project_title">Reset Project?</string>
+    <string name="reset_project_message">Clear all titles, audio tracks, subtitles, chapters, menu customizations, and build cache for %1$s to start over cleanly.</string>
+    <string name="reset_keep_saf">Reset &amp; Start Over</string>
+    <string name="reset_clear_saf">Reset + Clear SAF</string>
+    <string name="saf_workspace_header">Project SAF Directory</string>
+    <string name="saf_workspace_default">Default: Internal projects storage. Choose a SAF folder to save, list, and persist projects across sessions.</string>
+    <string name="btn_verify_assets">Verify Assets</string>
+    <string name="btn_relink_asset">Relink (SAF)</string>
+    <string name="assets_section_header">Tracked Project Assets</string>
     <string name="btn_cleanup">Clean Temp Files</string>
     <string name="btn_auto_chapters">Auto Chapters</string>
     <string name="btn_scene_chapters">Scene Detect</string>

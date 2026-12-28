@@ -11,6 +11,7 @@ enum class AspectRatio { RATIO_16_9 = 0, RATIO_4_3 = 1 };
 enum class DiscCapacity { DVD_5 = 0, DVD_9 = 1, CUSTOM = 2 };
 enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2 };
 enum class DvdaAudioCodec { LPCM = 0, MLP = 1 };
+enum class ScanMode { PROGRESSIVE = 0, INTERLACED_TFF = 1, INTERLACED_BFF = 2 };
 
 struct CapacityResult {
     int64_t discBytes = 0;
@@ -69,6 +70,8 @@ struct TranscodePresetInput {
     int audioKbps = 224;
     int audioChannels = 2;
     double sourceFps = 29.97;
+    ScanMode scanMode = ScanMode::PROGRESSIVE;
+    bool deinterlace = false;
     bool pulldown23976 = false;
     bool palSpeedup4Pct = false;
     bool remuxCopy = false;

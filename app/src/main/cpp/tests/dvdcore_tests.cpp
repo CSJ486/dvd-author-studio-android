@@ -87,6 +87,51 @@ int main() {
     assert(containsPair(remuxArgs, "-c", "copy"));
     assert(containsPair(remuxArgs, "-f", "dvd"));
 
+    // TFF with double frame rate (59.94 fps) -> interleave_top
+    TranscodePresetInput tffDouble;
+    tffDouble.inputPath = "/tmp/60p.mp4";
+    tffDouble.outputPath = "/tmp/out_tff.mpg";
+    tffDouble.standard = TvStandard::NTSC;
+    tffDouble.sourceFps = 59.94;
+    tffDouble.scanMode = ScanMode::INTERLACED_TFF;
+    const auto tffDoubleArgs = buildVideoTranscodeArgs(tffDouble);
+    assert(containsPair(tffDoubleArgs, "-flags", "+ilme+ildct"));
+    assert(containsPair(tffDoubleArgs, "-top", "1"));
+    bool hasInterleaveTop = false;
+    for (const auto& a : tffDoubleArgs) {
+        if (a.find("tinterlace=mode=interleave_top") != std::string::npos) hasInterleaveTop = true;
+    }
+    assert(hasInterleaveTop);
+
+    // BFF with double frame rate (50 fps) -> interleave_bottom
+    TranscodePresetInput bffDouble;
+    bffDouble.inputPath = "/tmp/50p.mp4";
+    bffDouble.outputPath = "/tmp/out_bff.mpg";
+    bffDouble.standard = TvStandard::PAL;
+    bffDouble.sourceFps = 50.0;
+    bffDouble.scanMode = ScanMode::INTERLACED_BFF;
+    const auto bffDoubleArgs = buildVideoTranscodeArgs(bffDouble);
+    assert(containsPair(bffDoubleArgs, "-top", "0"));
+    bool hasInterleaveBottom = false;
+    for (const auto& a : bffDoubleArgs) {
+        if (a.find("tinterlace=mode=interleave_bottom") != std::string::npos) hasInterleaveBottom = true;
+    }
+    assert(hasInterleaveBottom);
+
+    // Low frame rate (25 / 29.97 fps) -> tinterlace=6
+    TranscodePresetInput lowFpsTff;
+    lowFpsTff.inputPath = "/tmp/29_97p.mp4";
+    lowFpsTff.outputPath = "/tmp/out_low.mpg";
+    lowFpsTff.standard = TvStandard::NTSC;
+    lowFpsTff.sourceFps = 29.97;
+    lowFpsTff.scanMode = ScanMode::INTERLACED_TFF;
+    const auto lowFpsArgs = buildVideoTranscodeArgs(lowFpsTff);
+    bool hasTinterlace6 = false;
+    for (const auto& a : lowFpsArgs) {
+        if (a.find("tinterlace=6") != std::string::npos && a.find("setfield=tff") != std::string::npos) hasTinterlace6 = true;
+    }
+    assert(hasTinterlace6);
+
     const auto wavArgs = buildDvdaWavConvertArgs("/tmp/in.flac", "/tmp/out.wav", 96000, 24, 2);
     assert(containsPair(wavArgs, "-c:a", "pcm_s24le"));
     assert(containsPair(wavArgs, "-ar", "96000"));

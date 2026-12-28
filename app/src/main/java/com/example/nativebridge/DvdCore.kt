@@ -179,20 +179,50 @@ object DvdCore {
         pulldown23976: Boolean,
         palSpeedup4Pct: Boolean,
         remuxCopy: Boolean,
-        chaptersCsv: String
+        chaptersCsv: String,
+        sourceFps: Double = 29.97,
+        scanModeCode: Int = 0,
+        deinterlace: Boolean = false
     ): List<String> {
         if (nativeAvailable) {
             return nativeBuildVideoTranscodeArgs(
                 inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
                 audioCodecCode, audioKbps, audioChannels, pulldown23976,
-                palSpeedup4Pct, remuxCopy, chaptersCsv
+                palSpeedup4Pct, remuxCopy, chaptersCsv,
+                sourceFps, scanModeCode, deinterlace
             ).toList()
         }
         return jvmBuildVideoTranscodeArgs(
             inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
             audioCodecCode, audioKbps, audioChannels, pulldown23976,
-            palSpeedup4Pct, remuxCopy, chaptersCsv
+            palSpeedup4Pct, remuxCopy, chaptersCsv,
+            sourceFps, scanModeCode, deinterlace
         )
+    }
+
+    fun describeInterlaceFilter(
+        tvStdCode: Int,
+        sourceFps: Double,
+        scanModeCode: Int,
+        deinterlace: Boolean
+    ): String {
+        if (scanModeCode != 1 && scanModeCode != 2) return ""
+        val h = if (tvStdCode == 1) 576 else 480
+        val effectiveFps = if (sourceFps > 0.0) {
+            if (deinterlace) sourceFps * 2.0 else sourceFps
+        } else {
+            if (deinterlace) 59.94 else 29.97
+        }
+        val isTff = scanModeCode == 1
+        val order = if (isTff) "TFF" else "BFF"
+        return if (effectiveFps >= 45.0) {
+            val mode = if (isTff) "interleave_top" else "interleave_bottom"
+            "$order: -vf scale=720:$h,tinterlace=mode=$mode"
+        } else {
+            val fpsLabel = String.format(Locale.US, "%.2f", effectiveFps)
+            val setField = if (isTff) "setfield=tff" else "setfield=bff"
+            "$order (${fpsLabel} fps detected): tinterlace=6,$setField (keeps frame rate & height, no dropped frames)"
+        }
     }
 
     fun buildDvdaWavArgs(
@@ -626,7 +656,10 @@ object DvdCore {
         pulldown23976: Boolean,
         palSpeedup4Pct: Boolean,
         remuxCopy: Boolean,
-        chaptersCsv: String
+        chaptersCsv: String,
+        sourceFps: Double,
+        scanModeCode: Int,
+        deinterlace: Boolean
     ): List<String> {
         if (remuxCopy) return listOf("-y", "-i", inputPath, "-c", "copy", "-f", "dvd", outputPath)
         val isPal = tvStdCode == 1
@@ -639,12 +672,38 @@ object DvdCore {
             "-c:v", "mpeg2video", "-b:v", "${vKbps}k", "-maxrate", "9000k", "-bufsize", "1835k",
             "-aspect", if (aspectCode == 1) "4:3" else "16:9", "-pix_fmt", "yuv420p"
         )
-        val vf = StringBuilder("scale=720:$targetH:force_original_aspect_ratio=decrease,pad=720:$targetH:(ow-iw)/2:(oh-ih)/2,setsar=1")
+        val vf = StringBuilder()
+        if (deinterlace) {
+            if (scanModeCode == 0) {
+                vf.append("bwdif=mode=send_frame,")
+            } else {
+                vf.append("bwdif=mode=send_field,")
+            }
+        }
+        vf.append("scale=720:$targetH:force_original_aspect_ratio=decrease,pad=720:$targetH:(ow-iw)/2:(oh-ih)/2,setsar=1")
+
+        val useInterlace = (scanModeCode == 1 || scanModeCode == 2)
+        if (useInterlace) {
+            val effectiveFps = if (sourceFps > 0.0) {
+                if (deinterlace) sourceFps * 2.0 else sourceFps
+            } else {
+                if (deinterlace) 59.94 else 29.97
+            }
+            val isDoubleRate = effectiveFps >= 45.0
+            val isTff = (scanModeCode == 1)
+            if (isDoubleRate) {
+                vf.append(if (isTff) ",tinterlace=mode=interleave_top" else ",tinterlace=mode=interleave_bottom")
+            } else {
+                vf.append(",tinterlace=6,").append(if (isTff) "setfield=tff" else "setfield=bff")
+            }
+            args.addAll(listOf("-flags", "+ilme+ildct", "-top", if (isTff) "1" else "0"))
+        }
+
         if (isPal && palSpeedup4Pct) vf.append(",setpts=PTS/1.0427083")
         args.addAll(listOf("-vf", vf.toString()))
         if (isPal && palSpeedup4Pct) {
             args.addAll(listOf("-r", "25", "-af", "atempo=1.0427083,aresample=48000"))
-        } else if (!isPal && pulldown23976) {
+        } else if (!isPal && pulldown23976 && !useInterlace) {
             args.addAll(listOf("-r", "24000/1001"))
         }
         when (audioCodecCode) {
@@ -804,7 +863,10 @@ object DvdCore {
         pulldown23976: Boolean,
         palSpeedup4Pct: Boolean,
         remuxCopy: Boolean,
-        chaptersCsv: String
+        chaptersCsv: String,
+        sourceFps: Double,
+        scanModeCode: Int,
+        deinterlace: Boolean
     ): Array<String>
 
     private external fun nativeBuildDvdaWavArgs(

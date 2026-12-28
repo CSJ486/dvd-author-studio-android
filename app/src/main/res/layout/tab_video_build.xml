@@ -223,6 +223,14 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/btn_export_iso" />
+
+                    <Button
+                        android:id="@+id/btn_vb_reset"
+                        style="@style/M1ButtonFlat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/btn_reset_project"
+                        android:textColor="@color/md_error" />
                 </LinearLayout>
             </LinearLayout>
         </androidx.cardview.widget.CardView>

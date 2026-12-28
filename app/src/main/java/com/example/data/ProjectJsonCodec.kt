@@ -8,7 +8,7 @@ object ProjectJsonCodec {
 
     fun toJson(project: DvdProject): JSONObject {
         val root = JSONObject()
-        root.put("schemaVersion", 2)
+        root.put("schemaVersion", 3)
         root.put("id", project.id)
         root.put("name", project.name)
         root.put("discLabel", project.discLabel)
@@ -25,6 +25,7 @@ object ProjectJsonCodec {
         root.put("dvdaCodec", project.dvdaCodec.name)
         root.put("dvdaMlpStereoDownmix", project.dvdaMlpStereoDownmix)
         root.put("dvdaMlpAutoFallback", project.dvdaMlpAutoFallback)
+        root.put("safWorkspaceDirUri", project.safWorkspaceDirUri)
         root.put("outputFolderUri", project.outputFolderUri)
         root.put("videoDefaults", settingsToJson(project.videoDefaults))
 
@@ -171,6 +172,23 @@ object ProjectJsonCodec {
             project.checkpoint.completedSteps.forEach { stepsArr.put(it) }
             put("completedSteps", stepsArr)
         })
+
+        val assetsArr = JSONArray()
+        project.trackedAssets.forEach { a ->
+            assetsArr.put(JSONObject().apply {
+                put("id", a.id)
+                put("kind", a.kind.name)
+                put("refId", a.refId)
+                put("displayName", a.displayName)
+                put("sourceUri", a.sourceUri)
+                put("cachedPath", a.cachedPath)
+                put("sizeBytes", a.sizeBytes)
+                put("addedAtMs", a.addedAtMs)
+                put("lastVerifiedMs", a.lastVerifiedMs)
+                put("status", a.status.name)
+            })
+        }
+        root.put("trackedAssets", assetsArr)
 
         return root
     }
@@ -363,6 +381,28 @@ object ProjectJsonCodec {
             )
         } ?: BuildCheckpoint()
 
+        val trackedAssets = mutableListOf<TrackedAssetRecord>()
+        json.optJSONArray("trackedAssets")?.let { aa ->
+            for (i in 0 until aa.length()) {
+                val o = aa.getJSONObject(i)
+                trackedAssets.add(
+                    TrackedAssetRecord(
+                        id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                        kind = runCatching { AssetKind.valueOf(o.optString("kind")) }.getOrDefault(AssetKind.VIDEO),
+                        refId = o.optString("refId"),
+                        displayName = o.optString("displayName"),
+                        sourceUri = o.optString("sourceUri"),
+                        cachedPath = o.optString("cachedPath"),
+                        sizeBytes = o.optLong("sizeBytes", 0L),
+                        addedAtMs = o.optLong("addedAtMs", 0L),
+                        lastVerifiedMs = o.optLong("lastVerifiedMs", 0L),
+                        status = runCatching { AssetHealthStatus.valueOf(o.optString("status")) }
+                            .getOrDefault(AssetHealthStatus.SAF_ONLY)
+                    )
+                )
+            }
+        }
+
         return DvdProject(
             id = json.optString("id"),
             name = json.optString("name", "Untitled_DVD"),
@@ -381,6 +421,7 @@ object ProjectJsonCodec {
                 .getOrDefault(DvdaAudioCodecOption.LPCM),
             dvdaMlpStereoDownmix = json.optBoolean("dvdaMlpStereoDownmix", true),
             dvdaMlpAutoFallback = json.optBoolean("dvdaMlpAutoFallback", true),
+            safWorkspaceDirUri = json.optString("safWorkspaceDirUri"),
             outputFolderUri = json.optString("outputFolderUri"),
             savedFilePath = savedFilePath,
             videoTitles = titles,
@@ -390,7 +431,8 @@ object ProjectJsonCodec {
             menuConfig = menuConfig,
             slideshow = slideshow,
             videoDefaults = defaults,
-            checkpoint = checkpoint
+            checkpoint = checkpoint,
+            trackedAssets = trackedAssets
         )
     }
 

@@ -58,6 +58,12 @@ dvdcore::VideoAudioCodec toAudioCodec(jint code) {
     return dvdcore::VideoAudioCodec::AC3;
 }
 
+dvdcore::ScanMode toScanMode(jint code) {
+    if (code == 1) return dvdcore::ScanMode::INTERLACED_TFF;
+    if (code == 2) return dvdcore::ScanMode::INTERLACED_BFF;
+    return dvdcore::ScanMode::PROGRESSIVE;
+}
+
 }  // namespace
 
 extern "C" {
@@ -215,7 +221,10 @@ Java_com_example_nativebridge_DvdCore_nativeBuildVideoTranscodeArgs(
     jboolean pulldown23976,
     jboolean palSpeedup4Pct,
     jboolean remuxCopy,
-    jstring chaptersCsv
+    jstring chaptersCsv,
+    jdouble sourceFps,
+    jint scanModeCode,
+    jboolean deinterlace
 ) {
     dvdcore::TranscodePresetInput in;
     in.inputPath = jstrToStd(env, inputPath);
@@ -226,6 +235,9 @@ Java_com_example_nativebridge_DvdCore_nativeBuildVideoTranscodeArgs(
     in.audioCodec = toAudioCodec(audioCodecCode);
     in.audioKbps = audioKbps;
     in.audioChannels = audioChannels;
+    in.sourceFps = static_cast<double>(sourceFps);
+    in.scanMode = toScanMode(scanModeCode);
+    in.deinterlace = (deinterlace == JNI_TRUE);
     in.pulldown23976 = (pulldown23976 == JNI_TRUE);
     in.palSpeedup4Pct = (palSpeedup4Pct == JNI_TRUE);
     in.remuxCopy = (remuxCopy == JNI_TRUE);

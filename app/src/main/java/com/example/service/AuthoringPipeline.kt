@@ -171,6 +171,9 @@ class AuthoringPipeline(
             (initialProject.hybridVideoTs && initialProject.videoTitles.isNotEmpty())
         val hasAudio = (initialProject.mode != ProjectMode.DVD_VIDEO) ||
             (initialProject.hybridVideoTs && initialProject.audioTracks.isNotEmpty())
+        if (!hasVideo && initialProject.audioTracks.isEmpty()) {
+            throw IllegalStateException("DVD-Audio requires at least 1 audio track.")
+        }
         val tvStd = initialProject.videoDefaults.standard
         val tvStdCode = tvStd.code
         val aspectCode = initialProject.videoDefaults.aspectCode()
@@ -231,6 +234,8 @@ class AuthoringPipeline(
                 if (!completedSteps.contains(stepKey) || !mpgOut.exists()) {
                     val basePct = 8 + (idx * 45) / initialProject.videoTitles.size.coerceAtLeast(1)
                     val titleBitrate = if (title.settings.autoFitBitrate) capEst.recommendedVideoKbps else title.settings.videoBitrateKbps
+                    val scanModeCode = title.settings.scanModeCode()
+                    val wantsFilter = (scanModeCode != 0) || title.settings.deinterlace
                     val args = DvdCore.buildVideoTranscodeArgs(
                         inputPath = srcFile.absolutePath,
                         outputPath = mpgOut.absolutePath,
@@ -242,8 +247,11 @@ class AuthoringPipeline(
                         audioChannels = title.settings.audioChannelsInt(),
                         pulldown23976 = title.settings.pulldown23976,
                         palSpeedup4Pct = title.settings.palSpeedup4Pct,
-                        remuxCopy = title.remuxEnabled && title.remuxCompatible,
-                        chaptersCsv = forceKeysCsv
+                        remuxCopy = title.remuxEnabled && title.remuxCompatible && !wantsFilter,
+                        chaptersCsv = forceKeysCsv,
+                        sourceFps = title.fps,
+                        scanModeCode = scanModeCode,
+                        deinterlace = title.settings.deinterlace
                     )
                     emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}", force = true)
                     val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
@@ -366,7 +374,12 @@ class AuthoringPipeline(
             // Run dvdauthor
             val dvdAuthorKey = "dvdauthor_build"
             val videoTsDir = File(discOutDir, "VIDEO_TS")
-            if (!completedSteps.contains(dvdAuthorKey) || !File(videoTsDir, "VIDEO_TS.IFO").exists()) {
+            DvdIsoSupport.normalizeDiscCasing(discOutDir)
+            val existingVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
+            if (!completedSteps.contains(dvdAuthorKey) || !existingVideoStatus.videoTsComplete) {
+                if (videoTsDir.exists()) {
+                    videoTsDir.deleteRecursively()
+                }
                 val xmlFile = File(workDir, "dvdauthor.xml")
                 val useMenu = initialProject.menuConfig.enabled && menuMpgWithButtons.exists() && activeMenuButtons.isNotEmpty()
                 val menuButtonsForXml = if (useMenu) activeMenuButtons else emptyList()
@@ -382,17 +395,27 @@ class AuthoringPipeline(
                 )
                 xmlFile.writeText(xmlText, Charsets.UTF_8)
 
-                emit(68, "Authoring VIDEO_TS IFO/VOB with dvdauthor", "dvdauthor.xml", logLine = "dvdauthor -x ${xmlFile.name}")
+                emit(68, "Authoring VIDEO_TS IFO/VOB with dvdauthor", "dvdauthor.xml", logLine = "dvdauthor -x ${xmlFile.name}", force = true)
                 val daRes = toolRunner.runBinary(inventory.dvdauthor!!, listOf("-x", xmlFile.absolutePath), tvStd, workDir) { line ->
                     if (line.contains("STAT:") || line.contains("INFO:") || line.contains("WARN") || line.contains("ERR")) {
                         emit(74, "dvdauthor: ${line.take(64)}", "VIDEO_TS", logLine = line)
                     }
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
-                if (daRes.exitCode != 0 || !File(videoTsDir, "VIDEO_TS.IFO").exists()) {
-                    throw IllegalStateException("dvdauthor failed (exit ${daRes.exitCode}): ${daRes.stderr.takeLast(400)}")
+                DvdIsoSupport.normalizeDiscCasing(discOutDir)
+                val postVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
+                if (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) {
+                    val combinedDa = (daRes.stderr + "\n" + daRes.stdout).trim().takeLast(400)
+                    val issueNote = if (postVideoStatus.issues.isNotEmpty()) {
+                        " | Missing: ${postVideoStatus.issues.joinToString("; ")}"
+                    } else ""
+                    throw IllegalStateException(
+                        "dvdauthor failed (exit ${daRes.exitCode}): $combinedDa$issueNote | ${DvdIsoSupport.describeDiscLayout(discOutDir)}"
+                    )
                 }
                 markDone(dvdAuthorKey)
+            } else {
+                emit(74, "Reusing existing VIDEO_TS (Resume)", "VIDEO_TS", logLine = "Reusing VIDEO_TS: ${DvdIsoSupport.describeDiscLayout(discOutDir)}", force = true)
             }
         }
 
@@ -625,37 +648,80 @@ class AuthoringPipeline(
         var finalIsoPath = ""
         if (initialProject.outputMode != BuildOutputMode.DISC_FOLDER) {
             val isoKey = "mkisofs_iso"
-            if (!completedSteps.contains(isoKey) || !isoFile.exists()) {
-                val volLabel = initialProject.discLabel.uppercase(Locale.US)
-                    .replace(Regex("[^A-Z0-9_]"), "_")
-                    .take(32)
-                    .ifEmpty { "DVD_AUTHOR" }
-                val mkArgs = mutableListOf("-V", volLabel, "-o", isoFile.absolutePath)
-                when {
-                    hasVideo && hasAudio && File(discOutDir, "VIDEO_TS").exists() && File(discOutDir, "AUDIO_TS").exists() ->
-                        mkArgs.add("-dvd-hybrid")
-                    hasAudio && File(discOutDir, "AUDIO_TS").exists() ->
-                        mkArgs.add("-dvd-audio")
-                    else ->
-                        mkArgs.add("-dvd-video")
+            if (!completedSteps.contains(isoKey) || !isoFile.exists() || isoFile.length() <= 0L) {
+                DvdIsoSupport.normalizeDiscCasing(discOutDir)
+                if (hasVideo && !hasAudio) {
+                    DvdIsoSupport.ensureEmptyAudioTsForVideo(discOutDir)
                 }
-                mkArgs.add(discOutDir.absolutePath)
+                val plan = when (
+                    val built = DvdIsoSupport.buildMkisofsPlan(
+                        discOutDir = discOutDir,
+                        isoFile = isoFile,
+                        rawVolumeLabel = initialProject.discLabel,
+                        expectVideo = hasVideo,
+                        expectAudio = hasAudio
+                    )
+                ) {
+                    is IsoCommandPlan.Ready -> built
+                    is IsoCommandPlan.Error -> throw IllegalStateException(built.message)
+                }
 
                 val pctRegex = Regex("""(\d{1,3}(?:\.\d+)?)\s*%""")
-                emit(86, "Creating UDF/ISO image with mkisofs", isoFile.name, discOutDir.absolutePath, isoFile.absolutePath, "mkisofs ${mkArgs.joinToString(" ")}")
-                val mkRes = toolRunner.runBinary(inventory.mkisofs!!, mkArgs, tvStd, workDir) { line ->
-                    val m = pctRegex.find(line)
-                    if (m != null) {
-                        val fPct = m.groupValues[1].toFloatOrNull() ?: 0f
-                        val scaled = (86 + (fPct * 0.11f).toInt()).coerceIn(86, 97)
-                        emit(scaled, "mkisofs: ${m.groupValues[1]}% done", isoFile.name, discOutDir.absolutePath, isoFile.absolutePath)
-                    } else {
-                        logs.add(line)
+                fun runMkisofsAttempt(args: List<String>, cwd: File): com.example.nativebridge.ProcessExecResult {
+                    if (isoFile.exists() && isoFile.length() == 0L) isoFile.delete()
+                    emit(
+                        86,
+                        "Creating UDF/ISO image with mkisofs",
+                        isoFile.name,
+                        discOutDir.absolutePath,
+                        isoFile.absolutePath,
+                        "mkisofs ${args.joinToString(" ")}",
+                        force = true
+                    )
+                    return toolRunner.runBinary(inventory.mkisofs!!, args, tvStd, cwd) { line ->
+                        val m = pctRegex.find(line)
+                        if (m != null) {
+                            val fPct = m.groupValues[1].toFloatOrNull() ?: 0f
+                            val scaled = (86 + (fPct * 0.11f).toInt()).coerceIn(86, 97)
+                            emit(scaled, "mkisofs: ${m.groupValues[1]}% done", isoFile.name, discOutDir.absolutePath, isoFile.absolutePath)
+                        } else {
+                            synchronized(logs) {
+                                logs.add(line)
+                                if (logs.size > 400) logs.removeAt(0)
+                            }
+                        }
                     }
                 }
+
+                var mkRes = runMkisofsAttempt(plan.args, workDir)
                 if (mkRes.cancelled) throw CancellationException("Cancelled")
-                if (mkRes.exitCode != 0 || !isoFile.exists()) {
-                    throw IllegalStateException("mkisofs failed (exit ${mkRes.exitCode}): ${mkRes.stderr.takeLast(400)}")
+
+                val firstErr = (mkRes.stderr + "\n" + mkRes.stdout).trim()
+                val isVideoTsLookupFail = plan.modeFlag == "-dvd-video" &&
+                    firstErr.contains("Could not find correct 'VIDEO_TS' directory", ignoreCase = true)
+                if ((mkRes.exitCode != 0 || !isoFile.exists() || isoFile.length() <= 0L) && isVideoTsLookupFail) {
+                    val relArgs = DvdIsoSupport.buildRelativeMkisofsArgs(plan, isoFile)
+                    emit(
+                        86,
+                        "Retrying mkisofs with relative disc root",
+                        isoFile.name,
+                        discOutDir.absolutePath,
+                        isoFile.absolutePath,
+                        "Retrying mkisofs from ${discOutDir.absolutePath} with '.'",
+                        force = true
+                    )
+                    mkRes = runMkisofsAttempt(relArgs, discOutDir)
+                    if (mkRes.cancelled) throw CancellationException("Cancelled")
+                }
+
+                if (mkRes.exitCode != 0 || !isoFile.exists() || isoFile.length() <= 0L) {
+                    if (isoFile.exists() && isoFile.length() == 0L) isoFile.delete()
+                    val combinedErr = listOf(mkRes.stderr.trim(), mkRes.stdout.trim())
+                        .filter { it.isNotEmpty() }
+                        .joinToString("\n")
+                        .takeLast(450)
+                    val layoutInfo = DvdIsoSupport.describeDiscLayout(discOutDir)
+                    throw IllegalStateException("mkisofs failed (exit ${mkRes.exitCode}): $combinedErr\n$layoutInfo")
                 }
                 markDone(isoKey)
             }
@@ -666,13 +732,20 @@ class AuthoringPipeline(
         val verifyNotes = mutableListOf<String>()
         if (initialProject.verifyAfterBuild) {
             emit(98, "Verifying disc structure & ISO-9660/UDF headers", discOutDir.name, discOutDir.absolutePath, finalIsoPath)
+            val layout = DvdIsoSupport.inspectDiscLayout(discOutDir)
             if (hasVideo) {
                 val ifo = File(discOutDir, "VIDEO_TS/VIDEO_TS.IFO")
-                verifyNotes.add(if (ifo.exists()) "VIDEO_TS/VIDEO_TS.IFO verified (${ifo.length()} B)" else "Warning: VIDEO_TS.IFO missing")
+                verifyNotes.add(
+                    if (layout.videoTsComplete) {
+                        "VIDEO_TS structure verified (VIDEO_TS.IFO ${ifo.length()} B)"
+                    } else {
+                        "Warning: VIDEO_TS incomplete (${layout.issues.joinToString("; ")})"
+                    }
+                )
             }
             if (hasAudio) {
                 val ifo = File(discOutDir, "AUDIO_TS/AUDIO_TS.IFO")
-                verifyNotes.add(if (ifo.exists()) "AUDIO_TS/AUDIO_TS.IFO verified (${ifo.length()} B)" else "Warning: AUDIO_TS.IFO missing")
+                verifyNotes.add(if (layout.audioTsComplete) "AUDIO_TS/AUDIO_TS.IFO verified (${ifo.length()} B)" else "Warning: AUDIO_TS.IFO missing")
             }
             if (finalIsoPath.isNotEmpty() && isoFile.exists()) {
                 val isoRes = ToolRunner.verifyIsoImage(isoFile)

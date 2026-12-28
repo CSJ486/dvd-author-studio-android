@@ -169,4 +169,72 @@ class DvdCoreTest {
         assertTrue(args.any { it.contains("channel_layouts=5.1(back)") })
         assertTrue(args.any { it.contains("highpass=f=18") })
     }
+
+    @Test
+    fun `dvd video interlacing uses interleave_top, interleave_bottom, and low-fps tinterlace=6`() {
+        // Double frame rate 59.94 -> TFF uses interleave_top
+        val tffDouble = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/60p.mp4", "/tmp/out.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 59.94, scanModeCode = 1, deinterlace = false
+        )
+        val tffVf = tffDouble[tffDouble.indexOf("-vf") + 1]
+        assertTrue(tffVf.contains("scale=720:480"))
+        assertTrue(tffVf.contains("tinterlace=mode=interleave_top"))
+        assertTrue(tffDouble.contains("-flags") && tffDouble[tffDouble.indexOf("-flags") + 1] == "+ilme+ildct")
+        assertTrue(tffDouble.contains("-top") && tffDouble[tffDouble.indexOf("-top") + 1] == "1")
+
+        // Double frame rate 50.0 PAL -> BFF uses interleave_bottom
+        val bffDouble = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/50p.mp4", "/tmp/out.mpg",
+            tvStdCode = 1, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 50.0, scanModeCode = 2, deinterlace = false
+        )
+        val bffVf = bffDouble[bffDouble.indexOf("-vf") + 1]
+        assertTrue(bffVf.contains("scale=720:576"))
+        assertTrue(bffVf.contains("tinterlace=mode=interleave_bottom"))
+        assertTrue(bffDouble.contains("-top") && bffDouble[bffDouble.indexOf("-top") + 1] == "0")
+
+        // Low framerate (29.97 / 25 fps) -> tinterlace=6 keeps frame rate and height
+        val tffLow = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/29_97p.mp4", "/tmp/out.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 29.97, scanModeCode = 1, deinterlace = false
+        )
+        val lowVf = tffLow[tffLow.indexOf("-vf") + 1]
+        assertTrue(lowVf.contains("tinterlace=6,setfield=tff"))
+
+        val bffLow = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/25p.mp4", "/tmp/out.mpg",
+            tvStdCode = 1, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 25.0, scanModeCode = 2, deinterlace = false
+        )
+        val bffLowVf = bffLow[bffLow.indexOf("-vf") + 1]
+        assertTrue(bffLowVf.contains("tinterlace=6,setfield=bff"))
+
+        // Deinterlace + Interlace (bwdif=mode=send_field doubles fps -> interleave_top)
+        val reinterlace = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/29_97i.mp4", "/tmp/out.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 224, audioChannels = 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceFps = 29.97, scanModeCode = 1, deinterlace = true
+        )
+        val reintVf = reinterlace[reinterlace.indexOf("-vf") + 1]
+        assertTrue(reintVf.startsWith("bwdif=mode=send_field,"))
+        assertTrue(reintVf.contains("tinterlace=mode=interleave_top"))
+
+        // UI helper preview
+        assertTrue(DvdCore.describeInterlaceFilter(0, 59.94, 1, false).contains("interleave_top"))
+        assertTrue(DvdCore.describeInterlaceFilter(0, 29.97, 2, false).contains("tinterlace=6"))
+        assertEquals("", DvdCore.describeInterlaceFilter(0, 29.97, 0, false))
+    }
 }

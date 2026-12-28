@@ -154,9 +154,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        currentScreenId = savedInstanceState?.getString(KEY_SCREEN) ?: SCREEN_MANAGER
+        val restoredScreen = container.session.value.lastScreenId.ifBlank { SCREEN_MANAGER }
+        currentScreenId = savedInstanceState?.getString(KEY_SCREEN) ?: restoredScreen
         if (savedInstanceState == null) {
-            navigateTo(SCREEN_MANAGER, addToBackStack = false)
+            navigateTo(currentScreenId, addToBackStack = false)
         } else {
             updateToolbarTitle(currentScreenId)
             syncNavigationMenuSelection(currentScreenId)
@@ -178,6 +179,9 @@ class MainActivity : AppCompatActivity() {
         menu.add(0, MENU_OPEN_SAF_ID, 2, R.string.action_open_project_saf).apply {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         }
+        menu.add(0, MENU_RESET_ID, 3, R.string.action_reset_project).apply {
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        }
         return true
     }
 
@@ -197,6 +201,10 @@ class MainActivity : AppCompatActivity() {
                 openProjectSafLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 return true
             }
+            MENU_RESET_ID -> {
+                showResetProjectDialog()
+                return true
+            }
         }
         return super.onOptionsItemSelected(item)
     }
@@ -208,6 +216,7 @@ class MainActivity : AppCompatActivity() {
 
     fun navigateTo(screenId: String, addToBackStack: Boolean = false) {
         currentScreenId = screenId
+        container.updateSession { it.copy(lastScreenId = screenId) }
         syncNavigationMenuSelection(screenId)
         updateToolbarTitle(screenId)
         val frag: Fragment = when (screenId) {
@@ -297,6 +306,28 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    fun showResetProjectDialog(onAfterReset: (() -> Unit)? = null) {
+        val cur = container.project.value
+        val hasSaf = cur.safWorkspaceDirUri.isNotBlank() || cur.outputFolderUri.isNotBlank()
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.reset_project_title)
+            .setMessage(getString(R.string.reset_project_message, cur.name))
+            .setPositiveButton(R.string.reset_keep_saf) { _, _ ->
+                container.resetActiveProject(clearSafFolders = false)
+                Toast.makeText(this, "Project reset cleanly", Toast.LENGTH_SHORT).show()
+                onAfterReset?.invoke()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+        if (hasSaf) {
+            builder.setNeutralButton(R.string.reset_clear_saf) { _, _ ->
+                container.resetActiveProject(clearSafFolders = true)
+                Toast.makeText(this, "Project & SAF links reset", Toast.LENGTH_SHORT).show()
+                onAfterReset?.invoke()
+            }
+        }
+        builder.show()
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
@@ -321,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         private const val MENU_SAVE_ID = 1001
         private const val MENU_SAVE_SAF_ID = 1002
         private const val MENU_OPEN_SAF_ID = 1003
+        private const val MENU_RESET_ID = 1004
         private const val KEY_SCREEN = "current_screen_id"
     }
 }

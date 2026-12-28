@@ -144,8 +144,8 @@ class VideoTitlesTabFragment : Fragment() {
                 viewHolder: RecyclerView.ViewHolder,
                 target: RecyclerView.ViewHolder
             ): Boolean {
-                val from = viewHolder.adapterPosition
-                val to = target.adapterPosition
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
                 if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
                 val list = app.project.value.videoTitles.toMutableList()
                 Collections.swap(list, from, to)
@@ -155,7 +155,7 @@ class VideoTitlesTabFragment : Fragment() {
             }
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                val pos = viewHolder.adapterPosition
+                val pos = viewHolder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) deleteWithUndo(view, pos)
             }
         })
@@ -264,7 +264,7 @@ class VideoTitlesTabFragment : Fragment() {
             holder.remuxBadge.setOnClickListener { onToggleRemux(item) }
             holder.streamsBtn.setOnClickListener { onEditStreams(item) }
             holder.deleteBtn.setOnClickListener {
-                val pos = holder.adapterPosition
+                val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) onDelete(pos)
             }
             holder.dragHandle.setOnTouchListener { _, event ->

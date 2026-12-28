@@ -33,6 +33,40 @@ class ProjectRepository(private val context: Context) {
 
     fun preferRemuxDefault(): Boolean = prefs.getBoolean("pref_prefer_remux", true)
 
+    fun getSafWorkspaceDirUri(): String = prefs.getString("saf_workspace_dir_uri", "").orEmpty()
+
+    fun setSafWorkspaceDirUri(uriStr: String) {
+        prefs.edit().putString("saf_workspace_dir_uri", uriStr).apply()
+        val cur = getSessionState()
+        saveSessionState(cur.copy(safWorkspaceDirUri = uriStr))
+    }
+
+    fun getSessionState(): com.example.domain.SessionState {
+        return com.example.domain.SessionState(
+            activeProjectId = prefs.getString("session_active_project_id", "").orEmpty(),
+            lastProjectPath = prefs.getString("last_project_path", "").orEmpty(),
+            lastProjectSafUri = prefs.getString("last_project_saf_uri", "").orEmpty(),
+            safWorkspaceDirUri = prefs.getString("saf_workspace_dir_uri", "").orEmpty(),
+            lastScreenId = prefs.getString("session_last_screen_id", "manager").orEmpty().ifBlank { "manager" },
+            lastVideoTabIndex = prefs.getInt("session_last_video_tab", 0).coerceIn(0, 3),
+            selectedVideoTitleId = prefs.getString("session_selected_title_id", "").orEmpty(),
+            lastSavedTimestampMs = prefs.getLong("session_last_saved_ms", 0L)
+        )
+    }
+
+    fun saveSessionState(state: com.example.domain.SessionState) {
+        prefs.edit()
+            .putString("session_active_project_id", state.activeProjectId)
+            .putString("last_project_path", state.lastProjectPath)
+            .putString("last_project_saf_uri", state.lastProjectSafUri)
+            .putString("saf_workspace_dir_uri", state.safWorkspaceDirUri)
+            .putString("session_last_screen_id", state.lastScreenId)
+            .putInt("session_last_video_tab", state.lastVideoTabIndex.coerceIn(0, 3))
+            .putString("session_selected_title_id", state.selectedVideoTitleId)
+            .putLong("session_last_saved_ms", state.lastSavedTimestampMs)
+            .apply()
+    }
+
     fun saveProjectLocal(project: DvdProject, customFileName: String? = null): File {
         val base = (customFileName ?: project.name)
             .trim()
@@ -40,13 +74,21 @@ class ProjectRepository(private val context: Context) {
             .removeSuffix(".dvdproject")
             .ifEmpty { "DVDProject" }
         val file = File(projectsDir, "$base.dvdproject")
-        val updated = project.copy(
+        val now = System.currentTimeMillis()
+        val workspaceUri = project.safWorkspaceDirUri.ifBlank { getSafWorkspaceDirUri() }
+        val synced = project.copy(
             name = base,
-            updatedAtMs = System.currentTimeMillis(),
-            savedFilePath = file.absolutePath
+            updatedAtMs = now,
+            safWorkspaceDirUri = workspaceUri,
+            trackedAssets = AssetTracker.syncTrackedAssets(project, now),
+            savedFilePath = if (project.savedFilePath.startsWith("content://")) project.savedFilePath else file.absolutePath
         )
-        file.writeText(ProjectJsonCodec.toJson(updated).toString(2), Charsets.UTF_8)
-        prefs.edit().putString("last_project_path", file.absolutePath).apply()
+        file.writeText(ProjectJsonCodec.toJson(synced).toString(2), Charsets.UTF_8)
+        prefs.edit()
+            .putString("last_project_path", file.absolutePath)
+            .putString("session_active_project_id", synced.id)
+            .putLong("session_last_saved_ms", now)
+            .apply()
         return file
     }
 
@@ -62,11 +104,49 @@ class ProjectRepository(private val context: Context) {
         return dup.copy(savedFilePath = saved.absolutePath)
     }
 
+    fun createResetProject(current: DvdProject, clearSafFolders: Boolean = false): DvdProject {
+        if (current.checkpoint.workDirPath.isNotBlank()) {
+            runCatching { File(current.checkpoint.workDirPath).deleteRecursively() }
+        }
+        val workspaceDir = if (clearSafFolders) "" else current.safWorkspaceDirUri.ifBlank { getSafWorkspaceDirUri() }
+        val outputDirUri = if (clearSafFolders) "" else current.outputFolderUri
+        val safeName = current.name.ifBlank { "MyDVDProject" }
+        val cleanDiscLabel = safeName.uppercase(java.util.Locale.US)
+            .replace(Regex("[^A-Z0-9_]"), "_")
+            .take(32)
+            .ifEmpty { "DVD_AUTHOR_STUDIO" }
+        val now = System.currentTimeMillis()
+        val reset = DvdProject(
+            id = current.id.ifBlank { java.util.UUID.randomUUID().toString() },
+            name = safeName,
+            discLabel = cleanDiscLabel,
+            mode = current.mode,
+            hybridVideoTs = (current.mode == com.example.domain.ProjectMode.HYBRID),
+            capacityPreset = current.capacityPreset,
+            customCapacityBytes = current.customCapacityBytes,
+            createdAtMs = now,
+            updatedAtMs = now,
+            safWorkspaceDirUri = workspaceDir,
+            outputFolderUri = outputDirUri,
+            savedFilePath = if (clearSafFolders && current.savedFilePath.startsWith("content://")) "" else current.savedFilePath
+        )
+        saveProjectLocal(reset, safeName)
+        if (clearSafFolders) {
+            setSafWorkspaceDirUri("")
+        }
+        return reset
+    }
+
     fun deleteProjectFile(file: File): Boolean = file.exists() && file.delete()
 
     fun saveProjectToUri(project: DvdProject, uri: Uri): Boolean {
         return runCatching {
-            val content = ProjectJsonCodec.toJson(project.copy(updatedAtMs = System.currentTimeMillis())).toString(2)
+            val now = System.currentTimeMillis()
+            val synced = project.copy(
+                updatedAtMs = now,
+                trackedAssets = AssetTracker.syncTrackedAssets(project, now)
+            )
+            val content = ProjectJsonCodec.toJson(synced).toString(2)
             val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
                 ?: context.contentResolver.openOutputStream(uri)
                 ?: return@runCatching false
@@ -77,6 +157,7 @@ class ProjectRepository(private val context: Context) {
             prefs.edit()
                 .putString("last_project_saf_uri", uri.toString())
                 .putString("last_project_saf_id", project.id)
+                .putLong("session_last_saved_ms", now)
                 .apply()
             true
         }.getOrDefault(false)
@@ -84,7 +165,7 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * Saves a local recovery copy (keeping recent projects updated) and also writes directly
-     * to the project's linked SAF content:// file or chosen SAF output folder if writable.
+     * to the project's linked SAF content:// file, SAF workspace folder, or SAF output folder if writable.
      * Returns (savedToSaf, userFacingStatusMessage).
      */
     fun saveProjectSmart(project: DvdProject, storage: StorageHelper): Pair<Boolean, String> {
@@ -93,18 +174,36 @@ class ProjectRepository(private val context: Context) {
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .removeSuffix(".dvdproject")
             .ifEmpty { "DVDProject" }
-        val localFile = File(projectsDir, "$base.dvdproject")
-        val updated = project.copy(name = base, updatedAtMs = System.currentTimeMillis())
-        localFile.writeText(ProjectJsonCodec.toJson(updated).toString(2), Charsets.UTF_8)
-        prefs.edit().putString("last_project_path", localFile.absolutePath).apply()
+        val localFile = saveProjectLocal(project, base)
+        val now = System.currentTimeMillis()
+        val workspaceUri = project.safWorkspaceDirUri.ifBlank { getSafWorkspaceDirUri() }
+        val updated = project.copy(
+            name = base,
+            updatedAtMs = now,
+            safWorkspaceDirUri = workspaceUri,
+            trackedAssets = AssetTracker.syncTrackedAssets(project, now)
+        )
 
+        var savedSaf = false
+        val targets = mutableListOf<String>()
         if (project.savedFilePath.startsWith("content://") && storage.hasDocUriWritePermission(project.savedFilePath)) {
-            val ok = saveProjectToUri(updated, Uri.parse(project.savedFilePath))
-            if (ok) {
-                return true to "Saved ${localFile.name} (+ SAF document)"
+            if (saveProjectToUri(updated, Uri.parse(project.savedFilePath))) {
+                savedSaf = true
+                targets.add("SAF document")
             }
         }
-        if (project.outputFolderUri.startsWith("content://") && storage.hasTreeUriWritePermission(project.outputFolderUri)) {
+        if (workspaceUri.startsWith("content://") && storage.hasTreeUriWritePermission(workspaceUri)) {
+            val content = ProjectJsonCodec.toJson(updated).toString(2)
+            val docUri = storage.writeTextToTreeUri(Uri.parse(workspaceUri), "$base.dvdproject", content)
+            if (docUri != null) {
+                savedSaf = true
+                targets.add("SAF workspace")
+                prefs.edit()
+                    .putString("last_project_saf_uri", docUri.toString())
+                    .putString("last_project_saf_id", updated.id)
+                    .apply()
+            }
+        } else if (project.outputFolderUri.startsWith("content://") && storage.hasTreeUriWritePermission(project.outputFolderUri)) {
             val safUri = storage.exportFileToTreeUri(
                 localFile,
                 Uri.parse(project.outputFolderUri),
@@ -112,43 +211,61 @@ class ProjectRepository(private val context: Context) {
                 "application/json"
             )
             if (safUri != null) {
-                return true to "Saved ${localFile.name} (+ SAF folder)"
+                savedSaf = true
+                targets.add("SAF folder")
             }
         }
-        return false to "Saved ${localFile.name}"
+        return if (savedSaf) {
+            true to "Saved ${localFile.name} (+ ${targets.joinToString(" & ")})"
+        } else {
+            false to "Saved ${localFile.name}"
+        }
     }
 
     fun loadProjectFromFile(file: File): DvdProject? {
         return runCatching {
             val json = JSONObject(file.readText(Charsets.UTF_8))
-            ProjectJsonCodec.fromJson(json, file.absolutePath)
+            val parsed = ProjectJsonCodec.fromJson(json, file.absolutePath)
+            parsed.copy(trackedAssets = AssetTracker.syncTrackedAssets(parsed))
         }.getOrNull()
     }
 
-    fun loadProjectFromUri(uri: Uri): DvdProject? {
+    fun loadProjectFromUri(uri: Uri, persistAsLastOpened: Boolean = true): DvdProject? {
         return runCatching {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return null
             val json = JSONObject(text)
             val loaded = ProjectJsonCodec.fromJson(json, uri.toString())
-            prefs.edit()
-                .putString("last_project_saf_uri", uri.toString())
-                .putString("last_project_saf_id", loaded.id)
-                .apply()
-            loaded
+            val synced = loaded.copy(trackedAssets = AssetTracker.syncTrackedAssets(loaded))
+            if (persistAsLastOpened) {
+                prefs.edit()
+                    .putString("last_project_saf_uri", uri.toString())
+                    .putString("last_project_saf_id", synced.id)
+                    .putString("session_active_project_id", synced.id)
+                    .apply()
+            }
+            synced
         }.getOrNull()
     }
 
     fun getLastProject(): DvdProject? {
-        val path = prefs.getString("last_project_path", null) ?: return null
-        val f = File(path)
-        if (!f.exists()) return null
-        val loaded = loadProjectFromFile(f) ?: return null
+        val path = prefs.getString("last_project_path", null)
+        val localLoaded = path?.let { File(it) }?.takeIf { it.exists() }?.let { loadProjectFromFile(it) }
         val safUri = prefs.getString("last_project_saf_uri", null)
         val safId = prefs.getString("last_project_saf_id", null)
-        return if (!safUri.isNullOrBlank() && safId == loaded.id) {
-            loaded.copy(savedFilePath = safUri)
+        val workspaceUri = getSafWorkspaceDirUri()
+
+        val chosen = when {
+            localLoaded != null && !safUri.isNullOrBlank() && safId == localLoaded.id ->
+                localLoaded.copy(savedFilePath = safUri)
+            localLoaded != null -> localLoaded
+            !safUri.isNullOrBlank() -> loadProjectFromUri(Uri.parse(safUri))
+            else -> null
+        } ?: return null
+
+        return if (chosen.safWorkspaceDirUri.isBlank() && workspaceUri.isNotBlank()) {
+            chosen.copy(safWorkspaceDirUri = workspaceUri)
         } else {
-            loaded
+            chosen
         }
     }
 
@@ -157,6 +274,14 @@ class ProjectRepository(private val context: Context) {
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
         return files.mapNotNull { f -> loadProjectFromFile(f)?.let { p -> f to p } }
+    }
+
+    fun listSafProjects(storage: StorageHelper): List<Pair<Uri, DvdProject>> {
+        val workspaceUri = getSafWorkspaceDirUri()
+        if (!workspaceUri.startsWith("content://")) return emptyList()
+        return storage.listProjectFilesInTreeUri(Uri.parse(workspaceUri)).mapNotNull { entry ->
+            loadProjectFromUri(entry.uri, persistAsLastOpened = false)?.let { proj -> entry.uri to proj }
+        }
     }
 
     fun getSavedPresets(): List<SavedConversionPreset> {

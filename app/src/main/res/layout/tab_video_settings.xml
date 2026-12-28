@@ -163,6 +163,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp" />
 
+                <TextView
+                    android:id="@+id/tv_vs_interlace_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="4dp"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <CheckBox
                     android:id="@+id/cb_vs_deinterlace"
                     android:layout_width="match_parent"

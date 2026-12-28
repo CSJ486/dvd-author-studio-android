@@ -111,6 +111,11 @@ data class VideoConversionSettings(
     } else {
         audioBitrateKbps
     }
+    fun scanModeCode(): Int = when {
+        scanMode.contains("TFF", ignoreCase = true) -> 1
+        scanMode.contains("BFF", ignoreCase = true) -> 2
+        else -> 0
+    }
 }
 
 data class VideoAudioStream(
@@ -261,6 +266,47 @@ data class SavedConversionPreset(
     val settings: VideoConversionSettings
 )
 
+enum class AssetKind(val label: String) {
+    VIDEO("Video Title"),
+    AUDIO("DVD-Audio Track"),
+    SUBTITLE("Subtitle"),
+    MENU_IMAGE("Menu Image"),
+    MENU_AUDIO("Menu Audio"),
+    SLIDESHOW_IMAGE("Slideshow Photo"),
+    SLIDESHOW_AUDIO("Slideshow Audio")
+}
+
+enum class AssetHealthStatus(val label: String) {
+    READY("Ready (SAF + Cache)"),
+    SAF_ONLY("Ready (SAF content://)"),
+    CACHED_ONLY("Local Cache Only"),
+    MISSING("Missing — Relink Required")
+}
+
+data class TrackedAssetRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: AssetKind = AssetKind.VIDEO,
+    val refId: String = "",
+    val displayName: String = "",
+    val sourceUri: String = "",
+    val cachedPath: String = "",
+    val sizeBytes: Long = 0L,
+    val addedAtMs: Long = System.currentTimeMillis(),
+    val lastVerifiedMs: Long = 0L,
+    val status: AssetHealthStatus = AssetHealthStatus.SAF_ONLY
+)
+
+data class SessionState(
+    val activeProjectId: String = "",
+    val lastProjectPath: String = "",
+    val lastProjectSafUri: String = "",
+    val safWorkspaceDirUri: String = "",
+    val lastScreenId: String = "manager",
+    val lastVideoTabIndex: Int = 0,
+    val selectedVideoTitleId: String = "",
+    val lastSavedTimestampMs: Long = 0L
+)
+
 data class DvdProject(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Untitled_DVD",
@@ -278,6 +324,7 @@ data class DvdProject(
     val dvdaCodec: DvdaAudioCodecOption = DvdaAudioCodecOption.MLP,
     val dvdaMlpStereoDownmix: Boolean = true,
     val dvdaMlpAutoFallback: Boolean = true,
+    val safWorkspaceDirUri: String = "",
     val outputFolderUri: String = "",
     val savedFilePath: String = "",
     val videoTitles: List<VideoTitle> = emptyList(),
@@ -287,7 +334,8 @@ data class DvdProject(
     val menuConfig: MenuConfig = MenuConfig(),
     val slideshow: SlideshowProjectSpec = SlideshowProjectSpec(),
     val videoDefaults: VideoConversionSettings = VideoConversionSettings(),
-    val checkpoint: BuildCheckpoint = BuildCheckpoint()
+    val checkpoint: BuildCheckpoint = BuildCheckpoint(),
+    val trackedAssets: List<TrackedAssetRecord> = emptyList()
 ) {
     fun targetCapacityBytes(): Long = when (capacityPreset) {
         DiscCapacityPreset.CUSTOM -> customCapacityBytes.coerceAtLeast(700_000_000L)

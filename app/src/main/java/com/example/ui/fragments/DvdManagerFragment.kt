@@ -1,6 +1,7 @@
 package com.example.ui.fragments
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -14,18 +15,26 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
 import com.example.R
+import com.example.data.AssetTracker
+import com.example.domain.AssetHealthStatus
+import com.example.domain.AssetKind
 import com.example.domain.DvdProject
 import com.example.domain.Formatters
 import com.example.domain.ProjectMode
+import com.example.domain.TrackedAssetRecord
 import com.example.nativebridge.DvdCore
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class DvdManagerFragment : Fragment() {
@@ -33,6 +42,36 @@ class DvdManagerFragment : Fragment() {
     private val app get() = (requireActivity() as MainActivity).container
 
     private var pendingLogToSave: String = ""
+    private var pendingRelinkAsset: TrackedAssetRecord? = null
+
+    private val pickSafWorkspaceLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            if (treeUri == null) return@registerForActivityResult
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { requireContext().contentResolver.takePersistableUriPermission(treeUri, flags) }
+            app.setSafWorkspaceDirectory(treeUri.toString(), syncOutputFolderIfBlank = true)
+            val (_, msg) = app.repository.saveProjectSmart(app.project.value, app.storage)
+            refreshSafProjectsAsync()
+            Toast.makeText(requireContext(), "SAF workspace folder linked · $msg", Toast.LENGTH_SHORT).show()
+        }
+
+    private val relinkAssetLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val target = pendingRelinkAsset
+            pendingRelinkAsset = null
+            if (uri == null || target == null) return@registerForActivityResult
+            runCatching {
+                requireContext().contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                val updated = app.relinkTrackedAsset(target, uri)
+                bindTrackedAssets(updated)
+                Toast.makeText(requireContext(), "Relinked ${target.displayName} via SAF", Toast.LENGTH_SHORT).show()
+            }
+        }
 
     private val importJsonLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -75,10 +114,15 @@ class DvdManagerFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val tvName = view.findViewById<TextView>(R.id.mgr_active_name)
         val tvMeta = view.findViewById<TextView>(R.id.mgr_active_meta)
+        val tvSession = view.findViewById<TextView>(R.id.mgr_session_status)
         val pbCap = view.findViewById<ProgressBar>(R.id.mgr_capacity_bar)
         val tvCap = view.findViewById<TextView>(R.id.mgr_capacity_text)
         val etLabel = view.findViewById<EditText>(R.id.et_mgr_disc_label)
         val tvNative = view.findViewById<TextView>(R.id.mgr_native_status)
+        val tvSafWorkspace = view.findViewById<TextView>(R.id.tv_mgr_saf_workspace)
+        val btnPickSafDir = view.findViewById<Button>(R.id.btn_mgr_pick_saf_dir)
+        val btnClearSafDir = view.findViewById<Button>(R.id.btn_mgr_clear_saf_dir)
+        val btnVerifyAssets = view.findViewById<Button>(R.id.btn_mgr_verify_assets)
 
         val inv = app.toolRunner.inventory()
         tvNative.text = "${DvdCore.version()} (JNI=${DvdCore.isNativeLoaded})\n${inv.summaryLine()}"
@@ -114,14 +158,66 @@ class DvdManagerFragment : Fragment() {
             Toast.makeText(requireContext(), "Duplicated as ${dup.name}", Toast.LENGTH_SHORT).show()
         }
 
+        view.findViewById<Button>(R.id.btn_mgr_reset).setOnClickListener {
+            (requireActivity() as MainActivity).showResetProjectDialog {
+                refreshLists()
+            }
+        }
+
+        btnPickSafDir.setOnClickListener {
+            val initial = app.session.value.safWorkspaceDirUri
+                .ifBlank { app.project.value.safWorkspaceDirUri }
+                .takeIf { it.startsWith("content://") }
+                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            pickSafWorkspaceLauncher.launch(initial)
+        }
+
+        btnClearSafDir.setOnClickListener {
+            val old = app.session.value.safWorkspaceDirUri
+            if (old.startsWith("content://")) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching {
+                    requireContext().contentResolver.releasePersistableUriPermission(Uri.parse(old), flags)
+                }
+            }
+            app.setSafWorkspaceDirectory("", syncOutputFolderIfBlank = false)
+            refreshSafProjectsAsync()
+            Toast.makeText(requireContext(), "Cleared SAF project directory", Toast.LENGTH_SHORT).show()
+        }
+
+        btnVerifyAssets.setOnClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val summary = app.verifyProjectAssets()
+                bindTrackedAssets(app.project.value)
+                Toast.makeText(
+                    requireContext(),
+                    "Verified ${summary.totalCount} asset(s): ${summary.readyCount} ready, ${summary.missingCount} missing",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
         view.findViewById<FloatingActionButton>(R.id.fab_new_project).setOnClickListener {
             (requireActivity() as MainActivity).showNewProjectDialog()
         }
 
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
-            app.project.collect { proj ->
-                bindActiveProject(proj, tvName, tvMeta, pbCap, tvCap, etLabel)
-                refreshLists()
+            launch {
+                app.verifyProjectAssets()
+            }
+            launch {
+                app.project.collect { proj ->
+                    bindActiveProject(proj, tvName, tvMeta, tvSession, pbCap, tvCap, etLabel)
+                    bindSafWorkspace(proj, tvSafWorkspace, btnClearSafDir)
+                    bindTrackedAssets(proj)
+                    refreshLists()
+                }
+            }
+            launch {
+                app.session.collect { sess ->
+                    bindSessionLine(app.project.value, sess.lastSavedTimestampMs, sess.lastVideoTabIndex, tvSession)
+                    bindSafWorkspace(app.project.value, tvSafWorkspace, btnClearSafDir)
+                }
             }
         }
     }
@@ -130,12 +226,14 @@ class DvdManagerFragment : Fragment() {
         proj: DvdProject,
         tvName: TextView,
         tvMeta: TextView,
+        tvSession: TextView,
         pbCap: ProgressBar,
         tvCap: TextView,
         etLabel: EditText
     ) {
         tvName.text = proj.name
         val safTags = buildList {
+            if (proj.safWorkspaceDirUri.startsWith("content://")) add("Workspace: SAF")
             if (proj.savedFilePath.startsWith("content://")) add("Project: SAF")
             if (proj.outputFolderUri.startsWith("content://")) add("Output: SAF")
         }
@@ -144,6 +242,7 @@ class DvdManagerFragment : Fragment() {
         if (etLabel.text.toString() != proj.discLabel && !etLabel.hasFocus()) {
             etLabel.setText(proj.discLabel)
         }
+        bindSessionLine(proj, app.session.value.lastSavedTimestampMs, app.session.value.lastVideoTabIndex, tvSession)
 
         val totalVideoSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }
         val audioBytes = proj.audioTracks.sumOf { track ->
@@ -164,35 +263,103 @@ class DvdManagerFragment : Fragment() {
         tvCap.text = "Est: ${Formatters.formatBytes(cap.estimatedBytes)} / ${Formatters.formatBytes(cap.discBytes)} ($pct%) · Auto video: ${cap.recommendedVideoKbps} kbps"
     }
 
+    private fun bindSessionLine(proj: DvdProject, lastSavedMs: Long, lastVideoTab: Int, tvSession: TextView) {
+        val ts = if (lastSavedMs > 0L) lastSavedMs else proj.updatedAtMs
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(ts))
+        val checkpointNote = if (proj.checkpoint.completedSteps.isNotEmpty()) {
+            "${proj.checkpoint.completedSteps.size} checkpoint step(s)"
+        } else {
+            "clean session"
+        }
+        val tabNames = listOf("Titles", "Menu", "Settings", "Build")
+        val tabLabel = tabNames.getOrElse(lastVideoTab) { "Titles" }
+        tvSession.text = "Session persisted · Saved $timeFmt · Studio tab: $tabLabel · $checkpointNote"
+    }
+
+    private fun bindSafWorkspace(proj: DvdProject, tvSafWorkspace: TextView, btnClearSafDir: Button) {
+        val activeUri = proj.safWorkspaceDirUri.ifBlank { app.session.value.safWorkspaceDirUri }
+        if (activeUri.isBlank()) {
+            tvSafWorkspace.text = getString(R.string.saf_workspace_default)
+            btnClearSafDir.visibility = View.GONE
+        } else {
+            val hasPerm = app.storage.hasTreeUriWritePermission(activeUri)
+            val label = app.storage.describeTreeUri(activeUri)
+            tvSafWorkspace.text = if (hasPerm) {
+                "SAF Workspace: $label\nProjects and disc outputs sync automatically with this folder."
+            } else {
+                "SAF Workspace: $label\n${getString(R.string.saf_output_permission_lost)}"
+            }
+            btnClearSafDir.visibility = View.VISIBLE
+        }
+    }
+
+    private fun bindTrackedAssets(proj: DvdProject) {
+        val root = view ?: return
+        val summaryTv = root.findViewById<TextView>(R.id.tv_mgr_assets_summary)
+        val container = root.findViewById<LinearLayout>(R.id.mgr_assets_list)
+        val emptyTv = root.findViewById<TextView>(R.id.mgr_assets_empty)
+
+        val assets = proj.trackedAssets.ifEmpty { AssetTracker.syncTrackedAssets(proj) }
+        val summary = AssetTracker.summarize(assets)
+
+        if (summary.totalCount == 0) {
+            summaryTv.text = "0 tracked assets"
+            container.removeAllViews()
+            emptyTv.visibility = View.VISIBLE
+            return
+        }
+
+        emptyTv.visibility = View.GONE
+        summaryTv.text = "${summary.totalCount} tracked · ${summary.readyCount} ready · ${summary.missingCount} missing · ${Formatters.formatBytes(summary.totalTrackedBytes)}"
+        container.removeAllViews()
+
+        assets.forEach { asset ->
+            val row = layoutInflater.inflate(R.layout.item_project_card, container, false)
+            val titleTv = row.findViewById<TextView>(R.id.proj_item_name)
+            val subTv = row.findViewById<TextView>(R.id.proj_item_sub)
+            val relinkBtn = row.findViewById<Button>(R.id.btn_proj_rename)
+            val delBtn = row.findViewById<ImageButton>(R.id.btn_proj_delete)
+
+            titleTv.text = "${asset.kind.label}: ${asset.displayName}"
+            val sizeText = if (asset.sizeBytes > 0L) "${Formatters.formatBytes(asset.sizeBytes)} · " else ""
+            subTv.text = "$sizeText${asset.status.label}\n${asset.sourceUri}"
+            val statusColor = when (asset.status) {
+                AssetHealthStatus.MISSING -> R.color.md_error
+                AssetHealthStatus.CACHED_ONLY -> R.color.md_warning
+                else -> R.color.md_success
+            }
+            subTv.setTextColor(ContextCompat.getColor(requireContext(), statusColor))
+
+            relinkBtn.text = getString(R.string.btn_relink_asset)
+            relinkBtn.visibility = if (asset.status == AssetHealthStatus.MISSING || asset.status == AssetHealthStatus.CACHED_ONLY) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+            relinkBtn.setOnClickListener {
+                pendingRelinkAsset = asset
+                val mime = when (asset.kind) {
+                    AssetKind.VIDEO -> arrayOf("video/*", "*/*")
+                    AssetKind.AUDIO, AssetKind.MENU_AUDIO, AssetKind.SLIDESHOW_AUDIO -> arrayOf("audio/*", "*/*")
+                    AssetKind.MENU_IMAGE, AssetKind.SLIDESHOW_IMAGE -> arrayOf("image/*")
+                    AssetKind.SUBTITLE -> arrayOf("text/*", "application/*", "*/*")
+                }
+                relinkAssetLauncher.launch(mime)
+            }
+            delBtn.visibility = View.GONE
+            container.addView(row)
+        }
+    }
+
     private fun refreshLists() {
         val root = view ?: return
         val projList = root.findViewById<LinearLayout>(R.id.mgr_projects_list)
         val emptyTxt = root.findViewById<TextView>(R.id.mgr_projects_empty)
         val histList = root.findViewById<LinearLayout>(R.id.mgr_history_list)
 
-        projList.removeAllViews()
         val recent = app.repository.listRecentProjects()
-        emptyTxt.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
-        recent.forEach { (file, proj) ->
-            val row = layoutInflater.inflate(R.layout.item_project_card, projList, false)
-            row.findViewById<TextView>(R.id.proj_item_name).text = proj.name
-            row.findViewById<TextView>(R.id.proj_item_sub).text =
-                "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} tracks"
-
-            row.setOnClickListener {
-                app.replaceProject(proj)
-                Toast.makeText(requireContext(), "Opened ${proj.name}", Toast.LENGTH_SHORT).show()
-            }
-            row.findViewById<Button>(R.id.btn_proj_rename).setOnClickListener {
-                promptRenameProject(file, proj)
-            }
-            row.findViewById<ImageButton>(R.id.btn_proj_delete).setOnClickListener {
-                app.repository.deleteProjectFile(file)
-                refreshLists()
-                Toast.makeText(requireContext(), "Deleted ${file.name}", Toast.LENGTH_SHORT).show()
-            }
-            projList.addView(row)
-        }
+        renderProjectList(projList, emptyTxt, recent, emptySafList = emptyList())
+        refreshSafProjectsAsync()
 
         histList.removeAllViews()
         val history = app.repository.getBuildHistory()
@@ -236,6 +403,72 @@ class DvdManagerFragment : Fragment() {
         }
     }
 
+    private fun refreshSafProjectsAsync() {
+        val root = view ?: return
+        val projList = root.findViewById<LinearLayout>(R.id.mgr_projects_list)
+        val emptyTxt = root.findViewById<TextView>(R.id.mgr_projects_empty)
+        val workspaceUri = app.repository.getSafWorkspaceDirUri()
+        if (!workspaceUri.startsWith("content://")) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (localProjects, safProjects) = withContext(Dispatchers.IO) {
+                app.repository.listRecentProjects() to app.repository.listSafProjects(app.storage)
+            }
+            if (!isAdded) return@launch
+            renderProjectList(projList, emptyTxt, localProjects, safProjects)
+        }
+    }
+
+    private fun renderProjectList(
+        projList: LinearLayout,
+        emptyTxt: TextView,
+        localProjects: List<Pair<File, DvdProject>>,
+        emptySafList: List<Pair<Uri, DvdProject>>
+    ) {
+        projList.removeAllViews()
+        emptyTxt.visibility = if (localProjects.isEmpty() && emptySafList.isEmpty()) View.VISIBLE else View.GONE
+
+        emptySafList.forEach { (uri, proj) ->
+            val row = layoutInflater.inflate(R.layout.item_project_card, projList, false)
+            row.findViewById<TextView>(R.id.proj_item_name).text = "[SAF] ${proj.name}"
+            row.findViewById<TextView>(R.id.proj_item_sub).text =
+                "${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} tracks"
+
+            row.setOnClickListener {
+                app.replaceProject(proj)
+                Toast.makeText(requireContext(), "Opened SAF project ${proj.name}", Toast.LENGTH_SHORT).show()
+            }
+            row.findViewById<Button>(R.id.btn_proj_rename).visibility = View.GONE
+            row.findViewById<ImageButton>(R.id.btn_proj_delete).setOnClickListener {
+                app.storage.deleteDocumentUri(uri)
+                refreshSafProjectsAsync()
+                Toast.makeText(requireContext(), "Deleted SAF project ${proj.name}", Toast.LENGTH_SHORT).show()
+            }
+            projList.addView(row)
+        }
+
+        localProjects.forEach { (file, proj) ->
+            val row = layoutInflater.inflate(R.layout.item_project_card, projList, false)
+            row.findViewById<TextView>(R.id.proj_item_name).text = proj.name
+            row.findViewById<TextView>(R.id.proj_item_sub).text =
+                "[Local] ${proj.mode.label} · ${proj.videoTitles.size} titles · ${proj.audioTracks.size} tracks"
+
+            row.setOnClickListener {
+                app.replaceProject(proj)
+                Toast.makeText(requireContext(), "Opened ${proj.name}", Toast.LENGTH_SHORT).show()
+            }
+            row.findViewById<Button>(R.id.btn_proj_rename).setOnClickListener {
+                promptRenameProject(file, proj)
+            }
+            row.findViewById<ImageButton>(R.id.btn_proj_delete).setOnClickListener {
+                app.repository.deleteProjectFile(file)
+                refreshLists()
+                Toast.makeText(requireContext(), "Deleted ${file.name}", Toast.LENGTH_SHORT).show()
+            }
+            projList.addView(row)
+        }
+    }
+
     private fun promptRenameProject(oldFile: File, proj: DvdProject) {
         val input = EditText(requireContext()).apply { setText(proj.name) }
         AlertDialog.Builder(requireContext())
@@ -255,3 +488,4 @@ class DvdManagerFragment : Fragment() {
             .show()
     }
 }
+

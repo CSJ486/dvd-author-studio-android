@@ -22,8 +22,16 @@ class AppContainer(private val appContext: Context) {
     val pipeline = AuthoringPipeline(appContext, repository, storage, toolRunner)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val _session = MutableStateFlow(repository.getSessionState())
+    val session: StateFlow<SessionState> = _session.asStateFlow()
+
     private val _project = MutableStateFlow(
-        repository.getLastProject() ?: DvdProject(name = "MyDVDProject")
+        (repository.getLastProject() ?: DvdProject(
+            name = "MyDVDProject",
+            safWorkspaceDirUri = repository.getSafWorkspaceDirUri()
+        )).let { initial ->
+            initial.copy(trackedAssets = com.example.data.AssetTracker.syncTrackedAssets(initial))
+        }
     )
     val project: StateFlow<DvdProject> = _project.asStateFlow()
 
@@ -31,7 +39,9 @@ class AppContainer(private val appContext: Context) {
     val queueState: StateFlow<BuildQueueState> = _queueState.asStateFlow()
 
     private val _selectedVideoTitleId = MutableStateFlow<String?>(
-        _project.value.videoTitles.firstOrNull()?.id
+        _session.value.selectedVideoTitleId.takeIf { sel ->
+            sel.isNotBlank() && _project.value.videoTitles.any { it.id == sel }
+        } ?: _project.value.videoTitles.firstOrNull()?.id
     )
     val selectedVideoTitleId: StateFlow<String?> = _selectedVideoTitleId.asStateFlow()
 
@@ -39,28 +49,129 @@ class AppContainer(private val appContext: Context) {
 
     fun selectVideoTitle(titleId: String?) {
         _selectedVideoTitleId.value = titleId
+        updateSession { it.copy(selectedVideoTitleId = titleId.orEmpty()) }
+    }
+
+    fun updateSession(transform: (SessionState) -> SessionState) {
+        val next = transform(_session.value)
+        _session.value = next
+        repository.saveSessionState(next)
+    }
+
+    fun setSafWorkspaceDirectory(treeUriString: String, syncOutputFolderIfBlank: Boolean = true) {
+        repository.setSafWorkspaceDirUri(treeUriString)
+        updateProject { cur ->
+            val nextOutput = when {
+                treeUriString.isBlank() && cur.outputFolderUri == cur.safWorkspaceDirUri -> ""
+                syncOutputFolderIfBlank && cur.outputFolderUri.isBlank() && treeUriString.isNotBlank() -> treeUriString
+                else -> cur.outputFolderUri
+            }
+            cur.copy(safWorkspaceDirUri = treeUriString, outputFolderUri = nextOutput)
+        }
+        updateSession { it.copy(safWorkspaceDirUri = treeUriString) }
     }
 
     fun updateProject(autosave: Boolean = true, transform: (DvdProject) -> DvdProject) {
-        val next = transform(_project.value).copy(updatedAtMs = System.currentTimeMillis())
-        _project.value = next
-        if (_selectedVideoTitleId.value == null || next.videoTitles.none { it.id == _selectedVideoTitleId.value }) {
-            _selectedVideoTitleId.value = next.videoTitles.firstOrNull()?.id
+        val now = System.currentTimeMillis()
+        val rawNext = transform(_project.value).copy(updatedAtMs = now)
+        val synced = rawNext.copy(
+            safWorkspaceDirUri = rawNext.safWorkspaceDirUri.ifBlank { _session.value.safWorkspaceDirUri },
+            trackedAssets = com.example.data.AssetTracker.syncTrackedAssets(rawNext, now)
+        )
+        _project.value = synced
+        if (_selectedVideoTitleId.value == null || synced.videoTitles.none { it.id == _selectedVideoTitleId.value }) {
+            val fallbackId = synced.videoTitles.firstOrNull()?.id
+            _selectedVideoTitleId.value = fallbackId
+            updateSession { it.copy(selectedVideoTitleId = fallbackId.orEmpty(), activeProjectId = synced.id) }
+        } else {
+            updateSession { it.copy(activeProjectId = synced.id) }
         }
         if (autosave) {
-            scope.launch { repository.saveProjectLocal(next) }
+            scope.launch { repository.saveProjectLocal(synced) }
         }
     }
 
     fun replaceProject(newProject: DvdProject) {
-        _project.value = newProject
-        _selectedVideoTitleId.value = newProject.videoTitles.firstOrNull()?.id
-        _queueState.value = BuildQueueState(
-            canResume = newProject.checkpoint.completedSteps.isNotEmpty() &&
-                newProject.checkpoint.workDirPath.isNotBlank() &&
-                File(newProject.checkpoint.workDirPath).exists()
+        val now = System.currentTimeMillis()
+        val workspaceUri = newProject.safWorkspaceDirUri.ifBlank { _session.value.safWorkspaceDirUri }
+        val synced = newProject.copy(
+            safWorkspaceDirUri = workspaceUri,
+            trackedAssets = com.example.data.AssetTracker.syncTrackedAssets(newProject, now)
         )
+        _project.value = synced
+        val nextSelected = synced.videoTitles.firstOrNull()?.id
+        _selectedVideoTitleId.value = nextSelected
+        updateSession {
+            it.copy(
+                activeProjectId = synced.id,
+                selectedVideoTitleId = nextSelected.orEmpty(),
+                lastProjectSafUri = if (synced.savedFilePath.startsWith("content://")) synced.savedFilePath else it.lastProjectSafUri
+            )
+        }
+        _queueState.value = BuildQueueState(
+            canResume = synced.checkpoint.completedSteps.isNotEmpty() &&
+                synced.checkpoint.workDirPath.isNotBlank() &&
+                File(synced.checkpoint.workDirPath).exists()
+        )
+        scope.launch {
+            verifyProjectAssets()
+        }
     }
+
+    fun resetActiveProject(clearSafFolders: Boolean = false) {
+        cancelActiveBuild()
+        val reset = repository.createResetProject(_project.value, clearSafFolders)
+        _project.value = reset
+        _selectedVideoTitleId.value = null
+        _queueState.value = BuildQueueState()
+        updateSession {
+            it.copy(
+                activeProjectId = reset.id,
+                selectedVideoTitleId = "",
+                lastVideoTabIndex = 0,
+                safWorkspaceDirUri = if (clearSafFolders) "" else it.safWorkspaceDirUri,
+                lastSavedTimestampMs = reset.updatedAtMs
+            )
+        }
+    }
+
+    suspend fun verifyProjectAssets(): com.example.data.AssetVerificationSummary = withContext(Dispatchers.IO) {
+        val cur = _project.value
+        val summary = com.example.data.AssetTracker.verifyAssets(
+            project = cur,
+            uriReadableCheck = { uri -> storage.isUriReadable(uri) },
+            fileSizeCheck = { path ->
+                val f = File(path)
+                if (f.exists() && f.isFile && f.canRead()) f.length() else 0L
+            }
+        )
+        if (summary.assets != cur.trackedAssets) {
+            val updated = cur.copy(trackedAssets = summary.assets)
+            _project.value = updated
+            repository.saveProjectLocal(updated)
+        }
+        summary
+    }
+
+    suspend fun relinkTrackedAsset(target: TrackedAssetRecord, newUri: android.net.Uri): DvdProject =
+        withContext(Dispatchers.IO) {
+            val displayName = storage.getDisplayName(newUri, target.displayName.ifBlank { "asset" })
+            val cacheSubdir = File(repository.tempDir, "relinked_assets").apply { mkdirs() }
+            val staged = runCatching {
+                storage.resolveOrCopyToWorkFile(newUri.toString(), cacheSubdir, displayName)
+            }.getOrNull()
+            val next = com.example.data.AssetTracker.relinkAsset(
+                project = _project.value,
+                targetAsset = target,
+                newUri = newUri.toString(),
+                newDisplayName = displayName,
+                newCachedPath = staged?.absolutePath.orEmpty(),
+                newSizeBytes = staged?.length() ?: 0L
+            )
+            _project.value = next
+            repository.saveProjectLocal(next)
+            next
+        }
 
     fun startBuildJob(resumeFromCheckpoint: Boolean = false) {
         val snapshot = _project.value

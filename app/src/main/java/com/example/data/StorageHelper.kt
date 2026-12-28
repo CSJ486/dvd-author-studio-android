@@ -213,6 +213,65 @@ class StorageHelper(private val context: Context) {
         }.getOrDefault(0 to null)
     }
 
+    data class SafProjectDocFile(
+        val name: String,
+        val uri: Uri,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long
+    )
+
+    fun isUriReadable(uriString: String): Boolean {
+        if (uriString.isBlank()) return false
+        if (!uriString.contains("://")) {
+            val f = File(uriString)
+            return f.exists() && f.isFile && f.canRead()
+        }
+        val uri = Uri.parse(uriString)
+        if (uri.scheme == "file") {
+            val f = File(uri.path ?: "")
+            return f.exists() && f.isFile && f.canRead()
+        }
+        return runCatching {
+            val docOk = DocumentFile.fromSingleUri(context, uri)?.canRead()
+            if (docOk == true) return@runCatching true
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+    }
+
+    fun writeTextToTreeUri(treeUri: Uri, fileName: String, text: String, mimeType: String = "application/json"): Uri? {
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVDProject.dvdproject" }
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@runCatching null
+            rootDoc.findFile(safeName)?.delete()
+            val fileDoc = rootDoc.createFile(mimeType, safeName) ?: return@runCatching null
+            val ok = saveTextToUri(fileDoc.uri, text)
+            if (ok) fileDoc.uri else null
+        }.getOrNull()
+    }
+
+    fun listProjectFilesInTreeUri(treeUri: Uri): List<SafProjectDocFile> {
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@runCatching emptyList()
+            rootDoc.listFiles()
+                .filter { it.isFile && (it.name?.endsWith(".dvdproject", ignoreCase = true) == true) }
+                .sortedByDescending { it.lastModified() }
+                .map { doc ->
+                    SafProjectDocFile(
+                        name = doc.name ?: "project.dvdproject",
+                        uri = doc.uri,
+                        sizeBytes = doc.length(),
+                        lastModifiedMs = doc.lastModified()
+                    )
+                }
+        }.getOrDefault(emptyList())
+    }
+
+    fun deleteDocumentUri(uri: Uri): Boolean {
+        return runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.delete() == true
+        }.getOrDefault(false)
+    }
+
     fun exportFolderToTreeUri(sourceDir: File, treeUri: Uri): Int {
         val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return 0
         return copyDirRecursive(sourceDir, rootDoc)

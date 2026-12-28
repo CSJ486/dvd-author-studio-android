@@ -49,6 +49,7 @@ class VideoSettingsTabFragment : Fragment() {
         val spRateMode = view.findViewById<Spinner>(R.id.sp_vs_rate_mode)
         val cbTwoPass = view.findViewById<CheckBox>(R.id.cb_vs_twopass)
         val spScan = view.findViewById<Spinner>(R.id.sp_vs_scan_mode)
+        val tvInterlaceInfo = view.findViewById<TextView>(R.id.tv_vs_interlace_info)
         val cbDeint = view.findViewById<CheckBox>(R.id.cb_vs_deinterlace)
         val cbPulldown = view.findViewById<CheckBox>(R.id.cb_vs_pulldown)
         val cbPalSpeedup = view.findViewById<CheckBox>(R.id.cb_vs_pal_speedup)
@@ -100,6 +101,30 @@ class VideoSettingsTabFragment : Fragment() {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
+
+        fun updateInterlaceInfo() {
+            val scanCode = spScan.selectedItemPosition.coerceIn(0, 2)
+            val stdCode = if (spStd.selectedItemPosition == 1) 1 else 0
+            val titleFps = app.project.value.videoTitles.firstOrNull()?.fps
+                ?: if (stdCode == 1) 25.0 else 29.97
+            val desc = DvdCore.describeInterlaceFilter(stdCode, titleFps, scanCode, cbDeint.isChecked)
+            if (desc.isBlank()) {
+                tvInterlaceInfo.visibility = View.GONE
+            } else {
+                tvInterlaceInfo.visibility = View.VISIBLE
+                tvInterlaceInfo.text = desc
+            }
+        }
+
+        val interlaceListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                updateInterlaceInfo()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        spScan.onItemSelectedListener = interlaceListener
+        spStd.onItemSelectedListener = interlaceListener
+        cbDeint.setOnCheckedChangeListener { _, _ -> updateInterlaceInfo() }
 
         fun collectSettingsFromUi(base: VideoConversionSettings): VideoConversionSettings {
             val std = if (spStd.selectedItemPosition == 1) TvStandard.PAL else TvStandard.NTSC
@@ -204,6 +229,7 @@ class VideoSettingsTabFragment : Fragment() {
                     }
                 )
                 cbDeint.isChecked = d.deinterlace
+                updateInterlaceInfo()
                 cbPulldown.isChecked = d.pulldown23976
                 cbPalSpeedup.isChecked = d.palSpeedup4Pct
                 cbRemux.isChecked = d.preferRemux
