@@ -10,10 +10,18 @@ adb shell chmod 755 /data/local/tmp/dvdtools/lib*.so
 
 adb shell "/data/local/tmp/dvdtools/libffmpeg.so -version" | tr -d '\r' | grep -i "ffmpeg"
 ENCODERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -encoders" | tr -d '\r')"
-for enc in mpeg2video ac3 mp2 pcm_dvd flac png; do
+for enc in mpeg2video ac3 mp2 pcm_dvd dca flac mlp png; do
   echo "$ENCODERS" | grep -E "[[:space:]]${enc}[[:space:]]"
 done
-adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -muxers" | tr -d '\r' | grep -E "[[:space:]]dvd[[:space:]]"
+DEVICES="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -devices" | tr -d '\r')"
+echo "$DEVICES" | grep -E "[[:space:]]lavfi([[:space:]]|$)"
+MUXERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -muxers" | tr -d '\r')"
+echo "$MUXERS" | grep -E "[[:space:]]dvd([[:space:]]|$)"
+echo "$MUXERS" | grep -E "[[:space:]]mlp([[:space:]]|$)"
+FILTERS="$(adb shell "/data/local/tmp/dvdtools/libffmpeg.so -hide_banner -filters" | tr -d '\r')"
+for flt in scale bwdif tinterlace setfield aresample surround; do
+  echo "$FILTERS" | grep -E "[[:space:]]${flt}[[:space:]]"
+done
 adb shell "/data/local/tmp/dvdtools/libffprobe.so -version" | tr -d '\r' | grep -i "ffprobe"
 adb shell "/data/local/tmp/dvdtools/libdvdauthor.so -h 2>&1 || true" | tr -d '\r' | grep -qi "dvdauthor"
 adb shell "/data/local/tmp/dvdtools/libspumux.so -h 2>&1 || true" | tr -d '\r' | grep -qi "spumux"
@@ -51,6 +59,17 @@ adb shell "/data/local/tmp/dvdtools/libmkisofs.so -dvd-video -V TEST_DVD -o /dat
 ISO_SIZE="$(adb shell "stat -c %s /data/local/tmp/dvdtest/test.iso" | tr -d '\r')"
 echo "Smoke-test DVD-Video ISO size: ${ISO_SIZE} bytes"
 test "${ISO_SIZE:-0}" -gt 32768
+
+echo "=== Verifying tinterlace=6, 5.1 surround upmix (AC-3 / DCA / MLP) on emulator ==="
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i testsrc=duration=0.2:size=720x480:rate=25 -vf scale=720:480,tinterlace=6,setfield=tff -c:v mpeg2video -b:v 2000k -pix_fmt yuv420p -f mpeg2video /data/local/tmp/dvdtest/tff_test.m2v"
+adb shell "test -s /data/local/tmp/dvdtest/tff_test.m2v"
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=48000 -t 0.2 -af surround=chl_out=5.1 -c:a ac3 -b:a 384k -ar 48000 -ac 6 -f ac3 /data/local/tmp/dvdtest/ac3_51.ac3"
+adb shell "test -s /data/local/tmp/dvdtest/ac3_51.ac3"
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=48000 -t 0.2 -af surround=chl_out=5.1 -c:a dca -strict -2 -b:a 768k -ar 48000 -ac 6 -f dts /data/local/tmp/dvdtest/dca_51.dts"
+adb shell "test -s /data/local/tmp/dvdtest/dca_51.dts"
+adb shell "/data/local/tmp/dvdtools/libffmpeg.so -y -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=96000 -t 0.2 -af 'surround=chl_out=5.1,aresample=96000,aformat=sample_fmts=s32p:channel_layouts=5.1(back)' -c:a mlp -strict -2 -sample_fmt s32p -ar 96000 -max_interval 6 -bits_per_raw_sample 24 -f mlp /data/local/tmp/dvdtest/test.mlp"
+adb shell "test -s /data/local/tmp/dvdtest/test.mlp"
+
 adb shell "rm -rf /data/local/tmp/dvdtest"
-echo "=== All 6 native CLI tools + end-to-end DVD-Video ISO build passed on Android API 30 ==="
+echo "=== All 6 native CLI tools + end-to-end DVD-Video ISO, tinterlace=6, AC-3/DCA/MLP 5.1 surround passed on Android API 30 ==="
 

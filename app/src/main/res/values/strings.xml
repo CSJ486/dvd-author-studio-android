@@ -83,6 +83,9 @@
     <!-- Notices -->
     <string name="vs_lpcm_fixed_info_stereo">Fixed 16-bit 48 kHz LPCM stereo (1536 kbps uncompressed)</string>
     <string name="vs_lpcm_fixed_info_mono">Fixed 16-bit 48 kHz LPCM mono (768 kbps uncompressed)</string>
+    <string name="vs_dca_info">DCA / DTS uses FFmpeg\'s experimental encoder (-strict -2); 768 or 1536 kbps recommended for DVD-Video.</string>
+    <string name="vs_surround_upmix_info">5.1 upmix enabled: -af \"surround=chl_out=5.1\" for mono/stereo sources.</string>
+    <string name="dvda_mlp_surround_upmix_info">5.1 upmix: -af \"surround=chl_out=5.1\" for mono/stereo sources</string>
     <string name="dvda_mlp_downmix_label">Pack Stereo 2.0 MLP companion group alongside surround tracks</string>
     <string name="dvda_mlp_fallback_label">Auto-apply quantization / rate fallback to stay &lt;= 9.6 Mbps</string>
     <string name="dvda_universal_notice">DVD-Audio requires a DVD-Audio or universal player; enable Hybrid mode to also generate a playable VIDEO_TS zone for standard DVD-Video players.</string>

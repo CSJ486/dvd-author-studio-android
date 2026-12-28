@@ -151,6 +151,51 @@ int main() {
     assert(has51Back);
     assert(hasPreprocess);
 
+    // 4b. Surround 5.1 upmix from mono/stereo on AC-3, DCA/DTS, and MLP
+    TranscodePresetInput ac3Upmix;
+    ac3Upmix.inputPath = "/tmp/stereo.mp4";
+    ac3Upmix.outputPath = "/tmp/ac3_51.mpg";
+    ac3Upmix.audioCodec = VideoAudioCodec::AC3;
+    ac3Upmix.audioKbps = 384;
+    ac3Upmix.audioChannels = 6;
+    ac3Upmix.sourceAudioChannels = 2;
+    const auto ac3UpmixArgs = buildVideoTranscodeArgs(ac3Upmix);
+    assert(containsPair(ac3UpmixArgs, "-af", "surround=chl_out=5.1"));
+    assert(containsPair(ac3UpmixArgs, "-c:a", "ac3"));
+    assert(containsPair(ac3UpmixArgs, "-ac", "6"));
+
+    TranscodePresetInput dcaUpmix;
+    dcaUpmix.inputPath = "/tmp/mono.mp4";
+    dcaUpmix.outputPath = "/tmp/dca_51.mpg";
+    dcaUpmix.audioCodec = VideoAudioCodec::DCA;
+    dcaUpmix.audioKbps = 768;
+    dcaUpmix.audioChannels = 6;
+    dcaUpmix.sourceAudioChannels = 1;
+    const auto dcaUpmixArgs = buildVideoTranscodeArgs(dcaUpmix);
+    assert(containsPair(dcaUpmixArgs, "-c:a", "dca"));
+    assert(containsPair(dcaUpmixArgs, "-strict", "-2"));
+    assert(containsPair(dcaUpmixArgs, "-b:a", "768k"));
+    assert(containsPair(dcaUpmixArgs, "-af", "surround=chl_out=5.1"));
+
+    // Native 5.1 source should NOT apply surround upmix filter
+    TranscodePresetInput ac3Native51 = ac3Upmix;
+    ac3Native51.sourceAudioChannels = 6;
+    const auto ac3Native51Args = buildVideoTranscodeArgs(ac3Native51);
+    assert(!containsPair(ac3Native51Args, "-af", "surround=chl_out=5.1"));
+
+    bool mlpHasSurround = false;
+    for (const auto& a : mlpArgs) {
+        if (a.find("surround=chl_out=5.1") != std::string::npos) mlpHasSurround = true;
+    }
+    assert(mlpHasSurround);
+
+    const auto mlpNative51Args = buildDvdaMlpEncodeArgs("/tmp/in51.flac", "/tmp/out51.mlp", 96000, 24, 6, 6, false, 6);
+    bool mlpNativeHasSurround = false;
+    for (const auto& a : mlpNative51Args) {
+        if (a.find("surround=chl_out=5.1") != std::string::npos) mlpNativeHasSurround = true;
+    }
+    assert(!mlpNativeHasSurround);
+
     // 5. XML escaping & dvdauthor / spumux generation
     DvdAuthorXmlInput xmlIn;
     xmlIn.destDir = "/tmp/out&dir";
@@ -161,6 +206,11 @@ int main() {
     assert(dvdXml.find("out&amp;dir") != std::string::npos);
     assert(dvdXml.find("<button name=\"b1\">jump title 1;</button>") != std::string::npos);
     assert(dvdXml.find("<subpicture lang=\"es\"/>") != std::string::npos);
+
+    DvdAuthorXmlInput dtsXmlIn = xmlIn;
+    dtsXmlIn.audioCodec = VideoAudioCodec::DCA;
+    const auto dtsXml = generateDvdAuthorXml(dtsXmlIn);
+    assert(dtsXml.find("<audio format=\"dts\" lang=\"en\"/>") != std::string::npos);
 
     const auto spuXml = generateMenuSpumuxXml(TvStandard::NTSC, "/tmp/hi.png", "/tmp/sel.png", xmlIn.menuButtons);
     assert(spuXml.find("<subpictures format=\"NTSC\">") != std::string::npos);

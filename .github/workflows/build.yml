@@ -76,7 +76,7 @@ jobs:
           path: |
             app/src/main/jniLibs
             THIRD_PARTY_LICENSES
-          key: native-pie-v3-${{ hashFiles('native/versions.conf', 'native/versions.env', 'native/build.sh', 'native/patches/**', 'native/mkisofs_cmake/**') }}
+          key: native-pie-v4-${{ hashFiles('native/versions.conf', 'native/versions.env', 'native/build.sh', 'native/patches/**', 'native/mkisofs_cmake/**') }}
 
       - name: Cross-compile FFmpeg, dvdauthor, dvda-author, and mkisofs
         run: |
@@ -145,7 +145,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           disable-animations: true
           script: bash native/smoke_test_emulator.sh
 

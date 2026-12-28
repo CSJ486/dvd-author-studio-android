@@ -236,22 +236,30 @@ class AuthoringPipeline(
                     val titleBitrate = if (title.settings.autoFitBitrate) capEst.recommendedVideoKbps else title.settings.videoBitrateKbps
                     val scanModeCode = title.settings.scanModeCode()
                     val wantsFilter = (scanModeCode != 0) || title.settings.deinterlace
+                    val targetAudioCodecCode = title.settings.audioCodecCode()
+                    val targetAudioChannels = title.settings.audioChannelsInt()
+                    val srcAudioChannels = if (targetAudioChannels == 6 && (targetAudioCodecCode == 0 || targetAudioCodecCode == 3)) {
+                        toolRunner.probeMediaFile(srcFile).audioChannels.takeIf { it > 0 } ?: 2
+                    } else {
+                        2
+                    }
                     val args = DvdCore.buildVideoTranscodeArgs(
                         inputPath = srcFile.absolutePath,
                         outputPath = mpgOut.absolutePath,
                         tvStdCode = tvStdCode,
                         aspectCode = title.settings.aspectCode(),
                         videoKbps = titleBitrate,
-                        audioCodecCode = title.settings.audioCodecCode(),
+                        audioCodecCode = targetAudioCodecCode,
                         audioKbps = title.settings.effectiveAudioBitrateKbps(),
-                        audioChannels = title.settings.audioChannelsInt(),
+                        audioChannels = targetAudioChannels,
                         pulldown23976 = title.settings.pulldown23976,
                         palSpeedup4Pct = title.settings.palSpeedup4Pct,
-                        remuxCopy = title.remuxEnabled && title.remuxCompatible && !wantsFilter,
+                        remuxCopy = title.remuxEnabled && title.remuxCompatible && !wantsFilter && targetAudioCodecCode != 3,
                         chaptersCsv = forceKeysCsv,
                         sourceFps = title.fps,
                         scanModeCode = scanModeCode,
-                        deinterlace = title.settings.deinterlace
+                        deinterlace = title.settings.deinterlace,
+                        sourceAudioChannels = srcAudioChannels
                     )
                     emit(basePct, "Encoding Title $titleNum/${initialProject.videoTitles.size}", title.fileName, logLine = "ffmpeg ${args.joinToString(" ")}", force = true)
                     val res = toolRunner.runFfmpegWithProgress(args, title.durationMs.coerceAtLeast(1000L), tvStd) { subPct, status ->
@@ -478,8 +486,13 @@ class AuthoringPipeline(
                             var chosenBits = track.bitDepth
                             var chosenCh = track.channels
                             var chosenLossy = false
+                            val srcAudioCh = if (chosenCh == 6) {
+                                toolRunner.probeMediaFile(src).audioChannels.takeIf { it > 0 } ?: 2
+                            } else {
+                                2
+                            }
                             var lastRes = toolRunner.runFfmpegWithProgress(
-                                DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, chosenSr, chosenBits, chosenCh, 6, false),
+                                DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, chosenSr, chosenBits, chosenCh, 6, false, srcAudioCh),
                                 track.durationMs.coerceAtLeast(1000L),
                                 tvStd
                             ) { subPct, _ ->
@@ -522,7 +535,7 @@ class AuthoringPipeline(
                                     currentCoroutineContext().ensureActive()
                                     emit(78, "MLP >9.6 Mbps — trying ${step.desc}", track.fileName, force = true)
                                     lastRes = toolRunner.runFfmpegWithProgress(
-                                        DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, step.sr, step.bits, step.ch, 6, step.lossy),
+                                        DvdCore.buildDvdaMlpArgs(src.absolutePath, mlpOut.absolutePath, step.sr, step.bits, step.ch, 6, step.lossy, srcAudioCh),
                                         track.durationMs.coerceAtLeast(1000L),
                                         tvStd
                                     ) { _, _ -> }
@@ -596,7 +609,7 @@ class AuthoringPipeline(
                         if (!completedSteps.contains(dmKey) || !dmOut.exists()) {
                             emit(80, "Packing Stereo 2.0 MLP companion (G$downmixGroup T${dmIdx + 1})", track.fileName, force = true)
                             val dmRes = toolRunner.runFfmpegWithProgress(
-                                DvdCore.buildDvdaMlpArgs(src.absolutePath, dmOut.absolutePath, track.sampleRateHz, track.bitDepth, 2, 6, false),
+                                DvdCore.buildDvdaMlpArgs(src.absolutePath, dmOut.absolutePath, track.sampleRateHz, track.bitDepth, 2, 6, false, 2),
                                 track.durationMs.coerceAtLeast(1000L),
                                 tvStd
                             ) { _, _ -> }

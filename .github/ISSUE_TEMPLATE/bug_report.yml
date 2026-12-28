@@ -1,0 +1,108 @@
+name: Bug Report
+description: Report a bug, crash, lag, or unexpected behavior in DVD Video/Audio Author.
+title: "[Bug]: "
+labels:
+  - bug
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please fill in as many details as you can so we can reproduce and fix it quickly.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      description: Which part of the app has the problem?
+      options:
+        - DVD-Video Author (Titles / Menu / Settings / Build)
+        - DVD-Audio Author (Groups / Tracks / LPCM / MLP / Hybrid)
+        - Chapters & Timeline
+        - Subtitles (SRT / ASS / spumux)
+        - Photo Slideshow
+        - Media Converter
+        - Project Management / SAF Directory / Reset
+        - UI / Navigation / Performance / Lag
+        - Settings / Licenses / About
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Describe the Bug
+      description: Clearly describe what went wrong and what you expected to happen.
+      placeholder: When I tap ..., the app freezes / crashes / produces ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: List the exact steps needed to trigger the bug.
+      value: |
+        1. Open DVD Video/Audio Author
+        2. Go to '...'
+        3. Select / configure '...'
+        4. Tap '...'
+        5. Observe the issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: abi
+    attributes:
+      label: Device CPU Architecture (ABI)
+      options:
+        - arm64-v8a
+        - armeabi-v7a
+        - x86_64
+        - Unknown
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Shown in Settings / About (e.g. 1.0.0)
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: device_info
+    attributes:
+      label: Device & Android Version
+      description: Device model, Android OS version, and RAM if relevant.
+      placeholder: e.g. Redmi Note 12, Android 13, 6 GB RAM
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Screenshots
+      description: Paste any relevant log output (or drag-and-drop screenshots below).
+      render: text
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: I searched existing issues to make sure this hasn't been reported already.
+          required: true
+        - label: I attached or pasted logs/screenshots if available (no personal secrets or private paths).
+          required: false

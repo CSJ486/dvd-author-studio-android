@@ -55,6 +55,8 @@ data class ProbeResult(
         if (!videoCodec.equals("mpeg2video", ignoreCase = true)) return false
         val audioOk = audioCodec.equals("ac3", ignoreCase = true) ||
             audioCodec.equals("mp2", ignoreCase = true) ||
+            audioCodec.equals("dts", ignoreCase = true) ||
+            audioCodec.equals("dca", ignoreCase = true) ||
             audioCodec.startsWith("pcm_dvd", ignoreCase = true)
         if (!audioOk || audioSampleRateHz != 48000) return false
         return if (standard == TvStandard.NTSC) {

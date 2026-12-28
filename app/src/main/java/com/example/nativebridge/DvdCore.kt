@@ -182,21 +182,22 @@ object DvdCore {
         chaptersCsv: String,
         sourceFps: Double = 29.97,
         scanModeCode: Int = 0,
-        deinterlace: Boolean = false
+        deinterlace: Boolean = false,
+        sourceAudioChannels: Int = 2
     ): List<String> {
         if (nativeAvailable) {
             return nativeBuildVideoTranscodeArgs(
                 inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
                 audioCodecCode, audioKbps, audioChannels, pulldown23976,
                 palSpeedup4Pct, remuxCopy, chaptersCsv,
-                sourceFps, scanModeCode, deinterlace
+                sourceFps, scanModeCode, deinterlace, sourceAudioChannels
             ).toList()
         }
         return jvmBuildVideoTranscodeArgs(
             inputPath, outputPath, tvStdCode, aspectCode, videoKbps,
             audioCodecCode, audioKbps, audioChannels, pulldown23976,
             palSpeedup4Pct, remuxCopy, chaptersCsv,
-            sourceFps, scanModeCode, deinterlace
+            sourceFps, scanModeCode, deinterlace, sourceAudioChannels
         )
     }
 
@@ -257,12 +258,13 @@ object DvdCore {
         bitsPerSample: Int,
         channels: Int,
         restartIntervalFrames: Int = 6,
-        lossyFallback: Boolean = false
+        lossyFallback: Boolean = false,
+        sourceChannels: Int = 2
     ): List<String> {
         if (nativeAvailable) {
             return nativeBuildDvdaMlpArgs(
                 inputPath, outputMlpPath, sampleRateHz, bitsPerSample,
-                channels, restartIntervalFrames, lossyFallback
+                channels, restartIntervalFrames, lossyFallback, sourceChannels
             ).toList()
         }
         val sr = if (sampleRateHz > 0) sampleRateHz else 96000
@@ -278,7 +280,11 @@ object DvdCore {
             else -> "5.1(back)"
         }
         val sfmt = if (bits == 16) "s16p" else "s32p"
+        val useSurroundUpmix = (ch == 6 && sourceChannels in 1..2)
         val af = buildString {
+            if (useSurroundUpmix) {
+                append("surround=chl_out=5.1,")
+            }
             if (lossyFallback) {
                 val lpHz = if (sr >= 88200) 28000 else 18500
                 append("highpass=f=18,lowpass=f=").append(lpHz).append(',')
@@ -572,7 +578,10 @@ object DvdCore {
         if (videoKbps > 9800) errors.add("Video bitrate exceeds DVD-Video maximum of 9800 kbps.")
         if (videoKbps + effectiveAudioKbps > 10080) errors.add("Combined video + audio bitrate exceeds DVD-Video 10.08 Mbps mux limit.")
         if (audioCodecCode == 2 && audioChannels > 2) {
-            warnings.add("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3.")
+            warnings.add("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3 or DCA/DTS.")
+        }
+        if (audioCodecCode == 3) {
+            warnings.add("DCA/DTS uses FFmpeg's experimental encoder (-strict -2); 768 or 1536 kbps recommended and some players expect AC-3 as primary audio.")
         }
         return buildString {
             appendLine(if (errors.isEmpty()) "OK" else "ERR")
@@ -659,7 +668,8 @@ object DvdCore {
         chaptersCsv: String,
         sourceFps: Double,
         scanModeCode: Int,
-        deinterlace: Boolean
+        deinterlace: Boolean,
+        sourceAudioChannels: Int
     ): List<String> {
         if (remuxCopy) return listOf("-y", "-i", inputPath, "-c", "copy", "-f", "dvd", outputPath)
         val isPal = tvStdCode == 1
@@ -701,14 +711,24 @@ object DvdCore {
 
         if (isPal && palSpeedup4Pct) vf.append(",setpts=PTS/1.0427083")
         args.addAll(listOf("-vf", vf.toString()))
+        val useSurroundUpmix = (audioCodecCode == 0 || audioCodecCode == 3) &&
+            ch == 6 && sourceAudioChannels in 1..2
+        val afParts = mutableListOf<String>()
+        if (isPal && palSpeedup4Pct) afParts.add("atempo=1.0427083")
+        if (useSurroundUpmix) afParts.add("surround=chl_out=5.1")
+        if (isPal && palSpeedup4Pct) afParts.add("aresample=48000")
+        if (afParts.isNotEmpty()) {
+            args.addAll(listOf("-af", afParts.joinToString(",")))
+        }
         if (isPal && palSpeedup4Pct) {
-            args.addAll(listOf("-r", "25", "-af", "atempo=1.0427083,aresample=48000"))
+            args.addAll(listOf("-r", "25"))
         } else if (!isPal && pulldown23976 && !useInterlace) {
             args.addAll(listOf("-r", "24000/1001"))
         }
         when (audioCodecCode) {
             1 -> args.addAll(listOf("-c:a", "mp2", "-b:a", "${audioKbps.coerceIn(128, 384)}k", "-ar", "48000", "-ac", min(ch, 2).toString()))
             2 -> args.addAll(listOf("-c:a", "pcm_dvd", "-sample_fmt", "s16", "-ar", "48000", "-ac", min(ch, 2).toString()))
+            3 -> args.addAll(listOf("-c:a", "dca", "-strict", "-2", "-b:a", "${audioKbps.coerceIn(384, 1536)}k", "-ar", "48000", "-ac", ch.toString()))
             else -> args.addAll(listOf("-c:a", "ac3", "-b:a", "${audioKbps.coerceIn(128, 448)}k", "-ar", "48000", "-ac", ch.toString()))
         }
         if (chaptersCsv.isNotBlank()) args.addAll(listOf("-force_key_frames", chaptersCsv))
@@ -730,6 +750,7 @@ object DvdCore {
         val audFmt = when (audioCodecCode) {
             1 -> "mp2"
             2 -> "pcm"
+            3 -> "dts"
             else -> "ac3"
         }
         return buildString {
@@ -866,7 +887,8 @@ object DvdCore {
         chaptersCsv: String,
         sourceFps: Double,
         scanModeCode: Int,
-        deinterlace: Boolean
+        deinterlace: Boolean,
+        sourceAudioChannels: Int
     ): Array<String>
 
     private external fun nativeBuildDvdaWavArgs(
@@ -884,7 +906,8 @@ object DvdCore {
         bitsPerSample: Int,
         channels: Int,
         restartIntervalFrames: Int,
-        lossyFallback: Boolean
+        lossyFallback: Boolean,
+        sourceChannels: Int
     ): Array<String>
 
     private external fun nativeBuildStandaloneConvertArgs(

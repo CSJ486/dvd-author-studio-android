@@ -34,9 +34,10 @@ enum class DiscCapacityPreset(val coreCode: Int, val label: String, val sizeByte
 }
 
 enum class VideoAudioCodecOption(val code: Int, val label: String) {
-    AC3(0, "AC-3"),
-    MP2(1, "MP2"),
-    LPCM(2, "LPCM")
+    AC3(0, "AC-3 (Dolby Digital)"),
+    MP2(1, "MP2 (MPEG Layer II)"),
+    LPCM(2, "LPCM 16-bit (48 kHz)"),
+    DCA(3, "DCA / DTS (Experimental)")
 }
 
 enum class DvdaAudioCodecOption(val code: Int, val label: String) {
@@ -97,6 +98,7 @@ data class VideoConversionSettings(
 ) {
     fun aspectCode(): Int = if (aspectRatio.startsWith("4:3")) 1 else 0
     fun audioCodecCode(): Int = when {
+        audioCodec.contains("DCA", ignoreCase = true) || audioCodec.contains("DTS", ignoreCase = true) -> 3
         audioCodec.contains("MP2", ignoreCase = true) -> 1
         audioCodec.contains("LPCM", ignoreCase = true) -> 2
         else -> 0

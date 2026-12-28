@@ -46,6 +46,7 @@ std::string codecStr(VideoAudioCodec codec) {
         case VideoAudioCodec::AC3: return "ac3";
         case VideoAudioCodec::MP2: return "mp2";
         case VideoAudioCodec::LPCM: return "pcm";
+        case VideoAudioCodec::DCA: return "dts";
     }
     return "ac3";
 }

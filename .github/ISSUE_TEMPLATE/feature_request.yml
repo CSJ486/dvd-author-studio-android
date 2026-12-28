@@ -1,0 +1,59 @@
+name: Feature Request
+description: Suggest a new feature, codec option, workflow improvement, or enhancement.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make DVD Video/Audio Author better? Share the problem you want to solve and how you'd like it to work.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Feature Category
+      options:
+        - DVD-Video Authoring & Menus
+        - DVD-Audio Authoring (LPCM / MLP / Groups)
+        - Video Processing / Filters / Interlacing
+        - Chapters & Timeline
+        - Subtitles (SRT / ASS / Styling)
+        - Photo Slideshow
+        - Media Converter
+        - Project Management & SAF
+        - UI / UX / Accessibility
+        - Native Tools & Performance
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What limitation or pain point does this feature solve?
+      placeholder: Currently, when trying to ..., I have to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior, controls, or settings you envision.
+      placeholder: Add a setting / button / option that ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative tools/flags (e.g., FFmpeg options) you've thought about?
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional Context or References
+      description: Links to specs, mockups, or screenshots if applicable.

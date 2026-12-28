@@ -80,11 +80,35 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     args.push_back("-vf");
     args.push_back(vf.str());
 
+    const bool useSurroundUpmix =
+        (input.audioCodec == VideoAudioCodec::AC3 || input.audioCodec == VideoAudioCodec::DCA) &&
+        ch == 6 &&
+        input.sourceAudioChannels > 0 &&
+        input.sourceAudioChannels <= 2;
+
+    std::vector<std::string> afParts;
+    if (isPal && input.palSpeedup4Pct) {
+        afParts.push_back("atempo=1.0427083");
+    }
+    if (useSurroundUpmix) {
+        afParts.push_back("surround=chl_out=5.1");
+    }
+    if (isPal && input.palSpeedup4Pct) {
+        afParts.push_back("aresample=48000");
+    }
+    if (!afParts.empty()) {
+        std::ostringstream af;
+        for (size_t i = 0; i < afParts.size(); ++i) {
+            if (i > 0) af << ",";
+            af << afParts[i];
+        }
+        args.push_back("-af");
+        args.push_back(af.str());
+    }
+
     if (isPal && input.palSpeedup4Pct) {
         args.push_back("-r");
         args.push_back("25");
-        args.push_back("-af");
-        args.push_back("atempo=1.0427083,aresample=48000");
     } else if (!isPal && input.pulldown23976 && !useInterlace) {
         args.push_back("-r");
         args.push_back("24000/1001");
@@ -125,6 +149,20 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
             args.push_back("-ac");
             args.push_back(std::to_string(std::min(ch, 2)));
             break;
+        case VideoAudioCodec::DCA: {
+            const int aKbps = std::clamp(input.audioKbps, 384, 1536);
+            args.push_back("-c:a");
+            args.push_back("dca");
+            args.push_back("-strict");
+            args.push_back("-2");
+            args.push_back("-b:a");
+            args.push_back(std::to_string(aKbps) + "k");
+            args.push_back("-ar");
+            args.push_back("48000");
+            args.push_back("-ac");
+            args.push_back(std::to_string(ch));
+            break;
+        }
     }
 
     if (!input.chaptersCommaSeparated.empty()) {
@@ -183,7 +221,8 @@ std::vector<std::string> buildDvdaMlpEncodeArgs(
     int targetBitsPerSample,
     int channels,
     int restartIntervalFrames,
-    bool lossyPreprocessFallback
+    bool lossyPreprocessFallback,
+    int sourceChannels
 ) {
     const int sr = (targetSampleRateHz > 0) ? targetSampleRateHz : 96000;
     const int bits = (targetBitsPerSample == 16 || targetBitsPerSample == 20) ? targetBitsPerSample : 24;
@@ -192,8 +231,12 @@ std::vector<std::string> buildDvdaMlpEncodeArgs(
     const int interval = std::clamp(restartIntervalFrames, 6, 128);
     const std::string layout = mlpChannelLayoutForCount(ch);
     const std::string sfmt = (bits == 16) ? "s16p" : "s32p";
+    const bool useSurroundUpmix = (ch == 6 && sourceChannels > 0 && sourceChannels <= 2);
 
     std::ostringstream af;
+    if (useSurroundUpmix) {
+        af << "surround=chl_out=5.1,";
+    }
     if (lossyPreprocessFallback) {
         // Gentle high-band rolloff & dynamic conditioning reduces lossless entropy to fit 9.6 Mbps ceiling
         const int lpHz = (sr >= 88200) ? 28000 : 18500;

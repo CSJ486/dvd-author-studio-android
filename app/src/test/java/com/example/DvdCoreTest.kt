@@ -237,4 +237,72 @@ class DvdCoreTest {
         assertTrue(DvdCore.describeInterlaceFilter(0, 29.97, 2, false).contains("tinterlace=6"))
         assertEquals("", DvdCore.describeInterlaceFilter(0, 29.97, 0, false))
     }
+
+    @Test
+    fun `dvd video ac3 dca and dvd audio mlp use surround chl_out 5_1 for mono or stereo upmix`() {
+        val ac3Upmix = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/stereo.mp4", "/tmp/ac3_51.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 384, audioChannels = 6,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceAudioChannels = 2
+        )
+        assertTrue(ac3Upmix.contains("-af") && ac3Upmix[ac3Upmix.indexOf("-af") + 1] == "surround=chl_out=5.1")
+        assertTrue(ac3Upmix.contains("-ac") && ac3Upmix[ac3Upmix.indexOf("-ac") + 1] == "6")
+
+        val dcaUpmix = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/mono.mp4", "/tmp/dca_51.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 3, audioKbps = 768, audioChannels = 6,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceAudioChannels = 1
+        )
+        assertTrue(dcaUpmix.contains("-c:a") && dcaUpmix[dcaUpmix.indexOf("-c:a") + 1] == "dca")
+        assertTrue(dcaUpmix.contains("-strict") && dcaUpmix[dcaUpmix.indexOf("-strict") + 1] == "-2")
+        assertTrue(dcaUpmix.contains("-b:a") && dcaUpmix[dcaUpmix.indexOf("-b:a") + 1] == "768k")
+        assertTrue(dcaUpmix.contains("-af") && dcaUpmix[dcaUpmix.indexOf("-af") + 1] == "surround=chl_out=5.1")
+
+        val ac3Native51 = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/51.mp4", "/tmp/ac3_native.mpg",
+            tvStdCode = 0, aspectCode = 0, videoKbps = 5000,
+            audioCodecCode = 0, audioKbps = 384, audioChannels = 6,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = false,
+            chaptersCsv = "", sourceAudioChannels = 6
+        )
+        assertFalse(ac3Native51.any { it.contains("surround=chl_out=5.1") })
+
+        val mlpUpmix = DvdCore.buildDvdaMlpArgs(
+            "/tmp/stereo.flac", "/tmp/out51.mlp",
+            sampleRateHz = 96000, bitsPerSample = 24, channels = 6,
+            restartIntervalFrames = 6, lossyFallback = false, sourceChannels = 2
+        )
+        assertTrue(mlpUpmix.any { it.contains("surround=chl_out=5.1") })
+
+        val mlpNative51 = DvdCore.buildDvdaMlpArgs(
+            "/tmp/51.flac", "/tmp/out51_native.mlp",
+            sampleRateHz = 96000, bitsPerSample = 24, channels = 6,
+            restartIntervalFrames = 6, lossyFallback = false, sourceChannels = 6
+        )
+        assertFalse(mlpNative51.any { it.contains("surround=chl_out=5.1") })
+
+        val dtsXml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 3,
+            menuMpgPath = "",
+            titles = listOf(XmlTitleInput("/tmp/dca_51.mpg", "00:00:00.000")),
+            buttons = emptyList()
+        )
+        assertTrue(dtsXml.contains("<audio format=\"dts\" lang=\"en\"/>"))
+
+        val dcaCompliance = DvdCore.checkVideoCompliance(
+            tvStdCode = 0, width = 720, height = 480, fps = 29.97,
+            videoKbps = 5000, audioCodecCode = 3, audioSampleRateHz = 48000,
+            audioKbps = 768, audioChannels = 6, titleCount = 1,
+            audioTrackCount = 1, subtitleTrackCount = 0
+        )
+        assertTrue(dcaCompliance.valid)
+        assertTrue(dcaCompliance.warnings.any { it.contains("DCA/DTS") })
+    }
 }

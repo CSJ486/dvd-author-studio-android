@@ -9,7 +9,7 @@ namespace dvdcore {
 enum class TvStandard { NTSC = 0, PAL = 1 };
 enum class AspectRatio { RATIO_16_9 = 0, RATIO_4_3 = 1 };
 enum class DiscCapacity { DVD_5 = 0, DVD_9 = 1, CUSTOM = 2 };
-enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2 };
+enum class VideoAudioCodec { AC3 = 0, MP2 = 1, LPCM = 2, DCA = 3 };
 enum class DvdaAudioCodec { LPCM = 0, MLP = 1 };
 enum class ScanMode { PROGRESSIVE = 0, INTERLACED_TFF = 1, INTERLACED_BFF = 2 };
 
@@ -69,6 +69,7 @@ struct TranscodePresetInput {
     VideoAudioCodec audioCodec = VideoAudioCodec::AC3;
     int audioKbps = 224;
     int audioChannels = 2;
+    int sourceAudioChannels = 2;
     double sourceFps = 29.97;
     ScanMode scanMode = ScanMode::PROGRESSIVE;
     bool deinterlace = false;
@@ -151,7 +152,8 @@ std::vector<std::string> buildDvdaMlpEncodeArgs(
     int targetBitsPerSample,
     int channels,
     int restartIntervalFrames = 6,
-    bool lossyPreprocessFallback = false
+    bool lossyPreprocessFallback = false,
+    int sourceChannels = 2
 );
 std::vector<std::string> buildStandaloneConvertArgs(
     const std::string& presetId,

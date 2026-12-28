@@ -58,6 +58,7 @@ class VideoSettingsTabFragment : Fragment() {
         val spAudCh = view.findViewById<Spinner>(R.id.sp_vs_audio_channels)
         val spAudKbps = view.findViewById<Spinner>(R.id.sp_vs_audio_kbps)
         val tvLpcmInfo = view.findViewById<TextView>(R.id.tv_vs_lpcm_info)
+        val tvAudHint = view.findViewById<TextView>(R.id.tv_vs_audio_hint)
         val cbAudNorm = view.findViewById<CheckBox>(R.id.cb_vs_audio_norm)
 
         UiHelpers.bindStringListSpinner(spCap, DiscCapacityPreset.values().map { it.label })
@@ -68,20 +69,51 @@ class VideoSettingsTabFragment : Fragment() {
         UiHelpers.bindSpinner(spScan, R.array.scan_modes)
         UiHelpers.bindStringListSpinner(spAudCodec, VideoAudioCodecOption.values().map { it.label })
         UiHelpers.bindSpinner(spAudCh, R.array.audio_channel_layouts)
-        val aKbpsList = listOf(192, 224, 256, 384, 448)
-        UiHelpers.bindStringListSpinner(spAudKbps, aKbpsList.map { "$it kbps" })
+        val stdAKbpsList = listOf(192, 224, 256, 384, 448)
+        val dcaKbpsList = listOf(768, 1536)
+        var currentAKbpsList = stdAKbpsList
+        var activeIsDca = false
+        UiHelpers.bindStringListSpinner(spAudKbps, stdAKbpsList.map { "$it kbps" })
 
-        fun updateAudioUiVisibility() {
-            val isLpcm = spAudCodec.selectedItemPosition == VideoAudioCodecOption.LPCM.ordinal
+        fun updateAudioUiVisibility(preferredKbps: Int? = null) {
+            val codec = VideoAudioCodecOption.values().getOrElse(spAudCodec.selectedItemPosition) { VideoAudioCodecOption.AC3 }
+            val isLpcm = codec == VideoAudioCodecOption.LPCM
+            val isDca = codec == VideoAudioCodecOption.DCA
             spAudKbps.visibility = if (isLpcm) View.GONE else View.VISIBLE
             tvLpcmInfo.visibility = if (isLpcm) View.VISIBLE else View.GONE
+
+            if (!isLpcm && isDca != activeIsDca) {
+                activeIsDca = isDca
+                currentAKbpsList = if (isDca) dcaKbpsList else stdAKbpsList
+                UiHelpers.bindStringListSpinner(spAudKbps, currentAKbpsList.map { "$it kbps" })
+                val target = preferredKbps ?: if (isDca) 768 else 224
+                val idx = currentAKbpsList.indexOf(target).takeIf { it >= 0 } ?: 0
+                spAudKbps.setSelection(idx)
+            } else if (!isLpcm && preferredKbps != null) {
+                val idx = currentAKbpsList.indexOf(preferredKbps)
+                if (idx >= 0) spAudKbps.setSelection(idx)
+            }
+
+            val chLabel = spAudCh.selectedItem?.toString().orEmpty()
+            val isSurround51 = chLabel.contains("5.1")
             if (isLpcm) {
-                val chLabel = spAudCh.selectedItem?.toString().orEmpty()
                 tvLpcmInfo.text = if (chLabel.contains("Mono")) {
                     getString(R.string.vs_lpcm_fixed_info_mono)
                 } else {
                     getString(R.string.vs_lpcm_fixed_info_stereo)
                 }
+            }
+
+            val hints = mutableListOf<String>()
+            if (isDca) hints.add(getString(R.string.vs_dca_info))
+            if ((codec == VideoAudioCodecOption.AC3 || isDca) && isSurround51) {
+                hints.add(getString(R.string.vs_surround_upmix_info))
+            }
+            if (hints.isEmpty()) {
+                tvAudHint.visibility = View.GONE
+            } else {
+                tvAudHint.visibility = View.VISIBLE
+                tvAudHint.text = hints.joinToString("\n")
             }
         }
 
@@ -134,7 +166,8 @@ class VideoSettingsTabFragment : Fragment() {
             val aKbps = if (aCodec == VideoAudioCodecOption.LPCM) {
                 if (chLayout.contains("Mono")) 768 else 1536
             } else {
-                aKbpsList.getOrElse(spAudKbps.selectedItemPosition) { 224 }
+                val fallback = if (aCodec == VideoAudioCodecOption.DCA) 768 else 224
+                currentAKbpsList.getOrElse(spAudKbps.selectedItemPosition) { fallback }
             }
             return base.copy(
                 standard = std,
@@ -241,9 +274,7 @@ class VideoSettingsTabFragment : Fragment() {
                         else -> 0
                     }
                 )
-                val kbpsIdx = aKbpsList.indexOf(d.audioBitrateKbps)
-                if (kbpsIdx >= 0) spAudKbps.setSelection(kbpsIdx)
-                updateAudioUiVisibility()
+                updateAudioUiVisibility(preferredKbps = d.audioBitrateKbps)
                 cbAudNorm.isChecked = d.audioNormalize
 
                 val totalSec = proj.videoTitles.sumOf { (it.durationMs / 1000.0).coerceAtLeast(0.0) }

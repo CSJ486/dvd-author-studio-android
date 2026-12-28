@@ -1,0 +1,58 @@
+name: CI / Native Build Error
+description: Report a GitHub Actions workflow failure, NDK cross-compile error, or emulator smoke test issue.
+title: "[CI]: "
+labels:
+  - ci
+  - native-build
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for failures in `.github/workflows/build.yml`, `native/build.sh`, `native/smoke_test_emulator.sh`, or APK packaging checks.
+
+  - type: dropdown
+    id: job
+    attributes:
+      label: Failing GitHub Actions Job
+      options:
+        - Build Native CLI PIE Binaries (build-native)
+        - Emulator Smoke Test for Native PIE Tools (smoke-test-native)
+        - Build Debug & Release APKs (build-apk)
+        - Local NDK / Gradle Build
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target_abi
+    attributes:
+      label: Affected ABI(s)
+      multiple: true
+      options:
+        - arm64-v8a
+        - armeabi-v7a
+        - x86_64
+        - All ABIs
+    validations:
+      required: true
+
+  - type: input
+    id: run_url
+    attributes:
+      label: GitHub Actions Run URL / Commit SHA
+      placeholder: https://github.com/CSJ486/.../actions/runs/...
+
+  - type: textarea
+    id: error_log
+    attributes:
+      label: Failure Log Snippet
+      description: Paste the exact failing step output.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Notes or Suspected Cause
+      description: Mention any recent patches, dependency versions, or configure flags involved.

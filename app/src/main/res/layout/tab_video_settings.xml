@@ -247,6 +247,15 @@
                     android:textSize="13sp"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/tv_vs_audio_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="6dp"
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <CheckBox
                     android:id="@+id/cb_vs_audio_norm"
                     android:layout_width="match_parent"

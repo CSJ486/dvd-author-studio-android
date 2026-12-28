@@ -55,6 +55,7 @@ dvdcore::DiscCapacity toDiscCap(jint code) {
 dvdcore::VideoAudioCodec toAudioCodec(jint code) {
     if (code == 1) return dvdcore::VideoAudioCodec::MP2;
     if (code == 2) return dvdcore::VideoAudioCodec::LPCM;
+    if (code == 3) return dvdcore::VideoAudioCodec::DCA;
     return dvdcore::VideoAudioCodec::AC3;
 }
 
@@ -224,7 +225,8 @@ Java_com_example_nativebridge_DvdCore_nativeBuildVideoTranscodeArgs(
     jstring chaptersCsv,
     jdouble sourceFps,
     jint scanModeCode,
-    jboolean deinterlace
+    jboolean deinterlace,
+    jint sourceAudioChannels
 ) {
     dvdcore::TranscodePresetInput in;
     in.inputPath = jstrToStd(env, inputPath);
@@ -235,6 +237,7 @@ Java_com_example_nativebridge_DvdCore_nativeBuildVideoTranscodeArgs(
     in.audioCodec = toAudioCodec(audioCodecCode);
     in.audioKbps = audioKbps;
     in.audioChannels = audioChannels;
+    in.sourceAudioChannels = sourceAudioChannels;
     in.sourceFps = static_cast<double>(sourceFps);
     in.scanMode = toScanMode(scanModeCode);
     in.deinterlace = (deinterlace == JNI_TRUE);
@@ -278,7 +281,8 @@ Java_com_example_nativebridge_DvdCore_nativeBuildDvdaMlpArgs(
     jint bitsPerSample,
     jint channels,
     jint restartIntervalFrames,
-    jboolean lossyFallback
+    jboolean lossyFallback,
+    jint sourceChannels
 ) {
     return vecToJStringArray(
         env,
@@ -289,7 +293,8 @@ Java_com_example_nativebridge_DvdCore_nativeBuildDvdaMlpArgs(
             bitsPerSample,
             channels,
             restartIntervalFrames,
-            lossyFallback == JNI_TRUE
+            lossyFallback == JNI_TRUE,
+            sourceChannels
         )
     );
 }

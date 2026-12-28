@@ -487,13 +487,16 @@ build_ffmpeg() {
             --enable-ffprobe \
             --disable-ffplay \
             --disable-doc \
-            --disable-avdevice \
+            --enable-avdevice \
+            --disable-indevs \
+            --disable-outdevs \
+            --enable-indev=lavfi \
             --extra-cflags="-I${sysroot}/include -fPIE -O2" \
             --extra-ldflags="-L${sysroot}/lib -pie ${PAGE_SIZE_LDFLAGS}"
 
-        # Verify required encoders and muxer were enabled by configure
+        # Verify required encoders, muxers, lavfi input device, and filters were enabled by configure
         local enc key
-        for enc in mpeg2video ac3 mp2 pcm_dvd flac mlp png; do
+        for enc in mpeg2video ac3 mp2 pcm_dvd dca flac mlp png; do
             key="CONFIG_$(echo "${enc}" | tr '[:lower:]' '[:upper:]')_ENCODER"
             if ! grep -q "^${key}=yes" ffbuild/config.mak; then
                 echo "ERROR: FFmpeg encoder '${enc}' (${key}) is NOT enabled!"
@@ -508,6 +511,22 @@ build_ffmpeg() {
             echo "ERROR: FFmpeg 'mlp' muxer (CONFIG_MLP_MUXER) is NOT enabled!"
             exit 1
         fi
+        if ! grep -q "^CONFIG_AVDEVICE=yes" ffbuild/config.mak; then
+            echo "ERROR: FFmpeg libavdevice (CONFIG_AVDEVICE) is NOT enabled!"
+            exit 1
+        fi
+        if ! grep -q "^CONFIG_LAVFI_INDEV=yes" ffbuild/config.mak; then
+            echo "ERROR: FFmpeg 'lavfi' input device (CONFIG_LAVFI_INDEV) is NOT enabled!"
+            exit 1
+        fi
+        local flt fkey
+        for flt in testsrc anullsrc scale pad setsar bwdif tinterlace setfield aresample aformat surround highpass lowpass; do
+            fkey="CONFIG_$(echo "${flt}" | tr '[:lower:]' '[:upper:]')_FILTER"
+            if ! grep -q "^${fkey}=yes" ffbuild/config.mak; then
+                echo "ERROR: FFmpeg filter '${flt}' (${fkey}) is NOT enabled!"
+                exit 1
+            fi
+        done
 
         make -j"${JOBS}" ffmpeg ffprobe
         cp -f ffmpeg "${jnilibs}/libffmpeg.so"

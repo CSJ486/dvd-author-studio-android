@@ -344,8 +344,9 @@ class DvdAudioFragment : Fragment() {
             btnDownsample.visibility = View.VISIBLE
         } else if (codec == DvdaAudioCodecOption.MLP) {
             val estMlp = String.format(Locale.US, "%.2f Mbps", (rep.bitrateBps * 0.62) / 1_000_000.0)
+            val upmixNote = if (ch == 6) "\n${getString(R.string.dvda_mlp_surround_upmix_info)}" else ""
             val warnNote = rep.warnings.firstOrNull()?.let { "\n$it" }.orEmpty()
-            tvRateStatus.text = "Compliant MLP: $rate Hz · $bits-bit · ${ch}ch (~$estMlp est. from $mbps PCM · ~5 ms restart blocks)$warnNote"
+            tvRateStatus.text = "Compliant MLP: $rate Hz · $bits-bit · ${ch}ch (~$estMlp est. from $mbps PCM · ~5 ms restart blocks)$upmixNote$warnNote"
             tvRateStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.md_success))
             btnDownsample.visibility = View.GONE
         } else {

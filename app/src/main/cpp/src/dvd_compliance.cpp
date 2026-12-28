@@ -73,7 +73,10 @@ ComplianceReport checkVideoCompliance(const VideoComplianceInput& input) {
     }
 
     if (input.audioCodec == VideoAudioCodec::LPCM && input.audioChannels > 2) {
-        report.warnings.push_back("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3.");
+        report.warnings.push_back("DVD-Video 16-bit LPCM uses stereo/mono (1536/768 kbps); 5.1 requires AC-3 or DCA/DTS.");
+    }
+    if (input.audioCodec == VideoAudioCodec::DCA) {
+        report.warnings.push_back("DCA/DTS uses FFmpeg's experimental encoder (-strict -2); 768 or 1536 kbps recommended and some players expect AC-3 as primary audio.");
     }
 
     return report;

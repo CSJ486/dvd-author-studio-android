@@ -1,0 +1,103 @@
+name: Build / Tool Error
+description: Report a DVD authoring, encoding, muxing, or ISO build failure (FFmpeg, dvdauthor, spumux, dvda-author, mkisofs).
+title: "[Error]: "
+labels:
+  - error
+  - authoring
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when a **DVD-Video**, **DVD-Audio**, **Hybrid**, **Media Converter**, or **ISO** build fails or exits with an error code.
+
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Failing Tool / Stage
+      options:
+        - libffmpeg.so (FFmpeg encode / filter / lavfi / interlacing)
+        - libffprobe.so (Media probing / inspection)
+        - libdvdauthor.so (VIDEO_TS authoring)
+        - libspumux.so (Subtitles / menu highlights)
+        - libdvda_author.so (AUDIO_TS authoring)
+        - libmkisofs.so (UDF / ISO image creation)
+        - SAF Export / File Copy
+        - Unknown / Multiple stages
+    validations:
+      required: true
+
+  - type: dropdown
+    id: disc_mode
+    attributes:
+      label: Disc / Output Mode
+      options:
+        - DVD-Video (VIDEO_TS / ISO)
+        - DVD-Audio (AUDIO_TS / ISO)
+        - DVD Hybrid (VIDEO_TS + AUDIO_TS)
+        - Disc Folder only
+        - Standalone Media Converter
+    validations:
+      required: true
+
+  - type: dropdown
+    id: codec_config
+    attributes:
+      label: Audio / Video Codec Settings
+      multiple: true
+      options:
+        - MPEG-2 (NTSC 720x480)
+        - MPEG-2 (PAL 720x576)
+        - Interlacing TFF (tinterlace interleave_top)
+        - Interlacing BFF (tinterlace interleave_bottom)
+        - Interlacing double-rate (tinterlace=6)
+        - AC-3 (Dolby Digital)
+        - MP2
+        - LPCM (16-bit 48 kHz)
+        - MLP (Meridian Lossless Packing)
+        - WAV / FLAC source audio
+    validations:
+      required: false
+
+  - type: input
+    id: exit_code
+    attributes:
+      label: Exit Code / Error Message Summary
+      placeholder: e.g. mkisofs failed (exit 255) or Unknown input format 'lavfi'
+    validations:
+      required: true
+
+  - type: textarea
+    id: full_log
+    attributes:
+      label: Full Tool Log & Verification Output
+      description: Use "Save Log (SAF)" in the Build tab and paste the relevant output here.
+      placeholder: Paste full error output here...
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: media_details
+    attributes:
+      label: Input Media Details
+      description: Container, resolution, frame rate, sample rate, bit depth, channels, and file size.
+      placeholder: e.g. MP4 (H.264 1080p 25fps), WAV (96 kHz / 24-bit / 5.1)
+
+  - type: input
+    id: env
+    attributes:
+      label: App Version, ABI & Storage Type
+      placeholder: e.g. v1.0.0, arm64-v8a, internal storage (or FAT32/exFAT SD card)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirms
+    attributes:
+      label: Verification
+      options:
+        - label: I tried using the Reset button or Clean Temp Files to rule out stale staged files.
+          required: false
+        - label: I confirmed there is enough free storage space for temporary authoring files and the output ISO.
+          required: false
