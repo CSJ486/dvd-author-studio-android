@@ -177,4 +177,76 @@ object DvdIsoSupport {
      */
     fun buildRelativeMkisofsArgs(plan: IsoCommandPlan.Ready, isoFile: File): List<String> =
         listOf(plan.modeFlag, "-V", plan.volumeLabel, "-o", isoFile.absolutePath, ".")
+
+    fun suggestNextIsoName(
+        currentProjectName: String,
+        isNameTaken: (String) -> Boolean
+    ): String {
+        val baseClean = currentProjectName.replace(Regex("""\(\d+\)$"""), "").trim().ifEmpty { "DVD_Project" }
+        var counter = 1
+        while (counter < 1000) {
+            val candidate = "$baseClean($counter)"
+            if (!isNameTaken(candidate)) {
+                return candidate
+            }
+            counter++
+        }
+        return "${baseClean}_1"
+    }
+
+    fun checkIsoCollision(
+        outputDir: File,
+        projectName: String,
+        safTreeUri: String? = null,
+        isSafFileExisting: (String) -> Boolean = { false }
+    ): IsoCollisionInfo {
+        val safeName = projectName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVD_Project" }
+        val localIso = File(outputDir, "$safeName.iso")
+        val existsLocally = localIso.exists() && localIso.length() > 0L
+        val existsInSaf = safTreeUri?.takeIf { it.startsWith("content://") }?.let {
+            isSafFileExisting("$safeName.iso")
+        } ?: false
+
+        if (!existsLocally && !existsInSaf) {
+            return IsoCollisionInfo(
+                exists = false,
+                existingName = "$safeName.iso",
+                suggestedRename = safeName,
+                localFile = null,
+                existsInSaf = false,
+                existingSizeBytes = 0L
+            )
+        }
+
+        val suggested = suggestNextIsoName(safeName) { candidate ->
+            val cSafe = candidate.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val cLocal = File(outputDir, "$cSafe.iso")
+            val cLocalExists = cLocal.exists() && cLocal.length() > 0L
+            val cSafExists = safTreeUri?.takeIf { it.startsWith("content://") }?.let {
+                isSafFileExisting("$cSafe.iso")
+            } ?: false
+            cLocalExists || cSafExists
+        }
+
+        val sizeBytes = if (existsLocally) localIso.length() else 0L
+
+        return IsoCollisionInfo(
+            exists = true,
+            existingName = "$safeName.iso",
+            suggestedRename = suggested,
+            localFile = if (existsLocally) localIso else null,
+            existsInSaf = existsInSaf,
+            existingSizeBytes = sizeBytes
+        )
+    }
 }
+
+data class IsoCollisionInfo(
+    val exists: Boolean,
+    val existingName: String,
+    val suggestedRename: String,
+    val localFile: File?,
+    val existsInSaf: Boolean,
+    val existingSizeBytes: Long
+)
+

@@ -75,7 +75,11 @@ class VideoTitlesTabFragment : Fragment() {
                         val staged = app.storage.resolveOrCopyToWorkFile(uri.toString(), probeDir, name)
                         val probe = app.toolRunner.probeMediaFile(staged)
                         val tvStd = cur.videoDefaults.standard
-                        val remuxOk = probe.isDvdVideoRemuxCompliant(tvStd)
+                        val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+                        val isDvdFormat = ext in setOf("vob", "mpg", "mpeg")
+                        val isMpeg1 = probe.isMpeg1Video
+                        val isMpeg2 = probe.isMpeg2Video
+                        val remuxOk = !isMpeg1 && probe.isDvdVideoRemuxCompliant(tvStd)
                         val titleNum = cur.videoTitles.size + idx + 1
 
                         val defaultCodecLabel = cur.videoDefaults.audioCodec
@@ -148,7 +152,7 @@ class VideoTitlesTabFragment : Fragment() {
                             detectedSubtitleStreams = probe.detectedSubtitleStreams,
                             audioStreams = initialAudio,
                             remuxCompatible = remuxOk,
-                            remuxEnabled = remuxOk && aspectMatches && cur.videoDefaults.preferRemux && initialAudio.size <= 1,
+                            remuxEnabled = !isMpeg1 && remuxOk && ((isDvdFormat && isMpeg2) || (aspectMatches && cur.videoDefaults.preferRemux && initialAudio.size <= 1)),
                             settings = cur.videoDefaults
                         )
                         addedTitles.add(title)
@@ -189,7 +193,9 @@ class VideoTitlesTabFragment : Fragment() {
             onStartDrag = { vh -> touchHelper.startDrag(vh) },
             onRename = { title -> showRenameTitleDialog(title) },
             onToggleRemux = { title ->
-                if (title.remuxCompatible) {
+                if (title.isMpeg1Video) {
+                    Toast.makeText(requireContext(), getString(R.string.mpeg1_transcode_notice), Toast.LENGTH_SHORT).show()
+                } else if (title.remuxCompatible) {
                     app.updateProject { p ->
                         p.copy(videoTitles = p.videoTitles.map {
                             if (it.id == title.id) it.copy(remuxEnabled = !it.remuxEnabled) else it
@@ -750,13 +756,18 @@ class VideoTitlesTabFragment : Fragment() {
             } else {
                 item.height == 480 && (kotlin.math.abs(item.fps - 29.97) < 0.25 || kotlin.math.abs(item.fps - 23.976) < 0.25)
             }
-            val canOfferRemux = item.remuxCompatible && aspectMatches && stdMatches && item.audioStreams.size <= 1 &&
+            val isMpeg1 = item.isMpeg1Video
+            val isMpeg2 = item.isMpeg2Video
+            val isDvdFormat = item.isDvdFormatFile
+            val canOfferRemux = !isMpeg1 && item.remuxCompatible &&
+                (if (isDvdFormat && isMpeg2) stdMatches && item.audioStreams.size <= 1 else (aspectMatches && stdMatches && item.audioStreams.size <= 1 &&
                 targetDefaults.resolutionProfile == com.example.domain.ResolutionProfile.FULL_D1 &&
                 targetDefaults.effectiveFitMode() == com.example.domain.VideoFitMode.PAD &&
-                !targetDefaults.twoPass && !targetDefaults.audioNormalize && targetDefaults.scanModeCode() == 0
+                !targetDefaults.twoPass && !targetDefaults.audioNormalize && targetDefaults.scanModeCode() == 0))
             holder.remuxBadge.text = when {
-                item.remuxEnabled && canOfferRemux -> "Remux copy (${targetDefaults.standard.name} $targetAspectShort)"
-                canOfferRemux -> "Compliant · Click to Remux (${targetDefaults.standard.name} $targetAspectShort)"
+                isMpeg1 -> holder.itemView.context.getString(R.string.mpeg1_transcode_badge)
+                item.remuxEnabled && canOfferRemux -> if (isDvdFormat && isMpeg2) holder.itemView.context.getString(R.string.mpeg2_keep_badge) else "Remux copy (${targetDefaults.standard.name} $targetAspectShort)"
+                canOfferRemux -> if (isDvdFormat && isMpeg2) "MPEG-2 DVD detected · Click to keep (no re-encoding)" else "Compliant · Click to Remux (${targetDefaults.standard.name} $targetAspectShort)"
                 else -> "Transcode -> ${targetDefaults.standard.name} ${targetDefaults.resolutionProfile.widthFor(targetDefaults.standard)}×${targetDefaults.resolutionProfile.heightFor(targetDefaults.standard)} ($targetAspectShort · ${targetDefaults.effectiveFitMode().label} · ${item.audioStreams.size} audio)"
             }
             holder.remuxBadge.setOnClickListener { onToggleRemux(item) }

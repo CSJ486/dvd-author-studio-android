@@ -71,18 +71,36 @@ data class ProbeResult(
 ) {
     val isInterlaced: Boolean
         get() = fieldOrder.lowercase(Locale.US) in setOf("tt", "bb", "tb", "bt")
+
+    val isMpeg2Video: Boolean
+        get() = videoCodec.equals("mpeg2video", ignoreCase = true) ||
+            videoCodec.equals("mpeg2", ignoreCase = true)
+
+    val isMpeg1Video: Boolean
+        get() = videoCodec.equals("mpeg1video", ignoreCase = true) ||
+            videoCodec.equals("mpeg1", ignoreCase = true)
+
     fun isDvdVideoRemuxCompliant(standard: TvStandard): Boolean {
-        if (!videoCodec.equals("mpeg2video", ignoreCase = true)) return false
+        if (isMpeg1Video) return false
+        if (!isMpeg2Video) return false
         val audioOk = audioCodec.equals("ac3", ignoreCase = true) ||
             audioCodec.equals("mp2", ignoreCase = true) ||
             audioCodec.equals("dts", ignoreCase = true) ||
             audioCodec.equals("dca", ignoreCase = true) ||
-            audioCodec.startsWith("pcm_dvd", ignoreCase = true)
-        if (!audioOk || audioSampleRateHz != 48000) return false
+            audioCodec.startsWith("pcm_dvd", ignoreCase = true) ||
+            detectedAudioStreams.any {
+                it.codec.equals("ac3", ignoreCase = true) ||
+                it.codec.equals("mp2", ignoreCase = true) ||
+                it.codec.equals("dts", ignoreCase = true) ||
+                it.codec.equals("dca", ignoreCase = true) ||
+                it.codec.startsWith("pcm", ignoreCase = true)
+            }
+        val rateOk = audioSampleRateHz == 48000 || detectedAudioStreams.any { it.sampleRateHz == 48000 }
+        if (!audioOk || !rateOk) return false
         return if (standard == TvStandard.NTSC) {
             val resOk = (width == 720 && height == 480) || (width == 704 && height == 480) ||
                 (width == 352 && height == 480) || (width == 352 && height == 240)
-            val fpsOk = abs(fps - 29.97) < 0.25 || abs(fps - 23.976) < 0.25
+            val fpsOk = abs(fps - 29.97) < 0.25 || abs(fps - 23.976) < 0.25 || abs(fps - 30.0) < 0.25
             resOk && fpsOk
         } else {
             val resOk = (width == 720 && height == 576) || (width == 704 && height == 576) ||

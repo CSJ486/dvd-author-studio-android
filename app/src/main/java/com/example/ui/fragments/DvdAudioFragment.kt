@@ -10,6 +10,7 @@ import android.widget.AdapterView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -73,7 +74,10 @@ class DvdAudioFragment : Fragment() {
             Toast.makeText(requireContext(), "Output folder set (SAF)", Toast.LENGTH_SHORT).show()
             if (pendingBuildAfterSaf) {
                 pendingBuildAfterSaf = false
-                app.startBuildJob(resumeFromCheckpoint = false)
+                checkIsoCollisionAndProceed {
+                    app.startBuildJob(resumeFromCheckpoint = false)
+                    Toast.makeText(requireContext(), "Started DVD-Audio (${selectedCodec().name}) build", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -281,25 +285,28 @@ class DvdAudioFragment : Fragment() {
                 Toast.makeText(requireContext(), rep.errors.firstOrNull() ?: "Format blocked (>9.6 Mbps)", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
+
             val safUri = app.project.value.outputFolderUri
-            if (!safUri.startsWith("content://") || !app.storage.hasTreeUriWritePermission(safUri)) {
-                AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.saf_not_set_build_title)
-                    .setMessage(R.string.saf_not_set_build_message)
-                    .setPositiveButton(R.string.btn_choose_saf_and_build) { _, _ ->
-                        pendingBuildAfterSaf = true
-                        val initial = safUri.takeIf { it.startsWith("content://") }?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                        pickOutputFolderLauncher.launch(initial)
-                    }
-                    .setNeutralButton(R.string.btn_build_private_staging) { _, _ ->
-                        app.startBuildJob(resumeFromCheckpoint = false)
-                        Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton(R.string.btn_cancel, null)
-                    .show()
-            } else {
-                app.startBuildJob(resumeFromCheckpoint = false)
-                Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+            checkIsoCollisionAndProceed {
+                if (!safUri.startsWith("content://") || !app.storage.hasTreeUriWritePermission(safUri)) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.saf_not_set_build_title)
+                        .setMessage(R.string.saf_not_set_build_message)
+                        .setPositiveButton(R.string.btn_choose_saf_and_build) { _, _ ->
+                            pendingBuildAfterSaf = true
+                            val initial = safUri.takeIf { it.startsWith("content://") }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                            pickOutputFolderLauncher.launch(initial)
+                        }
+                        .setNeutralButton(R.string.btn_build_private_staging) { _, _ ->
+                            app.startBuildJob(resumeFromCheckpoint = false)
+                            Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(R.string.btn_cancel, null)
+                        .show()
+                } else {
+                    app.startBuildJob(resumeFromCheckpoint = false)
+                    Toast.makeText(requireContext(), "Started DVD-Audio (${chosenCodec.name}) build", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -429,6 +436,82 @@ class DvdAudioFragment : Fragment() {
             }
             container.addView(row)
         }
+    }
+
+    private fun checkIsoCollisionAndProceed(onProceed: () -> Unit) {
+        val proj = app.project.value
+        if (proj.outputMode == com.example.domain.BuildOutputMode.DISC_FOLDER) {
+            onProceed()
+            return
+        }
+        val collision = com.example.service.DvdIsoSupport.checkIsoCollision(
+            outputDir = app.repository.outputDir,
+            projectName = proj.name,
+            safTreeUri = proj.outputFolderUri
+        ) { fileName ->
+            app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
+        }
+        if (!collision.exists) {
+            onProceed()
+            return
+        }
+
+        val input = EditText(requireContext()).apply {
+            setText(collision.suggestedRename)
+            setSelectAllOnFocus(true)
+            hint = getString(R.string.iso_rename_hint)
+            isSingleLine = true
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        val container = FrameLayout(requireContext()).apply {
+            val padH = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padH, 4, padH, 4)
+            addView(input)
+        }
+
+        fun doReplace() {
+            collision.localFile?.delete()
+            if (collision.existsInSaf) {
+                app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
+            }
+            onProceed()
+        }
+
+        fun doRename(newName: String) {
+            val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
+            app.updateProject { it.copy(name = sanitized) }
+            onProceed()
+        }
+
+        fun handleTypedOrRename() {
+            val raw = input.text.toString().trim()
+            when {
+                raw.equals("replace", ignoreCase = true) -> doReplace()
+                raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
+                raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
+                raw.isNotBlank() -> {
+                    val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
+                    doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+                }
+                else -> doRename(collision.suggestedRename)
+            }
+        }
+
+        val msg = getString(
+            R.string.iso_exists_dialog_msg,
+            collision.existingName,
+            Formatters.formatBytes(collision.existingSizeBytes)
+        )
+
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.iso_exists_dialog_title)
+            .setMessage(msg)
+            .setView(container)
+            .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
+            .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 }
 

@@ -8,6 +8,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -51,7 +53,9 @@ class VideoBuildTabFragment : Fragment() {
             Toast.makeText(requireContext(), "Output folder set (SAF)", Toast.LENGTH_SHORT).show()
             if (pendingBuildAfterSaf) {
                 pendingBuildAfterSaf = false
-                app.startBuildJob(resumeFromCheckpoint = false)
+                checkIsoCollisionAndProceed {
+                    app.startBuildJob(resumeFromCheckpoint = false)
+                }
             }
         }
 
@@ -241,7 +245,9 @@ class VideoBuildTabFragment : Fragment() {
                         .setPositiveButton(android.R.string.ok, null)
                         .show()
                 } else {
-                    proceedWithSafOrBuild()
+                    checkIsoCollisionAndProceed {
+                        proceedWithSafOrBuild()
+                    }
                 }
             }
         }
@@ -401,5 +407,81 @@ class VideoBuildTabFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun checkIsoCollisionAndProceed(onProceed: () -> Unit) {
+        val proj = app.project.value
+        if (proj.outputMode == BuildOutputMode.DISC_FOLDER) {
+            onProceed()
+            return
+        }
+        val collision = com.example.service.DvdIsoSupport.checkIsoCollision(
+            outputDir = app.repository.outputDir,
+            projectName = proj.name,
+            safTreeUri = proj.outputFolderUri
+        ) { fileName ->
+            app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
+        }
+        if (!collision.exists) {
+            onProceed()
+            return
+        }
+
+        val input = EditText(requireContext()).apply {
+            setText(collision.suggestedRename)
+            setSelectAllOnFocus(true)
+            hint = getString(R.string.iso_rename_hint)
+            isSingleLine = true
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        val container = FrameLayout(requireContext()).apply {
+            val padH = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padH, 4, padH, 4)
+            addView(input)
+        }
+
+        fun doReplace() {
+            collision.localFile?.delete()
+            if (collision.existsInSaf) {
+                app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
+            }
+            onProceed()
+        }
+
+        fun doRename(newName: String) {
+            val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
+            app.updateProject { it.copy(name = sanitized) }
+            onProceed()
+        }
+
+        fun handleTypedOrRename() {
+            val raw = input.text.toString().trim()
+            when {
+                raw.equals("replace", ignoreCase = true) -> doReplace()
+                raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
+                raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
+                raw.isNotBlank() -> {
+                    val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
+                    doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+                }
+                else -> doRename(collision.suggestedRename)
+            }
+        }
+
+        val msg = getString(
+            R.string.iso_exists_dialog_msg,
+            collision.existingName,
+            Formatters.formatBytes(collision.existingSizeBytes)
+        )
+
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.iso_exists_dialog_title)
+            .setMessage(msg)
+            .setView(container)
+            .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
+            .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 }

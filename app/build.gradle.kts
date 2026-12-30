@@ -12,8 +12,8 @@ android {
         applicationId = "com.csj486.dvdauthorstudio"
         minSdk = 23
         targetSdk = 26
-        versionCode = 3
-        versionName = "1.1.0_3"
+        versionCode = 4
+        versionName = "1.1.0_4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

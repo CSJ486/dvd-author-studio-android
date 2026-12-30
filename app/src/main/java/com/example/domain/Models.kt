@@ -399,6 +399,17 @@ data class VideoTitle(
 ) {
     val isSourceInterlaced: Boolean
         get() = fieldOrder.lowercase(Locale.US) in setOf("tt", "bb", "tb", "bt")
+
+    val isMpeg2Video: Boolean
+        get() = sourceVideoCodec.equals("mpeg2video", ignoreCase = true) ||
+            sourceVideoCodec.equals("mpeg2", ignoreCase = true)
+
+    val isMpeg1Video: Boolean
+        get() = sourceVideoCodec.equals("mpeg1video", ignoreCase = true) ||
+            sourceVideoCodec.equals("mpeg1", ignoreCase = true)
+
+    val isDvdFormatFile: Boolean
+        get() = fileName.substringAfterLast('.', "").lowercase(Locale.US) in setOf("vob", "mpg", "mpeg")
 }
 
 data class AudioTrack(

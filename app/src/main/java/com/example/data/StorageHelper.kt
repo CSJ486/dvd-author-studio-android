@@ -238,6 +238,25 @@ class StorageHelper(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun fileExistsInTreeUri(uriString: String, fileName: String): Boolean {
+        if (uriString.isBlank() || !uriString.startsWith("content://")) return false
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(uriString)) ?: return@runCatching false
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            rootDoc.findFile(safeName)?.exists() == true || rootDoc.findFile(fileName)?.exists() == true
+        }.getOrDefault(false)
+    }
+
+    fun deleteFileInTreeUri(uriString: String, fileName: String): Boolean {
+        if (uriString.isBlank() || !uriString.startsWith("content://")) return false
+        return runCatching {
+            val rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(uriString)) ?: return@runCatching false
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val target = rootDoc.findFile(safeName) ?: rootDoc.findFile(fileName)
+            target?.delete() == true
+        }.getOrDefault(false)
+    }
+
     fun writeTextToTreeUri(treeUri: Uri, fileName: String, text: String, mimeType: String = "application/json"): Uri? {
         val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { "DVDProject.dvdproject" }
         return runCatching {

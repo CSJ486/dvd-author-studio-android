@@ -13,7 +13,7 @@ assignees: ''
 <!-- List the steps or settings you already tried. -->
 
 ## Details (if relevant)
-- **App Version:** 1.1.0_3
+- **App Version:** 1.1.0_4
 - **Disc Type:** DVD-Video / DVD-Audio / Hybrid
 - **Video Standard:** NTSC / PAL
 - **Audio Codec:** AC-3 / MP2 / LPCM (16-bit) / MLP

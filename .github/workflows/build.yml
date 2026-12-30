@@ -291,7 +291,7 @@ jobs:
           else
             VERSION_NAME="$(sed -nE 's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
             if [ -z "${VERSION_NAME}" ]; then
-              VERSION_NAME="1.1.0_3"
+              VERSION_NAME="1.1.0_4"
             fi
             TAG="v${VERSION_NAME}"
           fi

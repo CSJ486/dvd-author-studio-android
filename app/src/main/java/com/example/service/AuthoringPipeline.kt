@@ -398,13 +398,16 @@ class AuthoringPipeline(
                         TvStandard.NTSC -> title.width == 720 && title.height == 480 &&
                             (kotlin.math.abs(effectiveSourceFps - 29.97) < 0.25 || kotlin.math.abs(effectiveSourceFps - 30.0) < 0.25)
                     }
-                    val canRemux = cfg.preferRemux &&
+                    val isMpeg1 = title.isMpeg1Video
+                    val isMpeg2 = title.isMpeg2Video
+                    val isDvdFormat = title.isDvdFormatFile
+                    val canRemux = !isMpeg1 && cfg.preferRemux &&
                         title.remuxEnabled &&
                         title.remuxCompatible &&
                         sourceMatchesStandard &&
-                        sourceMatchesAspect &&
-                        cfg.resolutionProfile == ResolutionProfile.FULL_D1 &&
-                        cfg.fitMode == VideoFitMode.PAD &&
+                        (sourceMatchesAspect || (isDvdFormat && isMpeg2)) &&
+                        (cfg.resolutionProfile == ResolutionProfile.FULL_D1 || (isDvdFormat && isMpeg2)) &&
+                        (cfg.fitMode == VideoFitMode.PAD || (isDvdFormat && isMpeg2)) &&
                         !wantsFilter &&
                         !cfg.twoPass &&
                         !cfg.audioNormalize &&
@@ -413,6 +416,24 @@ class AuthoringPipeline(
                         streamPresets.first().delayMs == 0 &&
                         !(cfg.standard == TvStandard.PAL && cfg.palSpeedup4Pct) &&
                         !(cfg.standard == TvStandard.NTSC && cfg.pulldown23976)
+
+                    if (isMpeg1) {
+                        emit(
+                            basePct,
+                            "Transcoding MPEG-1 to MPEG-2 DVD for Title $titleNum/${initialProject.videoTitles.size}",
+                            title.fileName,
+                            finalFolderPath,
+                            logLine = "Title $titleNum: MPEG-1 codec detected in ${title.fileName}; transcoding to MPEG-2 for DVD compliance."
+                        )
+                    } else if (canRemux && isDvdFormat && isMpeg2) {
+                        emit(
+                            basePct,
+                            "Keeping MPEG-2 DVD (no re-encode) Title $titleNum/${initialProject.videoTitles.size}",
+                            title.fileName,
+                            finalFolderPath,
+                            logLine = "Title $titleNum: Compliant MPEG-2 DVD detected in ${title.fileName}; keeping without re-encoding."
+                        )
+                    }
 
                     if (cfg.twoPass && !canRemux) {
                         val passLogDir = File(stageDir, "passlog_${titleNum}_${System.currentTimeMillis()}").apply { mkdirs() }

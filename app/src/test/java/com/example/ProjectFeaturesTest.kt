@@ -446,4 +446,132 @@ class ProjectFeaturesTest {
         assertEquals(1, unchanged.size)
         assertEquals("a2", unchanged[0].id)
     }
+
+    @Test
+    fun `version 1_1_0_4 and libdvdcore version string verification`() {
+        val jvmVer = DvdCore.version()
+        assertTrue(jvmVer.contains("1.1.0_4"))
+    }
+
+    @Test
+    fun `probe and video title accurately detect MPEG-1 and MPEG-2 DVD compliance`() {
+        val mpeg1Probe = com.example.nativebridge.ProbeResult(
+            videoCodec = "mpeg1video",
+            width = 352,
+            height = 240,
+            fps = 29.97,
+            audioCodec = "mp2",
+            audioSampleRateHz = 48000
+        )
+        assertTrue(mpeg1Probe.isMpeg1Video)
+        assertFalse(mpeg1Probe.isMpeg2Video)
+        // MPEG-1 is strictly prohibited from remuxing/keeping as-is; it MUST be encoded to MPEG-2
+        assertFalse(mpeg1Probe.isDvdVideoRemuxCompliant(TvStandard.NTSC))
+
+        val mpeg2NtscProbe = com.example.nativebridge.ProbeResult(
+            videoCodec = "mpeg2video",
+            width = 720,
+            height = 480,
+            fps = 29.97,
+            audioCodec = "ac3",
+            audioSampleRateHz = 48000
+        )
+        assertFalse(mpeg2NtscProbe.isMpeg1Video)
+        assertTrue(mpeg2NtscProbe.isMpeg2Video)
+        assertTrue(mpeg2NtscProbe.isDvdVideoRemuxCompliant(TvStandard.NTSC))
+        assertFalse(mpeg2NtscProbe.isDvdVideoRemuxCompliant(TvStandard.PAL))
+
+        val mpeg2PalProbe = com.example.nativebridge.ProbeResult(
+            videoCodec = "mpeg2",
+            width = 720,
+            height = 576,
+            fps = 25.0,
+            audioCodec = "mp2",
+            audioSampleRateHz = 48000
+        )
+        assertTrue(mpeg2PalProbe.isMpeg2Video)
+        assertTrue(mpeg2PalProbe.isDvdVideoRemuxCompliant(TvStandard.PAL))
+
+        val vobTitle = VideoTitle(
+            titleNumber = 1,
+            titleName = "Track01",
+            fileName = "VTS_01_1.VOB",
+            sourceUri = "file:///tmp/VTS_01_1.VOB",
+            sourceVideoCodec = "mpeg2video",
+            remuxCompatible = true,
+            remuxEnabled = true
+        )
+        assertTrue(vobTitle.isDvdFormatFile)
+        assertTrue(vobTitle.isMpeg2Video)
+        assertFalse(vobTitle.isMpeg1Video)
+
+        val mpeg1Title = VideoTitle(
+            titleNumber = 2,
+            titleName = "OldClip",
+            fileName = "clip.mpg",
+            sourceUri = "file:///tmp/clip.mpg",
+            sourceVideoCodec = "mpeg1video",
+            remuxCompatible = false,
+            remuxEnabled = false
+        )
+        assertTrue(mpeg1Title.isDvdFormatFile)
+        assertTrue(mpeg1Title.isMpeg1Video)
+        assertFalse(mpeg1Title.isMpeg2Video)
+
+        val proj = DvdProject(
+            name = "MpegCodecTest",
+            videoTitles = listOf(vobTitle, mpeg1Title)
+        )
+        val validation = ProjectValidator.validate(proj)
+        assertTrue(validation.warnings.any { it.message.contains("MPEG-1") } || validation.issues.any { it.message.contains("MPEG-1") })
+        assertTrue(validation.issues.any { it.message.contains("MPEG-2 DVD format detected") })
+    }
+
+    @Test
+    fun `suggestNextIsoName increments name index correctly`() {
+        val takenSet = mutableSetOf("dvdfiles.iso", "dvdfiles(1).iso")
+
+        val next1 = com.example.service.DvdIsoSupport.suggestNextIsoName("dvdfiles") { name ->
+            takenSet.contains("$name.iso")
+        }
+        assertEquals("dvdfiles(2)", next1)
+
+        val next2 = com.example.service.DvdIsoSupport.suggestNextIsoName("dvdfiles(1)") { name ->
+            takenSet.contains("$name.iso")
+        }
+        assertEquals("dvdfiles(2)", next2)
+
+        val fresh = com.example.service.DvdIsoSupport.suggestNextIsoName("my_movie") { false }
+        assertEquals("my_movie(1)", fresh)
+    }
+
+    @Test
+    fun `checkIsoCollision returns existing collision and suggested rename`() {
+        val tempDir = java.io.File.createTempFile("iso_test", "_dir").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val existingIso = java.io.File(tempDir, "DVD_Project.iso").apply {
+                writeBytes(ByteArray(2048))
+            }
+            val collision = com.example.service.DvdIsoSupport.checkIsoCollision(
+                outputDir = tempDir,
+                projectName = "DVD_Project"
+            )
+            assertTrue(collision.exists)
+            assertEquals("DVD_Project.iso", collision.existingName)
+            assertEquals("DVD_Project(1)", collision.suggestedRename)
+            assertEquals(2048L, collision.existingSizeBytes)
+
+            val noCollision = com.example.service.DvdIsoSupport.checkIsoCollision(
+                outputDir = tempDir,
+                projectName = "NonExistent"
+            )
+            assertFalse(noCollision.exists)
+            assertEquals("NonExistent", noCollision.suggestedRename)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

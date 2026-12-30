@@ -123,6 +123,23 @@ object ProjectValidator {
                 if (defaults.effectiveFitMode() == VideoFitMode.STRETCH) {
                     issues.add(ValidationIssue(ValidationSeverity.WARNING, label, "Fit Mode is set to Stretch (Scale Max), which may distort video proportions."))
                 }
+                if (title.isMpeg1Video) {
+                    issues.add(
+                        ValidationIssue(
+                            ValidationSeverity.INFO,
+                            label,
+                            "MPEG-1 video codec detected. Will be encoded to MPEG-2 for DVD-Video standard compliance."
+                        )
+                    )
+                } else if (title.remuxEnabled && title.isDvdFormatFile && title.isMpeg2Video) {
+                    issues.add(
+                        ValidationIssue(
+                            ValidationSeverity.INFO,
+                            label,
+                            "MPEG-2 DVD format detected — keeping original stream without re-encoding."
+                        )
+                    )
+                }
 
                 // Interlacing checks using FFprobe metadata
                 if (scanCode in 1..3 && title.isSourceInterlaced && !defaults.deinterlace) {

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DVD Video/Audio Author</string>
     <string name="app_subtitle">On-Device DVD-Video, DVD-Audio &amp; ISO Authoring</string>
-    <string name="app_version_label">Version 1.1.0_3 (GPL-3.0)</string>
+    <string name="app_version_label">Version 1.1.0_4 (GPL-3.0)</string>
 
     <!-- Navigation Drawer Items -->
     <string name="nav_disc_manager">DVD Manager</string>
@@ -161,4 +161,16 @@
     <string name="notif_channel_id">dvd_author_jobs</string>
     <string name="notif_channel_name">DVD Authoring Jobs</string>
     <string name="notif_channel_desc">Progress notifications for FFmpeg conversion, dvdauthor, dvda-author, and mkisofs ISO creation.</string>
+
+    <!-- ISO File Collision Dialog -->
+    <string name="iso_exists_dialog_title">ISO Image Already Exists</string>
+    <string name="iso_exists_dialog_msg">The file \"%1$s\" already exists (%2$s).\n\nSelect \"Replace\" to overwrite, \"Rename\" to use the suggested name, or enter a custom name below:</string>
+    <string name="iso_action_replace">Replace</string>
+    <string name="iso_action_rename">Rename</string>
+    <string name="iso_rename_hint">e.g. dvdfiles(1)</string>
+
+    <!-- Codec notices -->
+    <string name="mpeg1_transcode_notice">MPEG-1 detected: transcoding to MPEG-2 is required for DVD standard.</string>
+    <string name="mpeg2_keep_badge">Keep MPEG-2 DVD (no re-encoding)</string>
+    <string name="mpeg1_transcode_badge">MPEG-1 detected · Transcode to MPEG-2 DVD</string>
 </resources>
