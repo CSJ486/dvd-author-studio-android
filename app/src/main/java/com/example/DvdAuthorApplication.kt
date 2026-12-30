@@ -214,8 +214,8 @@ class AppContainer(private val appContext: Context) {
                 val hasResume = cp.completedSteps.isNotEmpty() &&
                     cp.workDirPath.isNotBlank() &&
                     File(cp.workDirPath).exists()
-                val msg = t.message?.takeIf { it.isNotBlank() } ?: "Unknown authoring failure"
-                val headline = msg.lineSequence().firstOrNull()?.take(90) ?: msg.take(90)
+                val msg = com.example.service.BuildDiagnostics.formatThrowable("Build", t)
+                val headline = msg.lineSequence().firstOrNull()?.take(90) ?: "Unknown authoring failure"
                 val prevState = _queueState.value
                 _queueState.value = prevState.copy(
                     status = JobStatus.FAILED,
@@ -224,6 +224,19 @@ class AppContainer(private val appContext: Context) {
                     logLines = (prevState.logLines + "ERROR: $msg").takeLast(400),
                     canResume = hasResume
                 )
+                runCatching {
+                    repository.appendBuildHistory(
+                        BuildHistoryItem(
+                            projectName = snapshot.name,
+                            outputType = snapshot.outputMode.label,
+                            outputPath = "",
+                            sizeBytes = 0L,
+                            success = false,
+                            note = headline,
+                            logExcerpt = (listOf("ERROR: $msg") + prevState.logLines.takeLast(30)).joinToString("\n")
+                        )
+                    )
+                }
             } finally {
                 AuthoringService.stop(appContext)
             }
@@ -289,7 +302,15 @@ class AppContainer(private val appContext: Context) {
                 }
                 if (res.cancelled) throw CancellationException("Cancelled")
                 if (res.exitCode != 0 || !outputFile.exists()) {
-                    throw IllegalStateException("FFmpeg conversion failed (exit ${res.exitCode}): ${res.stderr.takeLast(300)}")
+                    throw IllegalStateException(
+                        com.example.service.BuildDiagnostics.formatToolFailure(
+                            toolName = "FFmpeg",
+                            contextLabel = "conversion to ${outputFile.name}",
+                            exitCode = res.exitCode,
+                            stderr = res.stderr,
+                            stdout = res.stdout
+                        )
+                    )
                 }
                 val safFolderStr = _project.value.outputFolderUri
                 var safSavedNote = ""
@@ -311,10 +332,14 @@ class AppContainer(private val appContext: Context) {
             } catch (_: CancellationException) {
                 _queueState.value = _queueState.value.copy(status = JobStatus.CANCELLED, stageLabel = "Conversion cancelled")
             } catch (t: Throwable) {
-                _queueState.value = _queueState.value.copy(
+                val msg = com.example.service.BuildDiagnostics.formatThrowable("Conversion", t)
+                val headline = msg.lineSequence().firstOrNull()?.take(90) ?: "Conversion error"
+                val prevState = _queueState.value
+                _queueState.value = prevState.copy(
                     status = JobStatus.FAILED,
-                    stageLabel = "Conversion error",
-                    errors = listOf(t.message ?: "Unknown conversion error")
+                    stageLabel = headline,
+                    errors = listOf(msg),
+                    logLines = (prevState.logLines + "ERROR: $msg").takeLast(400)
                 )
             } finally {
                 runCatching { workDir.deleteRecursively() }
@@ -333,13 +358,28 @@ class AppContainer(private val appContext: Context) {
     }
 
     suspend fun validateCurrentProject(): ProjectValidationResult = withContext(Dispatchers.IO) {
+        val proj = _project.value
+        val inv = toolRunner.inventory()
+        val hasVideo = (proj.mode != ProjectMode.DVD_AUDIO) ||
+            (proj.hybridVideoTs && proj.videoTitles.isNotEmpty())
+        val hasAudio = (proj.mode != ProjectMode.DVD_VIDEO) ||
+            (proj.hybridVideoTs && proj.audioTracks.isNotEmpty())
+        val missing = buildList {
+            if (inv.ffmpeg == null) add("libffmpeg.so")
+            if (inv.ffprobe == null) add("libffprobe.so")
+            if (hasVideo && inv.dvdauthor == null) add("libdvdauthor.so")
+            if (hasVideo && inv.spumux == null) add("libspumux.so")
+            if (hasAudio && inv.dvdaAuthor == null) add("libdvda_author.so")
+            if (proj.outputMode != BuildOutputMode.DISC_FOLDER && inv.mkisofs == null) add("libmkisofs.so")
+        }
         val caps = toolRunner.detectCapabilities()
         ProjectValidator.validate(
-            project = _project.value,
+            project = proj,
             availableEncoders = caps.encoders,
             uriReadableCheck = { uri -> storage.isUriReadable(uri) },
             fileExistsCheck = { path -> File(path).exists() },
-            capabilities = caps
+            capabilities = caps,
+            missingTools = missing
         )
     }
 

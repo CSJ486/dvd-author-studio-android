@@ -1,5 +1,6 @@
 package com.example.ui.fragments
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -17,18 +18,20 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.MainActivity
 import com.example.R
+import com.example.data.VideoTitleImporter
 import com.example.domain.ChapterEntry
 import com.example.domain.Formatters
 import com.example.domain.VideoTitle
 import com.example.nativebridge.DvdCore
 import com.example.ui.UiHelpers
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,40 +40,102 @@ class ChaptersFragment : Fragment() {
 
     private val app get() = (requireActivity() as MainActivity).container
     private var selectedTitleId: String? = null
+    private var isUpdatingUi = false
+    private var lastTitleLabels: List<String> = emptyList()
+    private var lastTitleIds: List<String> = emptyList()
+    private var loadedThumbTitleId: String? = null
+    private var thumbJob: Job? = null
     private lateinit var thumbAdapter: ThumbAdapter
+
+    private val pickVideosLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNullOrEmpty()) return@registerForActivityResult
+            val resolver = requireContext().applicationContext.contentResolver
+            Toast.makeText(requireContext(), "Importing ${uris.size} video(s)...", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = VideoTitleImporter.importVideos(app, resolver, uris)
+                if (!isAdded) return@launch
+                if (res.skippedLimitReached) {
+                    Toast.makeText(requireContext(), "DVD-Video supports at most 99 titles.", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (res.addedTitles.isNotEmpty()) {
+                    // Select the first newly imported title right away in Chapters & Timeline.
+                    selectedTitleId = res.addedTitles.first().id
+                    app.updateProject { proj ->
+                        proj.copy(
+                            videoTitles = proj.videoTitles + res.addedTitles,
+                            chapters = proj.chapters + res.addedChapters
+                        )
+                    }
+                    Toast.makeText(
+                        requireContext(),
+                        "Imported ${res.addedTitles.size} video title(s) into Chapters & Timeline",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                if (res.failedImports.isNotEmpty()) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Could Not Import ${res.failedImports.size} Video(s)")
+                        .setMessage(res.failedImports.joinToString("\n") + "\n\nFix: Verify the file is readable, not corrupted, and free storage is available.")
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
 
     private val importChaptersLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
-            val tid = selectedTitleId ?: return@registerForActivityResult
-            val text = app.repository.readTextFromUri(uri).orEmpty()
-            val parsed = text.lines()
-                .mapNotNull { line -> Formatters.parseTimestamp(line.substringBefore(',').trim()) }
-                .distinct()
-                .sorted()
-                .take(99)
-                .mapIndexed { idx, ms -> ChapterEntry(titleId = tid, name = "Chapter ${idx + 1}", timestampMs = ms) }
-            if (parsed.isEmpty()) {
-                Toast.makeText(requireContext(), "No HH:MM:SS timestamps found", Toast.LENGTH_SHORT).show()
+            val tid = selectedTitleId ?: run {
+                Toast.makeText(requireContext(), "Add a video title first", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            app.updateProject { p ->
-                p.copy(chapters = p.chapters.filterNot { it.titleId == tid } + parsed)
+            viewLifecycleOwner.lifecycleScope.launch {
+                val parsed = withContext(Dispatchers.IO) {
+                    val text = app.repository.readTextFromUri(uri).orEmpty()
+                    text.lines()
+                        .mapNotNull { line -> Formatters.parseTimestamp(line.substringBefore(',').trim()) }
+                        .distinct()
+                        .sorted()
+                        .take(99)
+                        .mapIndexed { idx, ms -> ChapterEntry(titleId = tid, name = "Chapter ${idx + 1}", timestampMs = ms) }
+                }
+                if (!isAdded) return@launch
+                if (parsed.isEmpty()) {
+                    Toast.makeText(requireContext(), "No HH:MM:SS timestamps found", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                app.updateProject { p ->
+                    p.copy(chapters = p.chapters.filterNot { it.titleId == tid } + parsed)
+                }
+                Toast.makeText(requireContext(), "Imported ${parsed.size} chapters", Toast.LENGTH_SHORT).show()
             }
-            Toast.makeText(requireContext(), "Imported ${parsed.size} chapters", Toast.LENGTH_SHORT).show()
         }
 
     private val exportChaptersLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
             val tid = selectedTitleId ?: return@registerForActivityResult
+            val resolver = requireContext().applicationContext.contentResolver
             val lines = app.project.value.chapters.filter { it.titleId == tid }
                 .sortedBy { it.timestampMs }
                 .joinToString("\n") { "${DvdCore.formatChapterTimestamp(it.timestampMs)},${it.name}" }
-            runCatching {
-                requireContext().contentResolver.openOutputStream(uri)?.use { it.write(lines.toByteArray()) }
+            viewLifecycleOwner.lifecycleScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        resolver.openOutputStream(uri)?.use { it.write(lines.toByteArray(Charsets.UTF_8)) }
+                            ?: error("Output stream unavailable")
+                        true
+                    }.getOrElse { false }
+                }
+                if (!isAdded) return@launch
+                if (ok) {
+                    Toast.makeText(requireContext(), "Exported chapters", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(requireContext(), "Failed to export chapters file.", Toast.LENGTH_LONG).show()
+                }
             }
-            Toast.makeText(requireContext(), "Exported chapters", Toast.LENGTH_SHORT).show()
         }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -80,6 +145,7 @@ class ChaptersFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val spTitle = view.findViewById<Spinner>(R.id.sp_chapter_title)
         val rvThumbs = view.findViewById<RecyclerView>(R.id.rv_chapter_thumbs)
+        val tvThumbsHint = view.findViewById<TextView>(R.id.tv_chapter_thumbs_hint)
         val etName = view.findViewById<EditText>(R.id.et_chapter_name)
         val etTime = view.findViewById<EditText>(R.id.et_chapter_time)
 
@@ -91,17 +157,40 @@ class ChaptersFragment : Fragment() {
 
         spTitle.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (isUpdatingUi) return
                 val title = app.project.value.videoTitles.getOrNull(pos)
                 selectedTitleId = title?.id
                 renderChaptersList(view)
-                if (title != null) loadThumbnailFilmstrip(title)
+                if (title != null && title.id != loadedThumbTitleId) {
+                    loadThumbnailFilmstrip(view, title)
+                } else if (title == null) {
+                    clearFilmstrip(rvThumbs, tvThumbsHint, "Tap the pink + button to add a video title or quick chapter marker.")
+                }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        view.findViewById<FloatingActionButton>(R.id.fab_chapters_add).setOnClickListener {
+            val titles = app.project.value.videoTitles
+            if (titles.isEmpty()) {
+                pickVideosLauncher.launch(arrayOf("video/*"))
+            } else {
+                val options = arrayOf("Add Video Title(s)", "Add Chapter Marker")
+                AlertDialog.Builder(requireContext())
+                    .setTitle("Add to Chapters & Timeline")
+                    .setItems(options) { _, which ->
+                        when (which) {
+                            0 -> pickVideosLauncher.launch(arrayOf("video/*"))
+                            1 -> showQuickAddChapterDialog(etName.text.toString(), etTime.text.toString())
+                        }
+                    }
+                    .show()
+            }
+        }
+
         view.findViewById<Button>(R.id.btn_add_chapter).setOnClickListener {
             val tid = selectedTitleId ?: run {
-                Toast.makeText(requireContext(), "Add a video title first", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "Tap + to add a video title first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val ms = Formatters.parseTimestamp(etTime.text.toString()) ?: run {
@@ -117,10 +206,15 @@ class ChaptersFragment : Fragment() {
             app.updateProject { p ->
                 p.copy(chapters = p.chapters + ChapterEntry(titleId = tid, name = label, timestampMs = ms))
             }
+            etName.setText("")
+            Toast.makeText(requireContext(), "Added '$label'", Toast.LENGTH_SHORT).show()
         }
 
         view.findViewById<Button>(R.id.btn_auto_chapters).setOnClickListener {
-            val title = app.project.value.videoTitles.firstOrNull { it.id == selectedTitleId } ?: return@setOnClickListener
+            val title = app.project.value.videoTitles.firstOrNull { it.id == selectedTitleId } ?: run {
+                Toast.makeText(requireContext(), "Tap + to add a video title first.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val intervals = arrayOf("Every 1 minute", "Every 3 minutes", "Every 5 minutes", "Every 10 minutes")
             val seconds = intArrayOf(60, 180, 300, 600)
             AlertDialog.Builder(requireContext())
@@ -137,7 +231,10 @@ class ChaptersFragment : Fragment() {
         }
 
         view.findViewById<Button>(R.id.btn_scene_chapters).setOnClickListener {
-            val title = app.project.value.videoTitles.firstOrNull { it.id == selectedTitleId } ?: return@setOnClickListener
+            val title = app.project.value.videoTitles.firstOrNull { it.id == selectedTitleId } ?: run {
+                Toast.makeText(requireContext(), "Tap + to add a video title first.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val file = File(title.localCachedPath)
             if (!file.exists()) {
                 Toast.makeText(requireContext(), "Local media cache unavailable for scene detection.", Toast.LENGTH_SHORT).show()
@@ -148,6 +245,7 @@ class ChaptersFragment : Fragment() {
                 val scenes = withContext(Dispatchers.IO) {
                     app.toolRunner.detectSceneTimestampsMs(file)
                 }
+                if (!isAdded) return@launch
                 if (scenes.size <= 1) {
                     Toast.makeText(requireContext(), "No major scene cuts found (kept start marker).", Toast.LENGTH_SHORT).show()
                 } else {
@@ -170,42 +268,166 @@ class ChaptersFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.project.collect { proj ->
                 val titles = proj.videoTitles
-                if (titles.isEmpty()) {
+                val newLabels = if (titles.isEmpty()) listOf("No DVD-Video titles")
+                else titles.map { "Title ${it.titleNumber}: ${it.titleName}" }
+                val newIds = titles.map { it.id }
+
+                val chosenIdx = if (titles.isEmpty()) {
                     selectedTitleId = null
-                    UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
+                    0
                 } else {
                     val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
                     selectedTitleId = titles[idx].id
-                    UiHelpers.bindStringListSpinner(
-                        spTitle,
-                        titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
-                        idx
-                    )
+                    idx
                 }
+
+                // Only rebind spinner when titles actually changed — prevents flickering and resetting selection!
+                if (newLabels != lastTitleLabels || newIds != lastTitleIds) {
+                    lastTitleLabels = newLabels
+                    lastTitleIds = newIds
+                    isUpdatingUi = true
+                    try {
+                        UiHelpers.bindStringListSpinner(spTitle, newLabels, chosenIdx)
+                    } finally {
+                        isUpdatingUi = false
+                    }
+                } else if (titles.isNotEmpty() && spTitle.selectedItemPosition != chosenIdx) {
+                    isUpdatingUi = true
+                    try {
+                        spTitle.setSelection(chosenIdx)
+                    } finally {
+                        isUpdatingUi = false
+                    }
+                }
+
+                val activeTitle = titles.firstOrNull { it.id == selectedTitleId }
+                if (activeTitle == null) {
+                    clearFilmstrip(rvThumbs, tvThumbsHint, "Tap the pink + button to add a video title or quick chapter marker.")
+                } else if (activeTitle.id != loadedThumbTitleId) {
+                    loadThumbnailFilmstrip(view, activeTitle)
+                }
+
                 renderChaptersList(view)
             }
         }
     }
 
-    private fun loadThumbnailFilmstrip(title: VideoTitle) {
+    override fun onDestroyView() {
+        thumbJob?.cancel()
+        if (::thumbAdapter.isInitialized) {
+            thumbAdapter.clear()
+        }
+        loadedThumbTitleId = null
+        lastTitleLabels = emptyList()
+        lastTitleIds = emptyList()
+        super.onDestroyView()
+    }
+
+    private fun clearFilmstrip(rvThumbs: RecyclerView, hint: TextView, message: String) {
+        thumbJob?.cancel()
+        loadedThumbTitleId = null
+        thumbAdapter.clear()
+        rvThumbs.visibility = View.GONE
+        hint.visibility = View.VISIBLE
+        hint.text = message
+    }
+
+    private fun loadThumbnailFilmstrip(root: View, title: VideoTitle) {
+        val rvThumbs = root.findViewById<RecyclerView>(R.id.rv_chapter_thumbs)
+        val tvHint = root.findViewById<TextView>(R.id.tv_chapter_thumbs_hint)
+        thumbJob?.cancel()
+        loadedThumbTitleId = title.id
+
         val srcFile = File(title.localCachedPath)
         if (!srcFile.exists() || app.toolRunner.inventory().ffmpeg == null) {
-            thumbAdapter.submit(emptyList())
+            thumbAdapter.clear()
+            rvThumbs.visibility = View.GONE
+            tvHint.visibility = View.VISIBLE
+            tvHint.text = "Filmstrip preview unavailable for this title. You can still add chapters manually or use Auto Chapters."
             return
         }
+
         val durSec = (title.durationMs / 1000.0).coerceAtLeast(6.0)
         val thumbDir = File(app.repository.tempDir, "thumbs_${title.id}").apply { mkdirs() }
-        viewLifecycleOwner.lifecycleScope.launch {
+        tvHint.visibility = View.VISIBLE
+        tvHint.text = "Loading thumbnail filmstrip..."
+
+        thumbJob = viewLifecycleOwner.lifecycleScope.launch {
             val thumbs = withContext(Dispatchers.IO) {
                 (0 until 6).mapNotNull { i ->
                     val tSec = (durSec * (i + 0.5)) / 6.0
                     val out = File(thumbDir, "strip_$i.png")
                     if (!out.exists()) app.toolRunner.extractThumbnailPng(srcFile, tSec, out)
-                    if (out.exists()) (tSec * 1000.0).toLong() to out else null
+                    if (!out.exists()) return@mapNotNull null
+                    val bmp = BitmapFactory.decodeFile(out.absolutePath) ?: return@mapNotNull null
+                    (tSec * 1000.0).toLong() to bmp
                 }
             }
-            thumbAdapter.submit(thumbs)
+            if (!isAdded || selectedTitleId != title.id) {
+                thumbs.forEach { (_, bmp) -> if (!bmp.isRecycled) bmp.recycle() }
+                return@launch
+            }
+            if (thumbs.isEmpty()) {
+                rvThumbs.visibility = View.GONE
+                tvHint.visibility = View.VISIBLE
+                tvHint.text = "No preview frames extracted. Enter a timestamp manually or tap Auto Chapters."
+            } else {
+                thumbAdapter.submit(thumbs)
+                rvThumbs.visibility = View.VISIBLE
+                tvHint.visibility = View.VISIBLE
+                tvHint.text = "Tap any frame below to fill its timestamp."
+            }
         }
+    }
+
+    private fun showQuickAddChapterDialog(defaultName: String, defaultTime: String) {
+        val tid = selectedTitleId ?: return
+        val title = app.project.value.videoTitles.firstOrNull { it.id == tid }
+        val currentForTitle = app.project.value.chapters.count { it.titleId == tid }
+        if (currentForTitle >= 99) {
+            Toast.makeText(requireContext(), "Maximum 99 chapters per title reached.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val layout = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etName = EditText(requireContext()).apply {
+            hint = "Chapter Name"
+            setText(defaultName.trim().ifEmpty { "Chapter ${currentForTitle + 1}" })
+        }
+        val etTime = EditText(requireContext()).apply {
+            hint = "HH:MM:SS.mmm"
+            setText(defaultTime.trim().ifEmpty { "00:00:00.000" })
+        }
+        layout.addView(TextView(requireContext()).apply { text = "Name" })
+        layout.addView(etName)
+        layout.addView(TextView(requireContext()).apply {
+            text = if (title != null && title.durationMs > 0L) {
+                "Timestamp (max ${DvdCore.formatChapterTimestamp(title.durationMs)})"
+            } else {
+                "Timestamp (HH:MM:SS.mmm)"
+            }
+        })
+        layout.addView(etTime)
+
+        AlertDialog.Builder(requireContext())
+            .setTitle("Add Chapter Marker")
+            .setView(layout)
+            .setPositiveButton("Add") { _, _ ->
+                val ms = Formatters.parseTimestamp(etTime.text.toString())
+                if (ms == null || ms < 0L) {
+                    Toast.makeText(requireContext(), "Use HH:MM:SS.mmm timestamp format", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val label = etName.text.toString().trim().ifEmpty { "Chapter ${currentForTitle + 1}" }
+                app.updateProject { p ->
+                    p.copy(chapters = p.chapters + ChapterEntry(titleId = tid, name = label, timestampMs = ms))
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun renderChaptersList(root: View) {
@@ -294,11 +516,24 @@ class ChaptersFragment : Fragment() {
         private val onTapTime: (Long) -> Unit
     ) : RecyclerView.Adapter<ThumbAdapter.VH>() {
 
-        private var items: List<Pair<Long, File>> = emptyList()
+        private var items: List<Pair<Long, Bitmap>> = emptyList()
 
-        fun submit(newItems: List<Pair<Long, File>>) {
+        fun submit(newItems: List<Pair<Long, Bitmap>>) {
+            val old = items
             items = newItems
             notifyDataSetChanged()
+            old.forEach { (_, bmp) ->
+                if (!bmp.isRecycled && newItems.none { it.second === bmp }) {
+                    bmp.recycle()
+                }
+            }
+        }
+
+        fun clear() {
+            val old = items
+            items = emptyList()
+            notifyDataSetChanged()
+            old.forEach { (_, bmp) -> if (!bmp.isRecycled) bmp.recycle() }
         }
 
         class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -312,9 +547,13 @@ class ChaptersFragment : Fragment() {
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
-            val (ms, file) = items[position]
+            val (ms, bitmap) = items[position]
             holder.txt.text = Formatters.formatDurationShort(ms)
-            holder.img.setImageBitmap(BitmapFactory.decodeFile(file.absolutePath))
+            if (!bitmap.isRecycled) {
+                holder.img.setImageBitmap(bitmap)
+            } else {
+                holder.img.setImageDrawable(null)
+            }
             holder.itemView.setOnClickListener { onTapTime(ms) }
         }
 

@@ -25,7 +25,15 @@
                     style="@style/M1SectionHeader"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="SRT / ASS Subtitles (Canvas -&gt; spumux)" />
+                    android:text="Subtitles (Auto-Detect -&gt; spumux)" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Auto-imports .srt, text .sub (MicroDVD/SubViewer/MPL2), .ssa, .ass, .txt, .aqt, .jss/.js. Graphic VobSub (.idx/.sub) not supported."
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="11sp" />
 
                 <Spinner
                     android:id="@+id/sp_sub_title"
@@ -84,7 +92,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="Import SRT/ASS" />
+                        android:text="Import Subtitles" />
 
                     <Button
                         android:id="@+id/btn_add_sample_cue"
@@ -429,7 +437,7 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
             android:padding="@dimen/grid_2"
-            android:text="No SRT or ASS subtitle tracks added yet. Tap Import SRT/ASS to render crisp wrapped PNG bitmaps for spumux."
+            android:text="No subtitle tracks added yet. Tap Import Subtitles to auto-import .srt, text .sub, .ssa, .ass, .txt, .aqt, or .jss/.js files for spumux."
             android:textColor="?attr/appTextSecondary"
             android:textSize="13sp" />
     </LinearLayout>

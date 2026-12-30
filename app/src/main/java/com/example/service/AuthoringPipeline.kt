@@ -261,9 +261,21 @@ class AuthoringPipeline(
         }
 
         if (!inventory.allToolsReady()) {
+            val missing = buildList {
+                if (inventory.ffmpeg == null) add("libffmpeg.so")
+                if (inventory.ffprobe == null) add("libffprobe.so")
+                if (inventory.dvdauthor == null) add("libdvdauthor.so")
+                if (inventory.spumux == null) add("libspumux.so")
+                if (inventory.dvdaAuthor == null) add("libdvda_author.so")
+                if (inventory.mkisofs == null) add("libmkisofs.so")
+            }
             throw IllegalStateException(
-                "Missing native authoring binaries in ${inventory.nativeLibDir} (${inventory.summaryLine()}). " +
-                    "Build them via native/build.sh or GitHub Actions."
+                DiagnosticMessage(
+                    headline = "Missing required native authoring binaries",
+                    cause = "Missing in ${inventory.nativeLibDir}: ${missing.joinToString(", ")}.",
+                    suggestion = "Install the complete APK matching your device ABI, or check Settings & Licenses.",
+                    detail = inventory.summaryLine()
+                ).toFormattedText()
             )
         }
 
@@ -477,7 +489,15 @@ class AuthoringPipeline(
                             }
                             if (res1.cancelled) throw CancellationException("Cancelled")
                             if (res1.exitCode != 0) {
-                                throw IllegalStateException("FFmpeg 2-pass (Pass 1) failed on title ${title.titleName} (exit ${res1.exitCode}): ${res1.stderr.takeLast(400)}")
+                                throw IllegalStateException(
+                                    BuildDiagnostics.formatToolFailure(
+                                        toolName = "FFmpeg",
+                                        contextLabel = "Title $titleNum (${title.titleName}) Pass 1/2",
+                                        exitCode = res1.exitCode,
+                                        stderr = res1.stderr,
+                                        stdout = res1.stdout
+                                    )
+                                )
                             }
 
                             val pass2Args = DvdCore.buildVideoTranscodeConfiguredArgs(
@@ -519,7 +539,15 @@ class AuthoringPipeline(
                             }
                             if (res2.cancelled) throw CancellationException("Cancelled")
                             if (res2.exitCode != 0 || !mpgOut.exists()) {
-                                throw IllegalStateException("FFmpeg 2-pass (Pass 2) failed on title ${title.titleName} (exit ${res2.exitCode}): ${res2.stderr.takeLast(400)}")
+                                throw IllegalStateException(
+                                    BuildDiagnostics.formatToolFailure(
+                                        toolName = "FFmpeg",
+                                        contextLabel = "Title $titleNum (${title.titleName}) Pass 2/2",
+                                        exitCode = res2.exitCode,
+                                        stderr = res2.stderr,
+                                        stdout = res2.stdout
+                                    )
+                                )
                             }
                         } finally {
                             runCatching { passLogDir.deleteRecursively() }
@@ -563,7 +591,15 @@ class AuthoringPipeline(
                         }
                         if (res.cancelled) throw CancellationException("Cancelled")
                         if (res.exitCode != 0 || !mpgOut.exists()) {
-                            throw IllegalStateException("FFmpeg failed on title ${title.titleName} (exit ${res.exitCode}): ${res.stderr.takeLast(400)}")
+                            throw IllegalStateException(
+                                BuildDiagnostics.formatToolFailure(
+                                    toolName = "FFmpeg",
+                                    contextLabel = "Title $titleNum (${title.titleName})",
+                                    exitCode = res.exitCode,
+                                    stderr = res.stderr,
+                                    stdout = res.stdout
+                                )
+                            )
                         }
                     }
 
@@ -597,13 +633,13 @@ class AuthoringPipeline(
                             force = true
                         )
                         if (!dimOk) {
-                            appendWarning("Title $titleNum output size ${outProbe.width}x${outProbe.height} differs from target ${cfg.targetWidth}x${cfg.targetHeight}.")
+                            appendWarning("Title $titleNum output resolution ${outProbe.width}x${outProbe.height} differs from target ${cfg.targetWidth}x${cfg.targetHeight}. If stream copy was enabled, disable Remux to re-encode cleanly.")
                         }
                         if (!darOk) {
-                            appendWarning("Title $titleNum output DAR '${outProbe.sourceDar}' differs from target $expectedDar.")
+                            appendWarning("Title $titleNum output DAR '${outProbe.sourceDar}' differs from target $expectedDar. Disable Remux if you want FFmpeg to enforce the selected aspect ratio.")
                         }
                         if (!fpsOk && outProbe.fps > 0.0) {
-                            appendWarning("Title $titleNum output fps ${String.format(Locale.US, "%.2f", outProbe.fps)} differs from ${cfg.standard.label} target.")
+                            appendWarning("Title $titleNum output frame rate ${String.format(Locale.US, "%.2f", outProbe.fps)} fps differs from ${cfg.standard.label} target. Check TV Standard and interlacing settings.")
                         }
                     }
                     markDone(stepKey)
@@ -654,7 +690,15 @@ class AuthoringPipeline(
                             }
                             if (spuRes.cancelled) throw CancellationException("Cancelled")
                             if (spuRes.exitCode != 0 || !stepOut.exists()) {
-                                throw IllegalStateException("spumux failed on subtitle track ${sIdx + 1} (exit ${spuRes.exitCode}): ${spuRes.stderr.takeLast(300)}")
+                                throw IllegalStateException(
+                                    BuildDiagnostics.formatToolFailure(
+                                        toolName = "spumux",
+                                        contextLabel = "Title $titleNum subtitle track ${sIdx + 1}",
+                                        exitCode = spuRes.exitCode,
+                                        stderr = spuRes.stderr,
+                                        stdout = spuRes.stdout
+                                    )
+                                )
                             }
                             if (currentIn != mpgOut && currentIn != stepOut) {
                                 runCatching { currentIn.delete() }
@@ -728,7 +772,15 @@ class AuthoringPipeline(
                     val encRes = toolRunner.runBinary(inventory.ffmpeg!!, menuFfmpegArgs, tvStd) { appendLog(it) }
                     if (encRes.cancelled) throw CancellationException("Cancelled")
                     if (encRes.exitCode != 0 || !menuRawMpg.exists()) {
-                        throw IllegalStateException("FFmpeg menu encoding failed: ${encRes.stderr.takeLast(300)}")
+                        throw IllegalStateException(
+                            BuildDiagnostics.formatToolFailure(
+                                toolName = "FFmpeg",
+                                contextLabel = "DVD menu video encoding",
+                                exitCode = encRes.exitCode,
+                                stderr = encRes.stderr,
+                                stdout = encRes.stdout
+                            )
+                        )
                     }
 
                     val menuXmlFile = File(menuDir, "menu_spumux.xml")
@@ -745,7 +797,15 @@ class AuthoringPipeline(
                     val spuRes = toolRunner.runSpumuxPipe(menuXmlFile, menuRawMpg, menuMpgWithButtons, tvStd) { appendLog(it) }
                     if (spuRes.cancelled) throw CancellationException("Cancelled")
                     if (spuRes.exitCode != 0 || !menuMpgWithButtons.exists()) {
-                        throw IllegalStateException("spumux menu failed: ${spuRes.stderr.takeLast(300)}")
+                        throw IllegalStateException(
+                            BuildDiagnostics.formatToolFailure(
+                                toolName = "spumux",
+                                contextLabel = "DVD menu button overlay",
+                                exitCode = spuRes.exitCode,
+                                stderr = spuRes.stderr,
+                                stdout = spuRes.stdout
+                            )
+                        )
                     }
                     markDone(menuKey)
                 } else {
@@ -793,12 +853,21 @@ class AuthoringPipeline(
                 DvdIsoSupport.normalizeDiscCasing(discOutDir)
                 val postVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
                 if (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) {
-                    val combinedDa = (daRes.stderr + "\n" + daRes.stdout).trim().takeLast(400)
-                    val issueNote = if (postVideoStatus.issues.isNotEmpty()) {
-                        " | Missing: ${postVideoStatus.issues.joinToString("; ")}"
-                    } else ""
+                    val issueNote = buildString {
+                        if (postVideoStatus.issues.isNotEmpty()) {
+                            append("Missing: ${postVideoStatus.issues.joinToString("; ")}. ")
+                        }
+                        append(DvdIsoSupport.describeDiscLayout(discOutDir))
+                    }
                     throw IllegalStateException(
-                        "dvdauthor failed (exit ${daRes.exitCode}): $combinedDa$issueNote | ${DvdIsoSupport.describeDiscLayout(discOutDir)}"
+                        BuildDiagnostics.formatToolFailure(
+                            toolName = "dvdauthor",
+                            contextLabel = "VIDEO_TS authoring",
+                            exitCode = daRes.exitCode,
+                            stderr = daRes.stderr,
+                            stdout = daRes.stdout,
+                            extraNote = issueNote
+                        )
                     )
                 }
                 markDone(dvdAuthorKey)
@@ -883,7 +952,15 @@ class AuthoringPipeline(
                             }
                             if (lastRes.cancelled) throw CancellationException("Cancelled")
                             if (lastRes.exitCode != 0 || !mlpOut.exists() || mlpOut.length() <= 0L) {
-                                throw IllegalStateException("FFmpeg MLP encoding failed for ${track.title}: ${lastRes.stderr.takeLast(350)}")
+                                throw IllegalStateException(
+                                    BuildDiagnostics.formatToolFailure(
+                                        toolName = "FFmpeg",
+                                        contextLabel = "MLP encoding for '${track.title}'",
+                                        exitCode = lastRes.exitCode,
+                                        stderr = lastRes.stderr,
+                                        stdout = lastRes.stdout
+                                    )
+                                )
                             }
 
                             var actualBps = measureMlpBps(mlpOut, track.durationMs)
@@ -966,7 +1043,15 @@ class AuthoringPipeline(
                             val convRes = toolRunner.runFfmpegWithProgress(convArgs, track.durationMs.coerceAtLeast(1000L), tvStd) { _, _ -> }
                             if (convRes.cancelled) throw CancellationException("Cancelled")
                             if (convRes.exitCode != 0 || !wavOut.exists()) {
-                                throw IllegalStateException("FFmpeg WAV conversion failed for ${track.title}: ${convRes.stderr.takeLast(300)}")
+                                throw IllegalStateException(
+                                    BuildDiagnostics.formatToolFailure(
+                                        toolName = "FFmpeg",
+                                        contextLabel = "LPCM WAV conversion for '${track.title}'",
+                                        exitCode = convRes.exitCode,
+                                        stderr = convRes.stderr,
+                                        stdout = convRes.stdout
+                                    )
+                                )
                             }
                             markDone(wavKey)
                         }
@@ -1026,11 +1111,15 @@ class AuthoringPipeline(
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
                 if (daRes.exitCode != 0 || !audioTsDir.exists()) {
-                    val combinedErr = (daRes.stderr + "\n" + daRes.stdout)
-                        .replace(Regex("\u001B\\[[;\\d]*m"), "")
-                        .trim()
-                        .takeLast(400)
-                    throw IllegalStateException("dvda-author failed (exit ${daRes.exitCode}): $combinedErr")
+                    throw IllegalStateException(
+                        BuildDiagnostics.formatToolFailure(
+                            toolName = "dvda-author",
+                            contextLabel = "AUDIO_TS authoring",
+                            exitCode = daRes.exitCode,
+                            stderr = daRes.stderr,
+                            stdout = daRes.stdout
+                        )
+                    )
                 }
                 markDone(dvdaKey)
             }
@@ -1105,12 +1194,17 @@ class AuthoringPipeline(
 
                 if (mkRes.exitCode != 0 || !isoFile.exists() || isoFile.length() <= 0L) {
                     if (isoFile.exists() && isoFile.length() == 0L) isoFile.delete()
-                    val combinedErr = listOf(mkRes.stderr.trim(), mkRes.stdout.trim())
-                        .filter { it.isNotEmpty() }
-                        .joinToString("\n")
-                        .takeLast(450)
                     val layoutInfo = DvdIsoSupport.describeDiscLayout(discOutDir)
-                    throw IllegalStateException("mkisofs failed (exit ${mkRes.exitCode}): $combinedErr\n$layoutInfo")
+                    throw IllegalStateException(
+                        BuildDiagnostics.formatToolFailure(
+                            toolName = "mkisofs",
+                            contextLabel = "ISO image creation (${isoFile.name})",
+                            exitCode = mkRes.exitCode,
+                            stderr = mkRes.stderr,
+                            stdout = mkRes.stdout,
+                            extraNote = layoutInfo
+                        )
+                    )
                 }
                 markDone(isoKey)
             }
@@ -1223,6 +1317,8 @@ class AuthoringPipeline(
             )
         )
 
+        val verifyWarnings = verifyNotes.filter { it.startsWith("Warning:", ignoreCase = true) }
+        val combinedWarnings = (finalWarnings + verifyWarnings).distinct()
         return BuildQueueState(
             status = JobStatus.COMPLETED,
             taskName = "${initialProject.mode.label}: ${initialProject.name}",
@@ -1231,7 +1327,7 @@ class AuthoringPipeline(
             progressPercent = 100,
             elapsedMs = System.currentTimeMillis() - startMs,
             etaMs = 0L,
-            warnings = finalWarnings + verifyNotes,
+            warnings = combinedWarnings,
             errors = emptyList(),
             logLines = finalLogs + verifyNotes,
             folderOutputPath = finalFolderPath,

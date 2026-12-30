@@ -20,7 +20,9 @@ import com.example.domain.Formatters
 import com.example.domain.JobStatus
 import com.example.domain.TvStandard
 import com.example.ui.UiHelpers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class ConverterFragment : Fragment() {
@@ -52,13 +54,29 @@ class ConverterFragment : Fragment() {
             selectedSourceUri = uri.toString()
             selectedFileName = app.storage.getDisplayName(uri, "source_media")
             viewLifecycleOwner.lifecycleScope.launch {
-                val dir = File(app.repository.tempDir, "conv_probe").apply { mkdirs() }
-                val staged = app.storage.resolveOrCopyToWorkFile(selectedSourceUri, dir, selectedFileName)
-                selectedCachedPath = staged.absolutePath
-                val probe = app.toolRunner.probeMediaFile(staged)
-                selectedDurationMs = probe.durationMs
-                view?.findViewById<TextView>(R.id.tv_converter_source)?.text =
-                    "$selectedFileName (${probe.width}×${probe.height} · ${Formatters.formatDurationShort(probe.durationMs)})"
+                try {
+                    val (staged, probe) = withContext(Dispatchers.IO) {
+                        val dir = File(app.repository.tempDir, "conv_probe").apply { mkdirs() }
+                        val s = app.storage.resolveOrCopyToWorkFile(selectedSourceUri, dir, selectedFileName)
+                        val p = app.toolRunner.probeMediaFile(s)
+                        s to p
+                    }
+                    if (!isAdded) return@launch
+                    selectedCachedPath = staged.absolutePath
+                    selectedDurationMs = probe.durationMs
+                    view?.findViewById<TextView>(R.id.tv_converter_source)?.text =
+                        "$selectedFileName (${probe.width}×${probe.height} · ${Formatters.formatDurationShort(probe.durationMs)})"
+                } catch (t: Throwable) {
+                    if (!isAdded) return@launch
+                    selectedSourceUri = ""
+                    selectedCachedPath = ""
+                    val msg = com.example.service.BuildDiagnostics.formatThrowable("Import", t)
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Could Not Open Media File")
+                        .setMessage(msg)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
             }
         }
 
@@ -133,7 +151,11 @@ class ConverterFragment : Fragment() {
                 btnCancel.isEnabled = running && !cancelling
                 btnCancel.text = getString(if (cancelling) R.string.btn_cancelling else R.string.btn_cancel)
                 pb.progress = q.progressPercent
-                tvStatus.text = q.stageLabel
+                tvStatus.text = if (q.status == JobStatus.FAILED && q.errors.isNotEmpty()) {
+                    q.errors.first()
+                } else {
+                    q.stageLabel
+                }
                 btnExport.visibility = if (q.status == JobStatus.COMPLETED && lastConvertedFile?.exists() == true) {
                     View.VISIBLE
                 } else View.GONE

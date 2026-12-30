@@ -1,5 +1,8 @@
 package com.example.ui.fragments
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -15,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.example.MainActivity
@@ -129,9 +133,9 @@ class VideoBuildTabFragment : Fragment() {
                 lines.add("Actual Built Output: ${actualParts.joinToString(" · ")}")
             }
             lines.add("Errors: ${result.errors.size} · Warnings: ${result.warnings.size} · Info: ${result.infos.size}")
-            result.errors.forEach { lines.add("ERROR [${it.section}]: ${it.message}") }
-            result.warnings.forEach { lines.add("WARN [${it.section}]: ${it.message}") }
-            result.infos.forEach { lines.add("INFO [${it.section}]: ${it.message}") }
+            result.errors.forEach { lines.add(com.example.service.BuildDiagnostics.formatIssueLine(it)) }
+            result.warnings.forEach { lines.add(com.example.service.BuildDiagnostics.formatIssueLine(it)) }
+            result.infos.forEach { lines.add(com.example.service.BuildDiagnostics.formatIssueLine(it)) }
             tvCompliance.text = lines.joinToString("\n")
         }
 
@@ -229,19 +233,15 @@ class VideoBuildTabFragment : Fragment() {
                 val res = app.validateCurrentProject()
                 renderValidationSummary(res)
                 if (!res.canBuild) {
-                    val details = buildString {
-                        res.errors.forEachIndexed { idx, issue ->
-                            appendLine("${idx + 1}. [${issue.section}] ${issue.message}")
-                        }
-                        if (res.warnings.isNotEmpty()) {
-                            appendLine()
-                            appendLine("Warnings:")
-                            res.warnings.forEach { appendLine("• [${it.section}] ${it.message}") }
-                        }
-                    }.trim()
+                    val details = com.example.service.BuildDiagnostics.formatValidationDialogMessage(res)
                     AlertDialog.Builder(requireContext())
                         .setTitle("Cannot Build Disc (${res.errors.size} Error(s))")
                         .setMessage(details)
+                        .setNeutralButton("Copy Details") { _, _ ->
+                            val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("DVD Validation Report", details))
+                            Toast.makeText(requireContext(), "Validation details copied", Toast.LENGTH_SHORT).show()
+                        }
                         .setPositiveButton(android.R.string.ok, null)
                         .show()
                 } else {
@@ -376,6 +376,17 @@ class VideoBuildTabFragment : Fragment() {
                     val pctLabel = "${q.progressPercent}% (${q.status.name})"
                     if (tvPct.text.toString() != pctLabel) tvPct.text = pctLabel
                     if (tvStage.text.toString() != q.stageLabel) tvStage.text = q.stageLabel
+                    val stageColorAttr = when {
+                        q.status == JobStatus.FAILED -> ContextCompat.getColor(requireContext(), R.color.md_error)
+                        q.status == JobStatus.COMPLETED && q.warnings.isNotEmpty() -> ContextCompat.getColor(requireContext(), R.color.md_warning)
+                        q.status == JobStatus.COMPLETED -> ContextCompat.getColor(requireContext(), R.color.md_success)
+                        else -> {
+                            val tv = android.util.TypedValue()
+                            requireContext().theme.resolveAttribute(R.attr.appTextPrimary, tv, true)
+                            tv.data
+                        }
+                    }
+                    tvStage.setTextColor(stageColorAttr)
                     val elapsedLabel = if (q.etaMs > 0L) {
                         "Elapsed: ${Formatters.formatDurationShort(q.elapsedMs)} · ETA: ${Formatters.formatDurationShort(q.etaMs)}"
                     } else {
@@ -384,9 +395,20 @@ class VideoBuildTabFragment : Fragment() {
                     if (tvElapsed.text.toString() != elapsedLabel) tvElapsed.text = elapsedLabel
 
                     val rawLogText = buildString {
-                        q.errors.forEach { appendLine("ERROR: $it") }
-                        q.warnings.forEach { appendLine("WARN: $it") }
-                        q.logLines.takeLast(50).forEach { appendLine(it) }
+                        if (q.errors.isNotEmpty()) {
+                            appendLine("=== ERRORS (${q.errors.size}) ===")
+                            q.errors.forEach { appendLine("ERROR: $it") }
+                            appendLine()
+                        }
+                        if (q.warnings.isNotEmpty()) {
+                            appendLine("=== WARNINGS (${q.warnings.size}) ===")
+                            q.warnings.forEach { appendLine("WARN: $it") }
+                            appendLine()
+                        }
+                        if (q.logLines.isNotEmpty()) {
+                            appendLine("=== TOOL LOG ===")
+                            q.logLines.takeLast(50).forEach { appendLine(it) }
+                        }
                     }.trim()
                     val logText = if (rawLogText.isNotEmpty()) {
                         rawLogText
@@ -415,73 +437,82 @@ class VideoBuildTabFragment : Fragment() {
             onProceed()
             return
         }
-        val collision = com.example.service.DvdIsoSupport.checkIsoCollision(
-            outputDir = app.repository.outputDir,
-            projectName = proj.name,
-            safTreeUri = proj.outputFolderUri
-        ) { fileName ->
-            app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
-        }
-        if (!collision.exists) {
-            onProceed()
-            return
-        }
-
-        val input = EditText(requireContext()).apply {
-            setText(collision.suggestedRename)
-            setSelectAllOnFocus(true)
-            hint = getString(R.string.iso_rename_hint)
-            isSingleLine = true
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        val container = FrameLayout(requireContext()).apply {
-            val padH = (20 * resources.displayMetrics.density).toInt()
-            setPadding(padH, 4, padH, 4)
-            addView(input)
-        }
-
-        fun doReplace() {
-            collision.localFile?.delete()
-            if (collision.existsInSaf) {
-                app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
-            }
-            onProceed()
-        }
-
-        fun doRename(newName: String) {
-            val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
-            app.updateProject { it.copy(name = sanitized) }
-            onProceed()
-        }
-
-        fun handleTypedOrRename() {
-            val raw = input.text.toString().trim()
-            when {
-                raw.equals("replace", ignoreCase = true) -> doReplace()
-                raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
-                raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
-                raw.isNotBlank() -> {
-                    val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
-                    doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val collision = withContext(Dispatchers.IO) {
+                com.example.service.DvdIsoSupport.checkIsoCollision(
+                    outputDir = app.repository.outputDir,
+                    projectName = proj.name,
+                    safTreeUri = proj.outputFolderUri
+                ) { fileName ->
+                    app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
                 }
-                else -> doRename(collision.suggestedRename)
             }
+            if (!isAdded) return@launch
+            if (!collision.exists) {
+                onProceed()
+                return@launch
+            }
+
+            val input = EditText(requireContext()).apply {
+                setText(collision.suggestedRename)
+                setSelectAllOnFocus(true)
+                hint = getString(R.string.iso_rename_hint)
+                isSingleLine = true
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad, pad, pad)
+            }
+            val container = FrameLayout(requireContext()).apply {
+                val padH = (20 * resources.displayMetrics.density).toInt()
+                setPadding(padH, 4, padH, 4)
+                addView(input)
+            }
+
+            fun doReplace() {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        collision.localFile?.delete()
+                        if (collision.existsInSaf) {
+                            app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
+                        }
+                    }
+                    if (isAdded) onProceed()
+                }
+            }
+
+            fun doRename(newName: String) {
+                val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
+                app.updateProject { it.copy(name = sanitized) }
+                onProceed()
+            }
+
+            fun handleTypedOrRename() {
+                val raw = input.text.toString().trim()
+                when {
+                    raw.equals("replace", ignoreCase = true) -> doReplace()
+                    raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
+                    raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
+                    raw.isNotBlank() -> {
+                        val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
+                        doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+                    }
+                    else -> doRename(collision.suggestedRename)
+                }
+            }
+
+            val msg = getString(
+                R.string.iso_exists_dialog_msg,
+                collision.existingName,
+                Formatters.formatBytes(collision.existingSizeBytes)
+            )
+
+            AlertDialog.Builder(requireContext())
+                .setTitle(R.string.iso_exists_dialog_title)
+                .setMessage(msg)
+                .setView(container)
+                .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
+                .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
         }
-
-        val msg = getString(
-            R.string.iso_exists_dialog_msg,
-            collision.existingName,
-            Formatters.formatBytes(collision.existingSizeBytes)
-        )
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.iso_exists_dialog_title)
-            .setMessage(msg)
-            .setView(container)
-            .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
-            .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
     }
 }

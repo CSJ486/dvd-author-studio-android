@@ -10,6 +10,7 @@ import android.widget.AdapterView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -69,46 +70,140 @@ class SubtitlesFragment : Fragment() {
         0xFF0D1B2A.toInt()
     )
 
+    private var pendingExportSrtTrackId: String? = null
+
     private val importSubLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@registerForActivityResult
-            runCatching {
-                requireContext().contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNullOrEmpty()) return@registerForActivityResult
             val tid = selectedTitleId ?: run {
                 Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            val currentCount = app.project.value.subtitles.count { it.titleId == tid }
-            if (currentCount >= 32) {
+            val titleFps = app.project.value.videoTitles.firstOrNull { it.id == tid }?.fps ?: 25.0
+            val existingForTitle = app.project.value.subtitles.count { it.titleId == tid }
+            if (existingForTitle >= 32) {
                 Toast.makeText(requireContext(), "DVD-Video supports up to 32 subtitle streams per title.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            val name = app.storage.getDisplayName(uri, "subtitles.srt")
-            val content = app.repository.readTextFromUri(uri).orEmpty()
-            val cues = SrtAssParser.parseAuto(content, name)
-            if (cues.isEmpty()) {
-                Toast.makeText(requireContext(), "No valid SRT/ASS cues parsed.", Toast.LENGTH_SHORT).show()
-                return@registerForActivityResult
-            }
             val lang = selectedLanguageCode()
-            val track = SubtitleTrack(
-                titleId = tid,
-                trackName = name.substringBeforeLast('.'),
-                fileName = name,
-                sourceUri = uri.toString(),
-                language = lang,
-                isDefault = currentCount == 0,
-                cues = cues,
-                verticalOffsetPx = activeStyle.bottomMarginPx,
-                style = activeStyle
-            )
-            activeTrackId = track.id
-            app.updateProject { p -> p.copy(subtitles = p.subtitles + track) }
-            schedulePreview()
-            Toast.makeText(requireContext(), "Imported ${cues.size} cues from $name", Toast.LENGTH_SHORT).show()
+            val styleSnapshot = activeStyle
+            val remainingSlots = (32 - existingForTitle).coerceAtLeast(0)
+            val resolver = requireContext().applicationContext.contentResolver
+
+            viewLifecycleOwner.lifecycleScope.launch {
+                val imported = mutableListOf<SubtitleTrack>()
+                val formatSummary = mutableListOf<String>()
+                val warnings = mutableListOf<String>()
+                val errors = mutableListOf<String>()
+
+                withContext(Dispatchers.IO) {
+                    uris.forEachIndexed { idx, uri ->
+                        if (idx >= remainingSlots) {
+                            val name = runCatching { app.storage.getDisplayName(uri, "subtitle") }.getOrDefault("subtitle")
+                            errors.add("$name: Skipped (DVD-Video limit of 32 subtitle tracks per title reached).")
+                            return@forEachIndexed
+                        }
+                        runCatching {
+                            resolver.takePersistableUriPermission(
+                                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                        val name = runCatching { app.storage.getDisplayName(uri, "subtitles.srt") }
+                            .getOrDefault("subtitles.srt")
+                        when (val readRes = app.repository.readSubtitleTextFromUri(uri, name)) {
+                            is com.example.data.ProjectRepository.SubtitleReadResult.Error -> {
+                                errors.add("$name: ${readRes.reason}")
+                            }
+                            is com.example.data.ProjectRepository.SubtitleReadResult.Text -> {
+                                val parsed = SrtAssParser.parseAutoDetailed(readRes.content, name, defaultFps = titleFps)
+                                if (!parsed.isSuccess) {
+                                    errors.add("$name: ${parsed.error}")
+                                } else {
+                                    if (parsed.warning.isNotBlank()) {
+                                        warnings.add("$name: ${parsed.warning}")
+                                    }
+                                    val track = SubtitleTrack(
+                                        titleId = tid,
+                                        trackName = name.substringBeforeLast('.').ifBlank { name },
+                                        fileName = name,
+                                        sourceUri = uri.toString(),
+                                        language = lang,
+                                        isDefault = (existingForTitle == 0 && imported.isEmpty()),
+                                        cues = parsed.cues,
+                                        verticalOffsetPx = styleSnapshot.bottomMarginPx,
+                                        style = styleSnapshot
+                                    )
+                                    imported.add(track)
+                                    formatSummary.add("${parsed.format} (${parsed.cues.size} cues)")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!isAdded) return@launch
+                if (imported.isNotEmpty()) {
+                    activeTrackId = imported.last().id
+                    app.updateProject { p -> p.copy(subtitles = p.subtitles + imported) }
+                    schedulePreview()
+                    val msg = if (imported.size == 1) {
+                        "Imported ${imported[0].fileName} · ${formatSummary[0]}"
+                    } else {
+                        "Imported ${imported.size} subtitle tracks (${imported.sumOf { it.cues.size }} total cues)"
+                    }
+                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                }
+                if (errors.isNotEmpty() || warnings.isNotEmpty()) {
+                    val dialogTitle = when {
+                        errors.isNotEmpty() && imported.isEmpty() -> "Could Not Import Subtitle(s)"
+                        errors.isNotEmpty() -> "Subtitle Import Notices"
+                        else -> "Subtitle Timing Note"
+                    }
+                    val body = buildString {
+                        if (errors.isNotEmpty()) {
+                            appendLine("Errors (${errors.size}):")
+                            errors.forEach { appendLine("• $it") }
+                        }
+                        if (warnings.isNotEmpty()) {
+                            if (isNotEmpty()) appendLine()
+                            appendLine("Warnings (${warnings.size}):")
+                            warnings.forEach { appendLine("• $it") }
+                        }
+                    }.trim()
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(dialogTitle)
+                        .setMessage(body)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
+
+    private val exportSrtLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
+            val trackId = pendingExportSrtTrackId
+            pendingExportSrtTrackId = null
+            if (uri == null || trackId == null) return@registerForActivityResult
+            val track = app.project.value.subtitles.firstOrNull { it.id == trackId } ?: return@registerForActivityResult
+            val resolver = requireContext().applicationContext.contentResolver
+            viewLifecycleOwner.lifecycleScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val shifted = SrtAssParser.applySyncOffset(track.cues, track.syncOffsetMs)
+                        val srtText = SrtAssParser.toSrt(shifted)
+                        resolver.openOutputStream(uri)?.use { out ->
+                            out.write(srtText.toByteArray(Charsets.UTF_8))
+                        } ?: error("Output stream unavailable")
+                        true
+                    }.getOrElse { false }
+                }
+                if (!isAdded) return@launch
+                if (ok) {
+                    Toast.makeText(requireContext(), "Exported ${track.cues.size} cues as SRT", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(requireContext(), "Failed to export SRT file.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
 
     private val importFontLauncher =
@@ -632,13 +727,18 @@ class SubtitlesFragment : Fragment() {
             }
             val offsetLabel = if (track.syncOffsetMs != 0L) " · offset ${track.syncOffsetMs} ms" else ""
             val fontLabel = track.style.customFontName.ifBlank { "Sans-Serif" }
+            val extBadge = track.fileName.substringAfterLast('.', "").uppercase(Locale.US)
+                .takeIf { it.isNotBlank() && it.length <= 4 }?.let { "[$it] " }.orEmpty()
             val tvSub = TextView(requireContext()).apply {
                 textSize = 12f
-                text = "${track.cues.size} cues$offsetLabel · $fontLabel · max ${track.style.maxLines} lines · ${track.style.alignment.label}"
+                text = "$extBadge${track.cues.size} cues$offsetLabel · $fontLabel · max ${track.style.maxLines} lines · ${track.style.alignment.label}"
             }
             card.addView(tvTitle)
             card.addView(tvSub)
 
+            val btnScroll = HorizontalScrollView(requireContext()).apply {
+                isHorizontalScrollBarEnabled = false
+            }
             val btnRow = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL }
             btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
                 text = "Select"
@@ -659,6 +759,17 @@ class SubtitlesFragment : Fragment() {
                 setOnClickListener { showCueEditorDialog(track.id) }
             })
             btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Export SRT"
+                isEnabled = track.cues.isNotEmpty()
+                setOnClickListener {
+                    pendingExportSrtTrackId = track.id
+                    val baseName = track.trackName.ifBlank { track.fileName.substringBeforeLast('.') }
+                        .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+                        .ifBlank { "subtitles" }
+                    exportSrtLauncher.launch("$baseName.srt")
+                }
+            })
+            btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
                 text = "↑"
                 isEnabled = idx > 0
                 setOnClickListener { reorderTrack(tid!!, idx, idx - 1) }
@@ -671,11 +782,22 @@ class SubtitlesFragment : Fragment() {
             btnRow.addView(Button(requireContext(), null, android.R.attr.borderlessButtonStyle).apply {
                 text = "Del"
                 setOnClickListener {
-                    app.updateProject { p -> p.copy(subtitles = p.subtitles.filterNot { it.id == track.id }) }
+                    app.updateProject { p ->
+                        val remaining = p.subtitles.filterNot { it.id == track.id }
+                        // Promote first remaining track for this title if the deleted track was default.
+                        val promoted = if (track.isDefault) {
+                            val firstIdx = remaining.indexOfFirst { it.titleId == track.titleId }
+                            if (firstIdx >= 0 && remaining.none { it.titleId == track.titleId && it.isDefault }) {
+                                remaining.mapIndexed { i, tr -> if (i == firstIdx) tr.copy(isDefault = true) else tr }
+                            } else remaining
+                        } else remaining
+                        p.copy(subtitles = promoted)
+                    }
                     if (activeTrackId == track.id) activeTrackId = null
                 }
             })
-            card.addView(btnRow)
+            btnScroll.addView(btnRow)
+            card.addView(btnScroll)
             container.addView(card)
         }
     }
@@ -742,7 +864,13 @@ class SubtitlesFragment : Fragment() {
                     DvdLanguages.COMMON_LANGUAGES.getOrElse(spLang.selectedItemPosition) { DvdLanguages.COMMON_LANGUAGES.first() }.code
                 }
                 val newName = etName.text.toString().trim()
-                val newOffset = (etOffset.text.toString().toLongOrNull() ?: 0L).coerceIn(-60_000L, 60_000L)
+                val rawOffset = etOffset.text.toString().trim()
+                val parsedOffset = if (rawOffset.isEmpty()) 0L else rawOffset.toLongOrNull()
+                if (parsedOffset == null) {
+                    Toast.makeText(ctx, "Timing offset must be a number in milliseconds (e.g. -500 or 1200).", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val newOffset = parsedOffset.coerceIn(-60_000L, 60_000L)
                 app.updateProject { p ->
                     p.copy(subtitles = p.subtitles.map { tr ->
                         when {
@@ -849,8 +977,12 @@ class SubtitlesFragment : Fragment() {
             .setTitle("Edit Cue #${cueIndex + 1}")
             .setView(layout)
             .setPositiveButton("Save") { _, _ ->
-                val sMs = Formatters.parseTimestamp(etStart.text.toString()) ?: cue.startMs
-                val eMs = Formatters.parseTimestamp(etEnd.text.toString()) ?: cue.endMs
+                val sMs = Formatters.parseTimestamp(etStart.text.toString())
+                val eMs = Formatters.parseTimestamp(etEnd.text.toString())
+                if (sMs == null || eMs == null) {
+                    Toast.makeText(ctx, "Invalid timestamp format. Use HH:MM:SS.mmm (e.g. 00:01:23.450).", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 if (eMs <= sMs) {
                     Toast.makeText(ctx, "End time must be after start time.", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton

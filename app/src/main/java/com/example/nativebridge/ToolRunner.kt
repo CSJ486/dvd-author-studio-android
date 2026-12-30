@@ -276,7 +276,16 @@ class ToolRunner(private val context: Context) {
         env["HOME"] = context.filesDir.apply { mkdirs() }.absolutePath
         env["VIDEO_FORMAT"] = if (tvStandard == TvStandard.PAL) "PAL" else "NTSC"
 
-        val process = pb.start()
+        val process = try {
+            pb.start()
+        } catch (ioe: Exception) {
+            return ProcessExecResult(
+                126,
+                false,
+                "",
+                "Failed to launch ${binary.name}: ${ioe.message ?: ioe.javaClass.simpleName}. Verify app permissions and native library installation."
+            )
+        }
         activeProcess.set(process)
         if (cancelledFlag.get()) {
             activeProcess.compareAndSet(process, null)

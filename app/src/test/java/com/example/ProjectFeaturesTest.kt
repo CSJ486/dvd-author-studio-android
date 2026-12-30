@@ -448,9 +448,9 @@ class ProjectFeaturesTest {
     }
 
     @Test
-    fun `version 1_1_0_4 and libdvdcore version string verification`() {
+    fun `version 1_1_0_5 and libdvdcore version string verification`() {
         val jvmVer = DvdCore.version()
-        assertTrue(jvmVer.contains("1.1.0_4"))
+        assertTrue(jvmVer.contains("1.1.0_5"))
     }
 
     @Test

@@ -101,6 +101,7 @@ class DvdAudioFragment : Fragment() {
                 }
                 val probeDir = File(app.repository.tempDir, "probed_audio").apply { mkdirs() }
                 val added = mutableListOf<AudioTrack>()
+                val failed = mutableListOf<String>()
                 withContext(Dispatchers.IO) {
                     uris.take(slots).forEachIndexed { idx, uri ->
                         runCatching {
@@ -109,34 +110,48 @@ class DvdAudioFragment : Fragment() {
                             )
                         }
                         val name = app.storage.getDisplayName(uri, "track_${inGroupCount + idx + 1}.wav")
-                        val staged = app.storage.resolveOrCopyToWorkFile(uri.toString(), probeDir, name)
-                        val probe = app.toolRunner.probeMediaFile(staged)
-                        added.add(
-                            AudioTrack(
-                                groupNumber = groupNum,
-                                trackNumber = inGroupCount + idx + 1,
-                                fileName = name,
-                                sourceUri = uri.toString(),
-                                localCachedPath = staged.absolutePath,
-                                title = name.substringBeforeLast('.').ifBlank { "Track ${inGroupCount + idx + 1}" },
-                                durationMs = probe.durationMs,
-                                sampleRateHz = rate,
-                                bitDepth = bits,
-                                channels = ch,
-                                fileSizeBytes = staged.length(),
-                                format = name.substringAfterLast('.', "WAV").uppercase(Locale.US),
-                                codec = codec
+                        try {
+                            val staged = app.storage.resolveOrCopyToWorkFile(uri.toString(), probeDir, name)
+                            val probe = app.toolRunner.probeMediaFile(staged)
+                            added.add(
+                                AudioTrack(
+                                    groupNumber = groupNum,
+                                    trackNumber = inGroupCount + added.size + 1,
+                                    fileName = name,
+                                    sourceUri = uri.toString(),
+                                    localCachedPath = staged.absolutePath,
+                                    title = name.substringBeforeLast('.').ifBlank { "Track ${inGroupCount + added.size + 1}" },
+                                    durationMs = probe.durationMs,
+                                    sampleRateHz = rate,
+                                    bitDepth = bits,
+                                    channels = ch,
+                                    fileSizeBytes = staged.length(),
+                                    format = name.substringAfterLast('.', "WAV").uppercase(Locale.US),
+                                    codec = codec
+                                )
                             )
-                        )
+                        } catch (t: Throwable) {
+                            failed.add("• $name: ${t.message ?: "Unreadable audio file"}")
+                        }
                     }
                 }
-                app.updateProject { proj ->
-                    val nextMode = if (proj.mode == ProjectMode.DVD_VIDEO && !proj.hybridVideoTs) {
-                        ProjectMode.DVD_AUDIO
-                    } else proj.mode
-                    proj.copy(mode = nextMode, dvdaCodec = codec, audioTracks = proj.audioTracks + added)
+                if (!isAdded) return@launch
+                if (added.isNotEmpty()) {
+                    app.updateProject { proj ->
+                        val nextMode = if (proj.mode == ProjectMode.DVD_VIDEO && !proj.hybridVideoTs) {
+                            ProjectMode.DVD_AUDIO
+                        } else proj.mode
+                        proj.copy(mode = nextMode, dvdaCodec = codec, audioTracks = proj.audioTracks + added)
+                    }
+                    Toast.makeText(requireContext(), "Added ${added.size} ${codec.name} track(s) to Group $groupNum", Toast.LENGTH_SHORT).show()
                 }
-                Toast.makeText(requireContext(), "Added ${added.size} ${codec.name} track(s) to Group $groupNum", Toast.LENGTH_SHORT).show()
+                if (failed.isNotEmpty()) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle("Could Not Import ${failed.size} Audio File(s)")
+                        .setMessage(failed.joinToString("\n") + "\n\nFix: Verify the file exists, is not empty, and app permission is granted.")
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
             }
         }
 
@@ -368,7 +383,21 @@ class DvdAudioFragment : Fragment() {
                     if (showBar) {
                         pbProgress.progress = q.progressPercent
                         val err = q.errors.firstOrNull()?.let { "\nERROR: $it" }.orEmpty()
-                        tvBuildStatus.text = "${q.progressPercent}% (${q.status.name}) · ${q.stageLabel}$err"
+                        val warn = if (q.errors.isEmpty() && q.warnings.isNotEmpty()) {
+                            "\n${q.warnings.size} warning(s): ${q.warnings.first()}"
+                        } else ""
+                        tvBuildStatus.text = "${q.progressPercent}% (${q.status.name}) · ${q.stageLabel}$err$warn"
+                        val statusColor = when {
+                            q.status == JobStatus.FAILED -> ContextCompat.getColor(requireContext(), R.color.md_error)
+                            q.status == JobStatus.COMPLETED && q.warnings.isNotEmpty() -> ContextCompat.getColor(requireContext(), R.color.md_warning)
+                            q.status == JobStatus.COMPLETED -> ContextCompat.getColor(requireContext(), R.color.md_success)
+                            else -> {
+                                val tv = android.util.TypedValue()
+                                requireContext().theme.resolveAttribute(R.attr.appTextSecondary, tv, true)
+                                tv.data
+                            }
+                        }
+                        tvBuildStatus.setTextColor(statusColor)
                     } else {
                         val safUri = app.project.value.outputFolderUri
                         tvBuildStatus.text = if (!safUri.startsWith("content://")) {
@@ -444,74 +473,83 @@ class DvdAudioFragment : Fragment() {
             onProceed()
             return
         }
-        val collision = com.example.service.DvdIsoSupport.checkIsoCollision(
-            outputDir = app.repository.outputDir,
-            projectName = proj.name,
-            safTreeUri = proj.outputFolderUri
-        ) { fileName ->
-            app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
-        }
-        if (!collision.exists) {
-            onProceed()
-            return
-        }
-
-        val input = EditText(requireContext()).apply {
-            setText(collision.suggestedRename)
-            setSelectAllOnFocus(true)
-            hint = getString(R.string.iso_rename_hint)
-            isSingleLine = true
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        val container = FrameLayout(requireContext()).apply {
-            val padH = (20 * resources.displayMetrics.density).toInt()
-            setPadding(padH, 4, padH, 4)
-            addView(input)
-        }
-
-        fun doReplace() {
-            collision.localFile?.delete()
-            if (collision.existsInSaf) {
-                app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
-            }
-            onProceed()
-        }
-
-        fun doRename(newName: String) {
-            val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
-            app.updateProject { it.copy(name = sanitized) }
-            onProceed()
-        }
-
-        fun handleTypedOrRename() {
-            val raw = input.text.toString().trim()
-            when {
-                raw.equals("replace", ignoreCase = true) -> doReplace()
-                raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
-                raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
-                raw.isNotBlank() -> {
-                    val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
-                    doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val collision = withContext(Dispatchers.IO) {
+                com.example.service.DvdIsoSupport.checkIsoCollision(
+                    outputDir = app.repository.outputDir,
+                    projectName = proj.name,
+                    safTreeUri = proj.outputFolderUri
+                ) { fileName ->
+                    app.storage.fileExistsInTreeUri(proj.outputFolderUri, fileName)
                 }
-                else -> doRename(collision.suggestedRename)
             }
+            if (!isAdded) return@launch
+            if (!collision.exists) {
+                onProceed()
+                return@launch
+            }
+
+            val input = EditText(requireContext()).apply {
+                setText(collision.suggestedRename)
+                setSelectAllOnFocus(true)
+                hint = getString(R.string.iso_rename_hint)
+                isSingleLine = true
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad, pad, pad)
+            }
+            val container = FrameLayout(requireContext()).apply {
+                val padH = (20 * resources.displayMetrics.density).toInt()
+                setPadding(padH, 4, padH, 4)
+                addView(input)
+            }
+
+            fun doReplace() {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        collision.localFile?.delete()
+                        if (collision.existsInSaf) {
+                            app.storage.deleteFileInTreeUri(proj.outputFolderUri, collision.existingName)
+                        }
+                    }
+                    if (isAdded) onProceed()
+                }
+            }
+
+            fun doRename(newName: String) {
+                val sanitized = newName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifEmpty { collision.suggestedRename }
+                app.updateProject { it.copy(name = sanitized) }
+                onProceed()
+            }
+
+            fun handleTypedOrRename() {
+                val raw = input.text.toString().trim()
+                when {
+                    raw.equals("replace", ignoreCase = true) -> doReplace()
+                    raw.equals("cancel", ignoreCase = true) -> { /* Cancelled */ }
+                    raw.equals("rename", ignoreCase = true) -> doRename(collision.suggestedRename)
+                    raw.isNotBlank() -> {
+                        val clean = raw.removeSuffix(".iso").removeSuffix(".ISO").trim()
+                        doRename(if (clean.isNotBlank()) clean else collision.suggestedRename)
+                    }
+                    else -> doRename(collision.suggestedRename)
+                }
+            }
+
+            val msg = getString(
+                R.string.iso_exists_dialog_msg,
+                collision.existingName,
+                Formatters.formatBytes(collision.existingSizeBytes)
+            )
+
+            AlertDialog.Builder(requireContext())
+                .setTitle(R.string.iso_exists_dialog_title)
+                .setMessage(msg)
+                .setView(container)
+                .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
+                .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
         }
-
-        val msg = getString(
-            R.string.iso_exists_dialog_msg,
-            collision.existingName,
-            Formatters.formatBytes(collision.existingSizeBytes)
-        )
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.iso_exists_dialog_title)
-            .setMessage(msg)
-            .setView(container)
-            .setPositiveButton(R.string.iso_action_replace) { _, _ -> doReplace() }
-            .setNeutralButton(R.string.iso_action_rename) { _, _ -> handleTypedOrRename() }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
     }
 }
 

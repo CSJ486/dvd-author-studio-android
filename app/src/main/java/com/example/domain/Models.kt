@@ -107,7 +107,8 @@ enum class ValidationSeverity { INFO, WARNING, ERROR }
 data class ValidationIssue(
     val severity: ValidationSeverity,
     val section: String,
-    val message: String
+    val message: String,
+    val suggestion: String = ""
 )
 
 data class VideoConversionSettings(

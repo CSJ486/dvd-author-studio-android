@@ -2,14 +2,14 @@
 <resources>
     <string name="app_name">DVD Video/Audio Author</string>
     <string name="app_subtitle">On-Device DVD-Video, DVD-Audio &amp; ISO Authoring</string>
-    <string name="app_version_label">Version 1.1.0_4 (GPL-3.0)</string>
+    <string name="app_version_label">Version 1.1.0_5 (GPL-3.0)</string>
 
     <!-- Navigation Drawer Items -->
     <string name="nav_disc_manager">DVD Manager</string>
     <string name="nav_dvd_video">DVD-Video Author</string>
     <string name="nav_dvd_audio">DVD-Audio Author</string>
     <string name="nav_chapters">Chapters &amp; Timeline</string>
-    <string name="nav_subtitles">Subtitles (SRT/ASS)</string>
+    <string name="nav_subtitles">Subtitles</string>
     <string name="nav_slideshow">Photo Slideshow</string>
     <string name="nav_converter">Media Converter</string>
     <string name="nav_settings">Settings &amp; Licenses</string>

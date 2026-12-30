@@ -384,4 +384,57 @@ class ProjectRepository(private val context: Context) {
             context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
         }.getOrNull()
     }
+
+    sealed class SubtitleReadResult {
+        data class Text(val content: String) : SubtitleReadResult()
+        data class Error(val reason: String) : SubtitleReadResult()
+    }
+
+    /**
+     * Reads a text-based subtitle URI with a size cap, binary VobSub detection, and smart
+     * charset decoding (UTF-8 BOM, UTF-16LE/BE BOM, strict UTF-8, or Windows-1252 fallback).
+     */
+    fun readSubtitleTextFromUri(
+        uri: Uri,
+        fileName: String,
+        maxBytes: Int = 8 * 1024 * 1024
+    ): SubtitleReadResult {
+        if (fileName.lowercase(java.util.Locale.US).endsWith(".idx")) {
+            return SubtitleReadResult.Error(
+                "Graphic VobSub (.idx / .sub) subtitle pairs are not supported. Choose a text-based subtitle format (${SrtAssParser.SUPPORTED_FORMATS_LABEL})."
+            )
+        }
+        return try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return SubtitleReadResult.Error("Could not open the selected subtitle file.")
+            val bytes = stream.use { input ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        return SubtitleReadResult.Error(
+                            "Subtitle file is too large (> ${maxBytes / (1024 * 1024)} MB). Graphic VobSub binary .sub files are not supported."
+                        )
+                    }
+                    buffer.write(chunk, 0, read)
+                }
+                buffer.toByteArray()
+            }
+            if (bytes.isEmpty()) {
+                return SubtitleReadResult.Error("The selected subtitle file is empty.")
+            }
+            if (SrtAssParser.isBinaryVobSub(bytes, fileName)) {
+                return SubtitleReadResult.Error(
+                    "Detected a binary/graphic file (such as VobSub .sub). Only text-based .sub formats (MicroDVD, SubViewer, MPL2) and ${SrtAssParser.SUPPORTED_FORMATS_LABEL} are supported."
+                )
+            }
+            SubtitleReadResult.Text(SrtAssParser.decodeSubtitleBytes(bytes))
+        } catch (t: Throwable) {
+            SubtitleReadResult.Error(com.example.service.BuildDiagnostics.formatThrowable("Subtitle Import", t))
+        }
+    }
 }
