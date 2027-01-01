@@ -89,7 +89,11 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
             ? title.audioLangs.size()
             : (!title.audioCodecs.empty() ? title.audioCodecs.size() : 0);
         if (audioCount == 0) {
-            xml << "      <audio format=\"" << audFmt << "\" lang=\"en\"/>\n";
+            xml << "      <audio format=\"" << audFmt << "\"";
+            if (audFmt == "pcm") {
+                xml << " quant=\"16bps\" samplerate=\"48khz\"";
+            }
+            xml << " lang=\"en\"/>\n";
         } else {
             for (size_t aIdx = 0; aIdx < audioCount; ++aIdx) {
                 const std::string streamFmt = (aIdx < title.audioCodecs.size())
@@ -99,6 +103,9 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
                     ? title.audioLangs[aIdx]
                     : "";
                 xml << "      <audio format=\"" << streamFmt << "\"";
+                if (streamFmt == "pcm") {
+                    xml << " quant=\"16bps\" samplerate=\"48khz\"";
+                }
                 if (!lang.empty()) {
                     xml << " lang=\"" << xmlEscape(lang) << "\"";
                 }

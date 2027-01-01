@@ -130,6 +130,34 @@ class DvdCoreTest {
         assertTrue(cIdx >= 0 && lpcmArgs[cIdx + 1] == "pcm_dvd")
         val sfIdx = lpcmArgs.indexOf("-sample_fmt")
         assertTrue(sfIdx >= 0 && lpcmArgs[sfIdx + 1] == "s16")
+        val afIdx = lpcmArgs.indexOf("-af")
+        assertTrue(afIdx >= 0 && lpcmArgs[afIdx + 1].contains("aresample=48000:async=1:first_pts=0"))
+
+        val remuxArgs = DvdCore.buildVideoTranscodeArgs(
+            "/tmp/in.mpg", "/tmp/out.mpg",
+            0, 0, 5000, 0, 224, 2,
+            pulldown23976 = false, palSpeedup4Pct = false, remuxCopy = true, chaptersCsv = ""
+        )
+        assertTrue(remuxArgs.contains("-fflags") && remuxArgs.contains("+genpts"))
+        assertTrue(remuxArgs.contains("-avoid_negative_ts") && remuxArgs.contains("make_zero"))
+
+        val lpcmXml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc_pcm",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 2,
+            menuMpgPath = "",
+            titles = listOf(
+                XmlTitleInput(
+                    vobPath = "/tmp/out.mpg",
+                    chaptersCsv = "00:00:00.000",
+                    audioLangs = listOf("en"),
+                    audioCodecCodes = listOf(2)
+                )
+            ),
+            buttons = emptyList()
+        )
+        assertTrue(lpcmXml.contains("<audio format=\"pcm\" quant=\"16bps\" samplerate=\"48khz\" lang=\"en\"/>"))
     }
 
     @Test

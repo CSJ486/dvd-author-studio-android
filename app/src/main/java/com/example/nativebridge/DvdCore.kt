@@ -927,7 +927,7 @@ object DvdCore {
             !(isPal && palSpeedup4Pct) &&
             !(!isPal && pulldown23976)
         if (canRemux) {
-            return listOf("-y", "-i", inputPath, "-c", "copy", "-f", "dvd", outputPath)
+            return listOf("-y", "-fflags", "+genpts", "-i", inputPath, "-c", "copy", "-avoid_negative_ts", "make_zero", "-f", "dvd", outputPath)
         }
         val vKbps = videoKbps.coerceIn(1500, 9000)
         val isCbr = rateControlCode == 1
@@ -1024,7 +1024,11 @@ object DvdCore {
                 }
                 if (useSurroundUpmix) afParts.add("surround=chl_out=5.1")
                 if (audioNormalize) afParts.add("loudnorm=I=-16:TP=-1.5:LRA=11")
-                if ((isPal && palSpeedup4Pct) || s.delayMs != 0 || audioNormalize) afParts.add("aresample=48000")
+                if (s.codecCode == 2) {
+                    afParts.add("aresample=48000:async=1:first_pts=0")
+                } else if ((isPal && palSpeedup4Pct) || s.delayMs != 0 || audioNormalize) {
+                    afParts.add("aresample=48000")
+                }
                 if (afParts.isNotEmpty()) {
                     args.addAll(listOf("-filter:a:$idx", afParts.joinToString(",")))
                 }
@@ -1042,7 +1046,11 @@ object DvdCore {
             if (isPal && palSpeedup4Pct) afParts.add("atempo=1.0427083")
             if (useSurroundUpmix) afParts.add("surround=chl_out=5.1")
             if (audioNormalize) afParts.add("loudnorm=I=-16:TP=-1.5:LRA=11")
-            if ((isPal && palSpeedup4Pct) || audioNormalize) afParts.add("aresample=48000")
+            if (singleAudioCodecCode == 2) {
+                afParts.add("aresample=48000:async=1:first_pts=0")
+            } else if ((isPal && palSpeedup4Pct) || audioNormalize) {
+                afParts.add("aresample=48000")
+            }
             if (afParts.isNotEmpty()) {
                 args.addAll(listOf("-af", afParts.joinToString(",")))
             }
@@ -1150,7 +1158,9 @@ object DvdCore {
                     else -> 0
                 }
                 if (audioCount == 0) {
-                    append("      <audio format=\"").append(audFmt).append("\" lang=\"en\"/>\n")
+                    append("      <audio format=\"").append(audFmt).append("\"")
+                    if (audFmt == "pcm") append(" quant=\"16bps\" samplerate=\"48khz\"")
+                    append(" lang=\"en\"/>\n")
                 } else {
                     for (aIdx in 0 until audioCount) {
                         val sCodec = t.audioCodecCodes.getOrNull(aIdx)
@@ -1163,6 +1173,7 @@ object DvdCore {
                         }
                         val lang = t.audioLangs.getOrNull(aIdx).orEmpty()
                         append("      <audio format=\"").append(sFmt).append("\"")
+                        if (sFmt == "pcm") append(" quant=\"16bps\" samplerate=\"48khz\"")
                         if (lang.isNotEmpty()) append(" lang=\"").append(xmlEscape(lang)).append("\"")
                         append("/>\n")
                     }

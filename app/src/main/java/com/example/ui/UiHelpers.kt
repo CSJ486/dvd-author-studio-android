@@ -33,4 +33,21 @@ object UiHelpers {
             spinner.setSelection(selectedIndex)
         }
     }
+
+    /**
+     * Shows an actionable diagnostic AlertDialog with a built-in "Copy Details" button
+     * so users can read full causes/fixes and easily share logs without truncation.
+     */
+    fun showErrorDialog(context: Context, title: String, message: String) {
+        androidx.appcompat.app.AlertDialog.Builder(context)
+            .setTitle(title)
+            .setMessage(message)
+            .setNeutralButton("Copy Details") { _, _ ->
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText(title, message))
+                android.widget.Toast.makeText(context, "Error details copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
 }

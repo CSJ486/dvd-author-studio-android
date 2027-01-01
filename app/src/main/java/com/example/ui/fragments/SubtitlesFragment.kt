@@ -170,11 +170,7 @@ class SubtitlesFragment : Fragment() {
                             warnings.forEach { appendLine("• $it") }
                         }
                     }.trim()
-                    AlertDialog.Builder(requireContext())
-                        .setTitle(dialogTitle)
-                        .setMessage(body)
-                        .setPositiveButton("OK", null)
-                        .show()
+                    UiHelpers.showErrorDialog(requireContext(), dialogTitle, body)
                 }
             }
         }
@@ -187,21 +183,23 @@ class SubtitlesFragment : Fragment() {
             val track = app.project.value.subtitles.firstOrNull { it.id == trackId } ?: return@registerForActivityResult
             val resolver = requireContext().applicationContext.contentResolver
             viewLifecycleOwner.lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
+                val err = withContext(Dispatchers.IO) {
+                    try {
                         val shifted = SrtAssParser.applySyncOffset(track.cues, track.syncOffsetMs)
                         val srtText = SrtAssParser.toSrt(shifted)
                         resolver.openOutputStream(uri)?.use { out ->
                             out.write(srtText.toByteArray(Charsets.UTF_8))
                         } ?: error("Output stream unavailable")
-                        true
-                    }.getOrElse { false }
+                        null
+                    } catch (t: Throwable) {
+                        com.example.service.BuildDiagnostics.formatThrowable("Export SRT", t)
+                    }
                 }
                 if (!isAdded) return@launch
-                if (ok) {
+                if (err == null) {
                     Toast.makeText(requireContext(), "Exported ${track.cues.size} cues as SRT", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(requireContext(), "Failed to export SRT file.", Toast.LENGTH_LONG).show()
+                    UiHelpers.showErrorDialog(requireContext(), "Could Not Export SRT", err)
                 }
             }
         }
@@ -225,7 +223,11 @@ class SubtitlesFragment : Fragment() {
                         Toast.makeText(requireContext(), "Imported font: ${rec.familyName}", Toast.LENGTH_SHORT).show()
                     }
                     is FontImportResult.Failure -> {
-                        Toast.makeText(requireContext(), "Font import failed: ${res.reason}", Toast.LENGTH_LONG).show()
+                        UiHelpers.showErrorDialog(
+                            requireContext(),
+                            "Could Not Import Font",
+                            "Cause: ${res.reason}\nFix: Choose a valid .TTF or .OTF font file accessible on your device."
+                        )
                     }
                 }
             }

@@ -72,8 +72,34 @@ class VideoBuildTabFragment : Fragment() {
                 Toast.makeText(requireContext(), "No built disc folder yet.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            val copied = app.storage.exportFolderToTreeUri(srcDir, treeUri)
-            Toast.makeText(requireContext(), "Exported $copied files to selected folder", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), "Exporting disc folder...", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    try {
+                        Result.success(app.storage.exportFolderToTreeUri(srcDir, treeUri))
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                }
+                if (!isAdded) return@launch
+                res.onFailure { t ->
+                    com.example.ui.UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Export Disc Folder",
+                        com.example.service.BuildDiagnostics.formatThrowable("Export Disc Folder", t)
+                    )
+                }.onSuccess { copied ->
+                    if (copied <= 0) {
+                        com.example.ui.UiHelpers.showErrorDialog(
+                            requireContext(),
+                            "Disc Folder Export Failed",
+                            "Cause: No files could be written to the selected SAF folder.\nFix: Verify folder write permission and available free space, then retry."
+                        )
+                    } else {
+                        Toast.makeText(requireContext(), "Exported $copied files to selected folder", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
 
     private val exportIsoLauncher =
@@ -85,8 +111,34 @@ class VideoBuildTabFragment : Fragment() {
                 Toast.makeText(requireContext(), "No built ISO image yet.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
-            val ok = app.storage.exportFileToUri(isoFile, destUri)
-            Toast.makeText(requireContext(), if (ok) "Exported ${isoFile.name}" else "ISO export failed", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), "Exporting ${isoFile.name}...", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    try {
+                        Result.success(app.storage.exportFileToUri(isoFile, destUri))
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                }
+                if (!isAdded) return@launch
+                res.onFailure { t ->
+                    com.example.ui.UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Export ISO",
+                        com.example.service.BuildDiagnostics.formatThrowable("Export ISO", t)
+                    )
+                }.onSuccess { ok ->
+                    if (ok) {
+                        Toast.makeText(requireContext(), "Exported ${isoFile.name}", Toast.LENGTH_LONG).show()
+                    } else {
+                        com.example.ui.UiHelpers.showErrorDialog(
+                            requireContext(),
+                            "ISO Export Failed",
+                            "Cause: Could not copy ${isoFile.name} to the chosen destination.\nFix: Check free storage space (FAT32 limits files to 4 GiB) and SAF write permissions."
+                        )
+                    }
+                }
+            }
         }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -104,6 +156,7 @@ class VideoBuildTabFragment : Fragment() {
         val tvElapsed = view.findViewById<TextView>(R.id.tv_vb_elapsed)
         val tvLogs = view.findViewById<TextView>(R.id.tv_vb_logs)
         val btnBuild = view.findViewById<Button>(R.id.btn_vb_build)
+        val rowRecovery = view.findViewById<View>(R.id.row_vb_recovery)
         val btnResume = view.findViewById<Button>(R.id.btn_vb_resume)
         val btnRetry = view.findViewById<Button>(R.id.btn_vb_retry)
         val btnCancel = view.findViewById<Button>(R.id.btn_vb_cancel)
@@ -370,8 +423,19 @@ class VideoBuildTabFragment : Fragment() {
                     btnBuild.isEnabled = !running
                     btnCancel.isEnabled = running && !cancelling
                     btnCancel.text = getString(if (cancelling) R.string.btn_cancelling else R.string.btn_cancel)
-                    btnResume.visibility = if (!running && q.canResume) View.VISIBLE else View.GONE
-                    btnRetry.visibility = if (!running && q.status == JobStatus.FAILED) View.VISIBLE else View.GONE
+                    val showResume = !running && q.canResume
+                    val showRetry = !running && q.status == JobStatus.FAILED
+                    btnResume.visibility = if (showResume) View.VISIBLE else View.GONE
+                    btnRetry.visibility = if (showRetry) View.VISIBLE else View.GONE
+                    rowRecovery.visibility = if (showResume || showRetry) View.VISIBLE else View.GONE
+                    val resumeLp = btnResume.layoutParams as? android.widget.LinearLayout.LayoutParams
+                    if (resumeLp != null) {
+                        val targetEnd = if (showRetry) (6 * resources.displayMetrics.density).toInt() else 0
+                        if (resumeLp.marginEnd != targetEnd) {
+                            resumeLp.marginEnd = targetEnd
+                            btnResume.layoutParams = resumeLp
+                        }
+                    }
                     if (pb.progress != q.progressPercent) pb.progress = q.progressPercent
                     val pctLabel = "${q.progressPercent}% (${q.status.name})"
                     if (tvPct.text.toString() != pctLabel) tvPct.text = pctLabel

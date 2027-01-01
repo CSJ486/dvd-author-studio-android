@@ -294,7 +294,7 @@ class ToolRunner(private val context: Context) {
         }
 
         val stdoutBuf = StringBuilder()
-        val stderrBuf = StringBuilder()
+        val stderrBuf = RollingStderrBuffer()
 
         val tOut = Thread {
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
@@ -316,7 +316,7 @@ class ToolRunner(private val context: Context) {
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
                         val l = line ?: continue
-                        if (stderrBuf.length < 65_536) stderrBuf.appendLine(l)
+                        stderrBuf.appendLine(l)
                         if (!cancelledFlag.get()) onLine(l)
                     }
                 }
@@ -343,7 +343,7 @@ class ToolRunner(private val context: Context) {
             exitCode = exitCode,
             cancelled = cancelledFlag.get(),
             stdout = stdoutBuf.toString(),
-            stderr = stderrBuf.toString()
+            stderr = stderrBuf.build()
         )
     }
 
@@ -436,7 +436,7 @@ class ToolRunner(private val context: Context) {
             return ProcessExecResult(-1, true, "", "Cancelled")
         }
 
-        val stderrBuf = StringBuilder()
+        val stderrBuf = RollingStderrBuffer()
         val copyError = AtomicReference<Throwable?>(null)
 
         val tIn = Thread {
@@ -466,7 +466,7 @@ class ToolRunner(private val context: Context) {
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
                         val l = line ?: continue
-                        if (stderrBuf.length < 65_536) stderrBuf.appendLine(l)
+                        stderrBuf.appendLine(l)
                         if (!cancelledFlag.get()) onLine(l)
                     }
                 }
@@ -493,9 +493,9 @@ class ToolRunner(private val context: Context) {
 
         val ioErr = copyError.get()
         if (ioErr != null && exitCode == 0 && !cancelledFlag.get()) {
-            return ProcessExecResult(1, false, "", "spumux stream error: ${ioErr.message}\n$stderrBuf")
+            return ProcessExecResult(1, false, "", "spumux stream error: ${ioErr.message}\n${stderrBuf.build()}")
         }
-        return ProcessExecResult(exitCode, cancelledFlag.get(), "", stderrBuf.toString())
+        return ProcessExecResult(exitCode, cancelledFlag.get(), "", stderrBuf.build())
     }
 
     fun probeMediaFile(file: File): ProbeResult {
@@ -840,3 +840,57 @@ private object FormattersHelper {
         return String.format(Locale.US, "%02d:%02d", m, s)
     }
 }
+
+/**
+ * Captures the start of tool output, all high-severity error lines, and a rolling tail
+ * so large streams of warnings (e.g. dvdauthor PTS warnings) never truncate the final error.
+ */
+internal class RollingStderrBuffer(
+    private val maxHeadChars: Int = 12_000,
+    private val maxErrorChars: Int = 12_000,
+    private val maxTailChars: Int = 40_000
+) {
+    private val head = StringBuilder()
+    private val errors = StringBuilder()
+    private val tailLines = ArrayDeque<String>()
+    private var tailChars = 0
+    private var truncated = false
+
+    fun appendLine(line: String) {
+        val entry = line + "\n"
+        if (head.length < maxHeadChars) {
+            head.append(entry)
+        } else {
+            truncated = true
+            tailLines.addLast(entry)
+            tailChars += entry.length
+            while (tailChars > maxTailChars && tailLines.isNotEmpty()) {
+                tailChars -= tailLines.removeFirst().length
+            }
+        }
+        if (errors.length < maxErrorChars && ERROR_PRIORITY_REGEX.containsMatchIn(line)) {
+            errors.append(entry)
+        }
+    }
+
+    fun build(): String {
+        if (!truncated) return head.toString()
+        val sb = StringBuilder(head.length + errors.length + tailChars + 128)
+        sb.append(head)
+        sb.append("\n... [middle output omitted; preserving error lines and final output] ...\n")
+        if (errors.isNotEmpty()) {
+            sb.append(errors)
+            sb.append('\n')
+        }
+        for (l in tailLines) sb.append(l)
+        return sb.toString()
+    }
+
+    companion object {
+        private val ERROR_PRIORITY_REGEX = Regex(
+            """(\bERR:|\bERROR:|\bFATAL:|Assertion\s+failed|segmentation\s+fault|\bkilled\b|no\s+space\s+left|read-only\s+file\s+system|permission\s+denied)""",
+            RegexOption.IGNORE_CASE
+        )
+    }
+}
+

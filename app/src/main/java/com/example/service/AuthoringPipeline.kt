@@ -843,33 +843,27 @@ class AuthoringPipeline(
                 )
                 xmlFile.writeText(xmlText, Charsets.UTF_8)
 
-                emit(68, "Authoring VIDEO_TS IFO/VOB with dvdauthor", "dvdauthor.xml", logLine = "dvdauthor -x ${xmlFile.name}", force = true)
-                val daRes = toolRunner.runBinary(inventory.dvdauthor!!, listOf("-x", xmlFile.absolutePath), tvStd, workDir) { line ->
-                    if (line.contains("STAT:") || line.contains("INFO:") || line.contains("WARN") || line.contains("ERR")) {
-                        emit(74, "dvdauthor: ${line.take(64)}", "VIDEO_TS", logLine = line)
-                    }
-                }
-                if (daRes.cancelled) throw CancellationException("Cancelled")
-                DvdIsoSupport.normalizeDiscCasing(discOutDir)
-                val postVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
-                if (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) {
-                    val issueNote = buildString {
-                        if (postVideoStatus.issues.isNotEmpty()) {
-                            append("Missing: ${postVideoStatus.issues.joinToString("; ")}. ")
-                        }
-                        append(DvdIsoSupport.describeDiscLayout(discOutDir))
-                    }
-                    throw IllegalStateException(
-                        BuildDiagnostics.formatToolFailure(
-                            toolName = "dvdauthor",
-                            contextLabel = "VIDEO_TS authoring",
-                            exitCode = daRes.exitCode,
-                            stderr = daRes.stderr,
-                            stdout = daRes.stdout,
-                            extraNote = issueNote
-                        )
-                    )
-                }
+                runDvdAuthorWithPtsRepair(
+                    dvdauthorBin = inventory.dvdauthor!!,
+                    xmlFile = xmlFile,
+                    discOutDir = discOutDir,
+                    videoTsDir = videoTsDir,
+                    stageDir = stageDir,
+                    workDir = workDir,
+                    tvStd = tvStd,
+                    tvStdCode = tvStdCode,
+                    aspectCode = aspectCode,
+                    audioCodecCode = cfg.audioCodecCode,
+                    useMenu = useMenu,
+                    menuMpgWithButtons = menuMpgWithButtons,
+                    menuButtonsForXml = menuButtonsForXml,
+                    finalVobPaths = finalVobPaths,
+                    emitProgress = { pct, stage, file, logLine, force ->
+                        emit(pct, stage, file, logLine = logLine, force = force)
+                    },
+                    appendLog = ::appendLog,
+                    appendWarning = ::appendWarning
+                )
                 markDone(dvdAuthorKey)
             } else {
                 emit(74, "Reusing existing VIDEO_TS (Resume)", "VIDEO_TS", logLine = "Reusing VIDEO_TS: ${DvdIsoSupport.describeDiscLayout(discOutDir)}", force = true)
@@ -1334,5 +1328,152 @@ class AuthoringPipeline(
             isoOutputPath = finalIsoPath,
             canResume = false
         )
+    }
+
+    private suspend fun runDvdAuthorWithPtsRepair(
+        dvdauthorBin: File,
+        xmlFile: File,
+        discOutDir: File,
+        videoTsDir: File,
+        stageDir: File,
+        workDir: File,
+        tvStd: TvStandard,
+        tvStdCode: Int,
+        aspectCode: Int,
+        audioCodecCode: Int,
+        useMenu: Boolean,
+        menuMpgWithButtons: File,
+        menuButtonsForXml: List<XmlMenuButtonInput>,
+        finalVobPaths: List<XmlTitleInput>,
+        emitProgress: (pct: Int, stage: String, file: String, logLine: String?, force: Boolean) -> Unit,
+        appendLog: (String) -> Unit,
+        appendWarning: (String) -> Unit
+    ) {
+        emitProgress(68, "Authoring VIDEO_TS IFO/VOB with dvdauthor", "dvdauthor.xml", "dvdauthor -x ${xmlFile.name}", true)
+        var warnLineCount = 0
+        val daOnLine: (String) -> Unit = { line ->
+            when {
+                line.contains("ERR") -> emitProgress(74, "dvdauthor: ${line.take(64)}", "VIDEO_TS", line, true)
+                line.contains("WARN") -> {
+                    warnLineCount++
+                    if (warnLineCount <= 6) {
+                        emitProgress(74, "dvdauthor: ${line.take(64)}", "VIDEO_TS", line, false)
+                    }
+                }
+                line.contains("STAT:") || line.contains("INFO:") -> {
+                    emitProgress(74, "dvdauthor: ${line.take(64)}", "VIDEO_TS", line, false)
+                }
+            }
+        }
+        var daRes = toolRunner.runBinary(dvdauthorBin, listOf("-x", xmlFile.absolutePath), tvStd, workDir, onLine = daOnLine)
+        if (warnLineCount > 6) {
+            appendLog("dvdauthor: suppressed ${warnLineCount - 6} additional WARN line(s).")
+        }
+        if (daRes.cancelled) throw CancellationException("Cancelled")
+        DvdIsoSupport.normalizeDiscCasing(discOutDir)
+        var postVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
+
+        // Self-healing retry when dvdauthor rejects backwards/overlapping PTS (e.g., FFmpeg pcm_dvd muxer bug or raw remuxed VOB)
+        val daCombinedLow = "${daRes.stderr}\n${daRes.stdout}".lowercase(Locale.US)
+        val isPtsBackwardsFailure = (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) &&
+            (daCombinedLow.contains("moves backwards") || daCombinedLow.contains("please remultiplex"))
+        if (isPtsBackwardsFailure) {
+            val isLpcmIssue = daCombinedLow.contains("channel 16") ||
+                daCombinedLow.contains("audio[16]") ||
+                finalVobPaths.any { it.audioCodecCodes.any { c -> c == 2 } }
+            appendWarning(
+                if (isLpcmIssue) {
+                    "dvdauthor reported overlapping LPCM (pcm_dvd) timestamps; automatically repairing audio to DVD-compliant AC-3 (48 kHz) and retrying."
+                } else {
+                    "dvdauthor reported backwards stream timestamps; automatically remultiplexing with repaired 48 kHz AC-3 audio and retrying."
+                }
+            )
+            emitProgress(71, "Repairing stream PTS & retrying dvdauthor", "VIDEO_TS", "Auto-repair: re-muxing title stream(s) to fix backwards audio PTS.", true)
+            val repairedTitles = ArrayList<XmlTitleInput>(finalVobPaths.size)
+            var repairOk = true
+            for ((tIdx, tXml) in finalVobPaths.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val srcMpg = File(tXml.vobPath)
+                val needRepair = !isLpcmIssue || tXml.audioCodecCodes.isEmpty() || tXml.audioCodecCodes.any { it == 2 }
+                if (!needRepair || !srcMpg.exists()) {
+                    repairedTitles.add(tXml)
+                    continue
+                }
+                val repairedMpg = File(stageDir, String.format(Locale.US, "title_%02d_repaired.mpg", tIdx + 1))
+                val repairArgs = listOf(
+                    "-y",
+                    "-fflags", "+genpts",
+                    "-i", srcMpg.absolutePath,
+                    "-map", "0:v:0",
+                    "-map", "0:a",
+                    "-map", "0:s?",
+                    "-c:v", "copy",
+                    "-c:s", "copy",
+                    "-c:a", "ac3",
+                    "-b:a", "224k",
+                    "-ar", "48000",
+                    "-af", "aresample=48000:async=1:first_pts=0",
+                    "-avoid_negative_ts", "make_zero",
+                    "-f", "dvd",
+                    repairedMpg.absolutePath
+                )
+                appendLog("ffmpeg [pts-repair] ${repairArgs.joinToString(" ")}")
+                val repRes = toolRunner.runFfmpegWithProgress(repairArgs, 0L, tvStd) { _, _ -> }
+                if (repRes.cancelled) throw CancellationException("Cancelled")
+                if (repRes.exitCode == 0 && repairedMpg.exists() && repairedMpg.length() > 0L) {
+                    repairedTitles.add(
+                        tXml.copy(
+                            vobPath = repairedMpg.absolutePath,
+                            audioCodecCodes = if (tXml.audioCodecCodes.isEmpty()) listOf(0) else tXml.audioCodecCodes.map { 0 }
+                        )
+                    )
+                } else {
+                    appendLog("Auto-repair failed for title ${tIdx + 1}: ${BuildDiagnostics.extractRelevantOutput(repRes.stderr, repRes.stdout, 200)}")
+                    repairOk = false
+                    break
+                }
+            }
+            if (repairOk) {
+                if (videoTsDir.exists()) videoTsDir.deleteRecursively()
+                val repairedXml = DvdCore.generateDvdAuthorXml(
+                    destDir = discOutDir.absolutePath,
+                    tvStdCode = tvStdCode,
+                    aspectCode = aspectCode,
+                    audioCodecCode = if (isLpcmIssue) 0 else audioCodecCode,
+                    menuMpgPath = if (useMenu) menuMpgWithButtons.absolutePath else "",
+                    titles = repairedTitles,
+                    buttons = menuButtonsForXml
+                )
+                xmlFile.writeText(repairedXml, Charsets.UTF_8)
+                warnLineCount = 0
+                emitProgress(73, "Retrying dvdauthor with repaired timestamps", "dvdauthor.xml", "dvdauthor [retry] -x ${xmlFile.name}", true)
+                daRes = toolRunner.runBinary(dvdauthorBin, listOf("-x", xmlFile.absolutePath), tvStd, workDir, onLine = daOnLine)
+                if (warnLineCount > 6) {
+                    appendLog("dvdauthor [retry]: suppressed ${warnLineCount - 6} additional WARN line(s).")
+                }
+                if (daRes.cancelled) throw CancellationException("Cancelled")
+                DvdIsoSupport.normalizeDiscCasing(discOutDir)
+                postVideoStatus = DvdIsoSupport.inspectDiscLayout(discOutDir)
+            }
+        }
+
+        if (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) {
+            val issueNote = buildString {
+                if (postVideoStatus.issues.isNotEmpty()) {
+                    append("Missing: ${postVideoStatus.issues.joinToString("; ")}. ")
+                }
+                append(DvdIsoSupport.describeDiscLayout(discOutDir))
+            }
+            throw IllegalStateException(
+                BuildDiagnostics.formatToolFailure(
+                    toolName = "dvdauthor",
+                    contextLabel = "VIDEO_TS authoring",
+                    exitCode = daRes.exitCode,
+                    stderr = daRes.stderr,
+                    stdout = daRes.stdout,
+                    extraNote = issueNote
+                )
+            )
+        }
     }
 }

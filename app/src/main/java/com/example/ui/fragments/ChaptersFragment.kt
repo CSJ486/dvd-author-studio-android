@@ -75,11 +75,11 @@ class ChaptersFragment : Fragment() {
                     ).show()
                 }
                 if (res.failedImports.isNotEmpty()) {
-                    AlertDialog.Builder(requireContext())
-                        .setTitle("Could Not Import ${res.failedImports.size} Video(s)")
-                        .setMessage(res.failedImports.joinToString("\n") + "\n\nFix: Verify the file is readable, not corrupted, and free storage is available.")
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Import ${res.failedImports.size} Video(s)",
+                        res.failedImports.joinToString("\n\n")
+                    )
                 }
             }
         }
@@ -88,28 +88,48 @@ class ChaptersFragment : Fragment() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
             val tid = selectedTitleId ?: run {
-                Toast.makeText(requireContext(), "Add a video title first", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "Tap + to add a video title first.", Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
+            val resolver = requireContext().applicationContext.contentResolver
             viewLifecycleOwner.lifecycleScope.launch {
-                val parsed = withContext(Dispatchers.IO) {
-                    val text = app.repository.readTextFromUri(uri).orEmpty()
-                    text.lines()
-                        .mapNotNull { line -> Formatters.parseTimestamp(line.substringBefore(',').trim()) }
-                        .distinct()
-                        .sorted()
-                        .take(99)
-                        .mapIndexed { idx, ms -> ChapterEntry(titleId = tid, name = "Chapter ${idx + 1}", timestampMs = ms) }
+                val readResult = withContext(Dispatchers.IO) {
+                    try {
+                        val stream = resolver.openInputStream(uri)
+                            ?: error("Selected file stream could not be opened.")
+                        val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        val parsed = text.lines()
+                            .mapNotNull { line -> Formatters.parseTimestamp(line.substringBefore(',').trim()) }
+                            .distinct()
+                            .sorted()
+                            .take(99)
+                            .mapIndexed { idx, ms -> ChapterEntry(titleId = tid, name = "Chapter ${idx + 1}", timestampMs = ms) }
+                        Result.success(parsed)
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
                 }
                 if (!isAdded) return@launch
-                if (parsed.isEmpty()) {
-                    Toast.makeText(requireContext(), "No HH:MM:SS timestamps found", Toast.LENGTH_SHORT).show()
-                    return@launch
+                readResult.onFailure { t ->
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Import Chapters",
+                        com.example.service.BuildDiagnostics.formatThrowable("Import Chapters", t)
+                    )
+                }.onSuccess { parsed ->
+                    if (parsed.isEmpty()) {
+                        UiHelpers.showErrorDialog(
+                            requireContext(),
+                            "No Chapters Found",
+                            "Cause: No valid HH:MM:SS or HH:MM:SS.mmm timestamps were found in the selected file.\nFix: Ensure each line starts with a timestamp like 00:02:30.000,Chapter Name."
+                        )
+                        return@onSuccess
+                    }
+                    app.updateProject { p ->
+                        p.copy(chapters = p.chapters.filterNot { it.titleId == tid } + parsed)
+                    }
+                    Toast.makeText(requireContext(), "Imported ${parsed.size} chapters", Toast.LENGTH_SHORT).show()
                 }
-                app.updateProject { p ->
-                    p.copy(chapters = p.chapters.filterNot { it.titleId == tid } + parsed)
-                }
-                Toast.makeText(requireContext(), "Imported ${parsed.size} chapters", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -122,18 +142,20 @@ class ChaptersFragment : Fragment() {
                 .sortedBy { it.timestampMs }
                 .joinToString("\n") { "${DvdCore.formatChapterTimestamp(it.timestampMs)},${it.name}" }
             viewLifecycleOwner.lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
+                val result = withContext(Dispatchers.IO) {
+                    try {
                         resolver.openOutputStream(uri)?.use { it.write(lines.toByteArray(Charsets.UTF_8)) }
                             ?: error("Output stream unavailable")
-                        true
-                    }.getOrElse { false }
+                        null
+                    } catch (t: Throwable) {
+                        com.example.service.BuildDiagnostics.formatThrowable("Export Chapters", t)
+                    }
                 }
                 if (!isAdded) return@launch
-                if (ok) {
+                if (result == null) {
                     Toast.makeText(requireContext(), "Exported chapters", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(requireContext(), "Failed to export chapters file.", Toast.LENGTH_LONG).show()
+                    UiHelpers.showErrorDialog(requireContext(), "Could Not Export Chapters", result)
                 }
             }
         }

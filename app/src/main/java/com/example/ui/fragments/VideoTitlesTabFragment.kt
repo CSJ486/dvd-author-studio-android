@@ -70,11 +70,11 @@ class VideoTitlesTabFragment : Fragment() {
                     Toast.makeText(requireContext(), "Imported ${res.addedTitles.size} title(s)", Toast.LENGTH_SHORT).show()
                 }
                 if (res.failedImports.isNotEmpty()) {
-                    AlertDialog.Builder(requireContext())
-                        .setTitle("Could Not Import ${res.failedImports.size} Video(s)")
-                        .setMessage(res.failedImports.joinToString("\n") + "\n\nFix: Verify the file is readable, not corrupted, and free storage is available.")
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Import ${res.failedImports.size} Video(s)",
+                        res.failedImports.joinToString("\n\n")
+                    )
                 }
             }
         }

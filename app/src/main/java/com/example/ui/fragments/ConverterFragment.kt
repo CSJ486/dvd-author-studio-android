@@ -84,8 +84,33 @@ class ConverterFragment : Fragment() {
         registerForActivityResult(ActivityResultContracts.CreateDocument()) { destUri ->
             if (destUri == null) return@registerForActivityResult
             val out = lastConvertedFile ?: return@registerForActivityResult
-            val ok = app.storage.exportFileToUri(out, destUri)
-            Toast.makeText(requireContext(), if (ok) "Exported ${out.name}" else "Export failed", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    try {
+                        Result.success(app.storage.exportFileToUri(out, destUri))
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
+                }
+                if (!isAdded) return@launch
+                res.onFailure { t ->
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Could Not Export File",
+                        com.example.service.BuildDiagnostics.formatThrowable("Export '${out.name}'", t)
+                    )
+                }.onSuccess { ok ->
+                    if (ok) {
+                        Toast.makeText(requireContext(), "Exported ${out.name}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        UiHelpers.showErrorDialog(
+                            requireContext(),
+                            "Export Failed",
+                            "Cause: Could not write ${out.name} to the chosen destination.\nFix: Check available storage space and SAF folder permissions, then retry."
+                        )
+                    }
+                }
+            }
         }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -115,7 +140,11 @@ class ConverterFragment : Fragment() {
                 return@setOnClickListener
             }
             if (app.toolRunner.inventory().ffmpeg == null) {
-                Toast.makeText(requireContext(), "libffmpeg.so missing; build native binaries first.", Toast.LENGTH_LONG).show()
+                UiHelpers.showErrorDialog(
+                    requireContext(),
+                    "FFmpeg Binary Missing",
+                    "Cause: Required native executable (libffmpeg.so) is missing from the app package.\nFix: Reinstall the complete APK matching your device ABI."
+                )
                 return@setOnClickListener
             }
             val (presetId, ext) = presetIds.getOrElse(spCodec.selectedItemPosition) { "dvd_mpeg2" to ".mpg" }

@@ -32,20 +32,20 @@ object SrtAssParser {
     private const val MIN_CUE_DURATION_MS = 100L
     private const val DEFAULT_OPEN_CUE_DURATION_MS = 3000L
 
-    private val MICRODVD_LINE_REGEX = Regex("""^\{(\d+)}\{(\d+)}(.*)$""")
-    private val MPL2_LINE_REGEX = Regex("""^\[(\d+)]\[(\d+)](.*)$""")
+    private val MICRODVD_LINE_REGEX = Regex("""^\{(\d+)\}\{(\d+)\}(.*)$""")
+    private val MPL2_LINE_REGEX = Regex("""^\[(\d+)\]\[(\d+)\](.*)$""")
     private val SUBVIEWER_TIME_REGEX = Regex("""^(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})\s*,\s*(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})$""")
     private val AQT_TIME_REGEX = Regex("""^-->>\s*(\d+)\s*$""")
-    private val TMPLAYER_LINE_REGEX = Regex("""^(?:\[)?(\d{1,2}:[0-5]?\d:[0-5]?\d)(?:])?[:=,\s]+(.*)$""")
+    private val TMPLAYER_LINE_REGEX = Regex("""^(?:\[)?(\d{1,2}:[0-5]?\d:[0-5]?\d)(?:\])?[:=,\s]+(.*)$""")
     private val JSS_TIMED_LINE_REGEX = Regex("""^(\d{1,2}:[0-5]?\d:[0-5]?\d(?:[.:]\d{1,3})?)\s+(\d{1,2}:[0-5]?\d:[0-5]?\d(?:[.:]\d{1,3})?)\s+(.*)$""")
     private val JSS_SHIFT_LINE_REGEX = Regex("""^@(\d+)\s+@(\d+)\s+(.*)$""")
     private val JSS_TICK_DIRECTIVE_REGEX = Regex("""^#T\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     private val JSS_DURATION_DIRECTIVE_REGEX = Regex("""^#D\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     private val JSS_SHIFT_DIRECTIVE_REGEX = Regex("""^#S\s*(-?\d+)""", RegexOption.IGNORE_CASE)
     private val STYLE_TAGS_HTML = Regex("""</?[ibuIBU]>|<font[^>]*>|</font>|<[cC]\.[^>]*>|</[cC]>""", RegexOption.IGNORE_CASE)
-    private val ASS_OVERRIDE_TAGS = Regex("""\{[^}]*}""")
-    private val MICRODVD_TAGS = Regex("""\{[yYfFcCsSP][^}]*}""")
-    private val JSS_DIRECTIVE_TAG = Regex("""\\\[[^]]*]""")
+    private val ASS_OVERRIDE_TAGS = Regex("""\{[^\}]*\}""")
+    private val MICRODVD_TAGS = Regex("""\{[yYfFcCsSP][^\}]*\}""")
+    private val JSS_DIRECTIVE_TAG = Regex("""\\\[[^\]]*\]""")
     private val FPS_VALUE_REGEX = Regex("""^\s*(\d{2}(?:[.,]\d{1,4})?)\s*(?:fps)?\s*$""", RegexOption.IGNORE_CASE)
     private val INVALID_IDX_ERROR =
         "Graphic VobSub (.idx / binary .sub) subtitles are not supported. Only text-based .sub formats (MicroDVD, SubViewer, MPL2) or .srt/.ssa/.ass/.txt/.aqt/.jss/.js can be imported."
@@ -478,7 +478,7 @@ object SrtAssParser {
                 }
                 if (startMs != null && endMs != null && endMs > startMs) {
                     val text = textLines.joinToString("\n")
-                        .replace(Regex("""\[br]""", RegexOption.IGNORE_CASE), "\n")
+                        .replace(Regex("""\[br\]""", RegexOption.IGNORE_CASE), "\n")
                         .replace(STYLE_TAGS_HTML, "")
                         .trim()
                     if (text.isNotBlank()) {
@@ -628,9 +628,9 @@ object SrtAssParser {
     private fun cleanJacoSubText(raw: String): String {
         var text = raw.trim()
         // Drop leading optional JACOSub style directive token (e.g. "D1", "JL", "JC", "JR", "VB", etc.)
-        val directivePrefix = Regex("""^(?:[A-Z][A-Z0-9]{0,3}|\[[^]]*])\s+""")
+        val directivePrefix = Regex("""^(?:[A-Z][A-Z0-9]{0,3}|\[[^\]]*\])\s+""")
         val firstToken = text.substringBefore(' ')
-        if (firstToken.matches(Regex("""^(?:D\d+|J[LCRBTM]?|V[BMT]|R\d+|WL|WR|WC|\[[^]]*])$"""))) {
+        if (firstToken.matches(Regex("""^(?:D\d+|J[LCRBTM]?|V[BMT]|R\d+|WL|WR|WC|\[[^\]]*\])$"""))) {
             text = directivePrefix.replaceFirst(text, "")
         }
         return text

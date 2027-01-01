@@ -221,4 +221,27 @@ class BuildDiagnosticsTest {
         )
         assertTrue(audioTrackRes.errors.any { it.section == "DVD-Audio Group 1" && it.message.contains("100 tracks") })
     }
+
+    @Test
+    fun `rolling stderr buffer preserves fatal errors and tail across warning floods`() {
+        val buf = com.example.nativebridge.RollingStderrBuffer(maxHeadChars = 200, maxErrorChars = 400, maxTailChars = 300)
+        buf.appendLine("INFO: dvdauthor starting")
+        repeat(400) { i ->
+            buf.appendLine("WARN: Audio pts for channel 16 moves backwards by 109 at inoffset 0x${i.toString(16)}; please remultiplex input.")
+        }
+        buf.appendLine("ERR: Cannot infer pts for VOBU if there is no audio or video and it is the")
+        buf.appendLine("STAT: VOBU 95 at 49MB, 1 PGCs")
+        val built = buf.build()
+        assertTrue(built.contains("INFO: dvdauthor starting"))
+        assertTrue(built.contains("ERR: Cannot infer pts for VOBU"))
+        assertTrue(built.contains("STAT: VOBU 95 at 49MB, 1 PGCs"))
+
+        val relevant = BuildDiagnostics.extractRelevantOutput(built)
+        assertTrue(relevant.contains("ERR: Cannot infer pts for VOBU"))
+        assertFalse(relevant.contains("WARN: Audio pts for channel 16"))
+
+        val diag = BuildDiagnostics.diagnoseToolFailure("dvdauthor", "VIDEO_TS authoring", 1, built)
+        assertTrue(diag.cause.contains("LPCM", ignoreCase = true))
+        assertTrue(diag.suggestion.contains("AC-3", ignoreCase = true))
+    }
 }

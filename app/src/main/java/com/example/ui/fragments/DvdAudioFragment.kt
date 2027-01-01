@@ -297,7 +297,22 @@ class DvdAudioFragment : Fragment() {
             }
             val rep = updateRateCheck()
             if (rep.hardBlocked || !rep.valid) {
-                Toast.makeText(requireContext(), rep.errors.firstOrNull() ?: "Format blocked (>9.6 Mbps)", Toast.LENGTH_LONG).show()
+                val msg = buildString {
+                    if (rep.errors.isNotEmpty()) {
+                        appendLine("Errors (${rep.errors.size}):")
+                        rep.errors.forEach { appendLine("• $it") }
+                    } else {
+                        appendLine("Cause: Audio format exceeds the 9.6 Mbps DVD-Audio bitrate ceiling.")
+                    }
+                    if (rep.warnings.isNotEmpty()) {
+                        appendLine()
+                        appendLine("Warnings (${rep.warnings.size}):")
+                        rep.warnings.forEach { appendLine("• $it") }
+                    }
+                    appendLine()
+                    append("Fix: Enable auto-fallback, lower sample rate/bit depth, or switch codec to MLP.")
+                }.trim()
+                com.example.ui.UiHelpers.showErrorDialog(requireContext(), "Cannot Build DVD-Audio", msg)
                 return@setOnClickListener
             }
 

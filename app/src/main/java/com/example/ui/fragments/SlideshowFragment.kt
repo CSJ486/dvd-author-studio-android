@@ -82,10 +82,20 @@ class SlideshowFragment : Fragment() {
                 return@setOnClickListener
             }
             if (app.toolRunner.inventory().ffmpeg == null) {
-                Toast.makeText(requireContext(), "libffmpeg.so missing; build native binaries first.", Toast.LENGTH_LONG).show()
+                com.example.ui.UiHelpers.showErrorDialog(
+                    requireContext(),
+                    "FFmpeg Binary Missing",
+                    "Cause: Required native executable (libffmpeg.so) is missing from the app package.\nFix: Reinstall the complete APK matching your device ABI."
+                )
                 return@setOnClickListener
             }
-            val secPerPhoto = (etSeconds.text.toString().toDoubleOrNull() ?: 4.0).coerceIn(1.0, 30.0)
+            val rawSeconds = etSeconds.text.toString().trim()
+            val parsedSeconds = rawSeconds.toDoubleOrNull()
+            if (rawSeconds.isNotEmpty() && (parsedSeconds == null || !parsedSeconds.isFinite() || parsedSeconds < 1.0 || parsedSeconds > 30.0)) {
+                Toast.makeText(requireContext(), "Enter a duration between 1 and 30 seconds per photo.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val secPerPhoto = (parsedSeconds ?: 4.0).coerceIn(1.0, 30.0)
             val titleName = etTitle.text.toString().trim().ifEmpty { "Photo Slideshow" }
             btnBuild.isEnabled = false
             tvStatus.text = "Preparing photos and concat playlist..."
@@ -127,47 +137,63 @@ class SlideshowFragment : Fragment() {
                         val execRes = app.toolRunner.runFfmpegWithProgress(args, (totalSec * 1000).toLong(), std) { pct, line ->
                             tvStatus.post { tvStatus.text = "$pct% · $line" }
                         }
-                        Triple(execRes, outMpg, (totalSec * 1000).toLong())
+                        Result.success(Triple(execRes, outMpg, (totalSec * 1000).toLong()))
+                    } catch (t: Throwable) {
+                        Result.failure(t)
                     } finally {
                         runCatching { slideDir.deleteRecursively() }
                     }
                 }
 
+                if (!isAdded) return@launch
                 btnBuild.isEnabled = true
-                val (execRes, outMpg, durMs) = result
-                if (execRes.exitCode == 0 && outMpg.exists()) {
-                    val cur = app.project.value
-                    val nextNum = cur.videoTitles.size + 1
-                    val title = VideoTitle(
-                        titleNumber = nextNum,
-                        titleName = titleName,
-                        fileName = outMpg.name,
-                        sourceUri = outMpg.absolutePath,
-                        localCachedPath = outMpg.absolutePath,
-                        durationMs = durMs,
-                        fileSizeBytes = outMpg.length(),
-                        width = cur.videoDefaults.standard.width,
-                        height = cur.videoDefaults.standard.height,
-                        fps = cur.videoDefaults.standard.fps,
-                        sourceVideoCodec = "mpeg2video",
-                        sourceAudioCodec = "ac3",
-                        sourceAudioRateHz = 48000,
-                        remuxCompatible = true,
-                        remuxEnabled = true,
-                        isSlideshow = true,
-                        settings = cur.videoDefaults
-                    )
-                    app.updateProject { p ->
-                        p.copy(
-                            slideshow = SlideshowProjectSpec(titleName, imgs, secPerPhoto, proj.slideshow.backgroundMusicUri),
-                            videoTitles = p.videoTitles + title,
-                            chapters = p.chapters + ChapterEntry(titleId = title.id, name = "Chapter 1", timestampMs = 0L)
+                result.onFailure { t ->
+                    val diag = com.example.service.BuildDiagnostics.formatThrowable("Slideshow '$titleName'", t)
+                    tvStatus.text = diag
+                    com.example.ui.UiHelpers.showErrorDialog(requireContext(), "Slideshow Build Failed", diag)
+                }.onSuccess { (execRes, outMpg, durMs) ->
+                    if (execRes.exitCode == 0 && outMpg.exists()) {
+                        val cur = app.project.value
+                        val nextNum = cur.videoTitles.size + 1
+                        val title = VideoTitle(
+                            titleNumber = nextNum,
+                            titleName = titleName,
+                            fileName = outMpg.name,
+                            sourceUri = outMpg.absolutePath,
+                            localCachedPath = outMpg.absolutePath,
+                            durationMs = durMs,
+                            fileSizeBytes = outMpg.length(),
+                            width = cur.videoDefaults.standard.width,
+                            height = cur.videoDefaults.standard.height,
+                            fps = cur.videoDefaults.standard.fps,
+                            sourceVideoCodec = "mpeg2video",
+                            sourceAudioCodec = "ac3",
+                            sourceAudioRateHz = 48000,
+                            remuxCompatible = true,
+                            remuxEnabled = true,
+                            isSlideshow = true,
+                            settings = cur.videoDefaults
                         )
+                        app.updateProject { p ->
+                            p.copy(
+                                slideshow = SlideshowProjectSpec(titleName, imgs, secPerPhoto, proj.slideshow.backgroundMusicUri),
+                                videoTitles = p.videoTitles + title,
+                                chapters = p.chapters + ChapterEntry(titleId = title.id, name = "Chapter 1", timestampMs = 0L)
+                            )
+                        }
+                        tvStatus.text = "Slideshow rendered (${outMpg.name}) and added as Title #$nextNum!"
+                        Toast.makeText(requireContext(), "Added slideshow as Title #$nextNum", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val diag = com.example.service.BuildDiagnostics.formatToolFailure(
+                            toolName = "ffmpeg",
+                            contextLabel = "Slideshow '$titleName'",
+                            exitCode = execRes.exitCode,
+                            stderr = execRes.stderr,
+                            stdout = execRes.stdout
+                        )
+                        tvStatus.text = diag
+                        com.example.ui.UiHelpers.showErrorDialog(requireContext(), "Slideshow Render Failed", diag)
                     }
-                    tvStatus.text = "Slideshow rendered (${outMpg.name}) and added as Title #$nextNum!"
-                    Toast.makeText(requireContext(), "Added slideshow as Title #$nextNum", Toast.LENGTH_SHORT).show()
-                } else {
-                    tvStatus.text = "Slideshow FFmpeg failed (exit ${execRes.exitCode}): ${execRes.stderr.takeLast(250)}"
                 }
             }
         }

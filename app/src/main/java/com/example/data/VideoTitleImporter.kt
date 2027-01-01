@@ -147,7 +147,7 @@ object VideoTitleImporter {
                         addedChapters.add(ChapterEntry(titleId = title.id, name = "Chapter 1", timestampMs = 0L))
                     }
                 } catch (t: Throwable) {
-                    failedImports.add("• $name: ${t.message ?: "Unreadable video file"}")
+                    failedImports.add(com.example.service.BuildDiagnostics.formatThrowable("Import '$name'", t))
                 }
             }
         }

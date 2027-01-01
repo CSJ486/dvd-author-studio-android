@@ -28,6 +28,7 @@ import com.example.domain.Formatters
 import com.example.domain.ProjectMode
 import com.example.domain.TrackedAssetRecord
 import com.example.nativebridge.DvdCore
+import com.example.ui.UiHelpers
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,14 +78,35 @@ class DvdManagerFragment : Fragment() {
         if (uri == null) return@registerForActivityResult
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, flags) }
-        val loaded = app.repository.loadProjectFromUri(uri)
-        if (loaded != null) {
-            app.replaceProject(loaded)
-            app.repository.saveProjectLocal(loaded)
-            refreshLists()
-            Toast.makeText(requireContext(), "Loaded ${loaded.name} (SAF)", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(requireContext(), "Invalid .dvdproject JSON file", Toast.LENGTH_SHORT).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(app.repository.loadProjectFromUri(uri))
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+            }
+            if (!isAdded) return@launch
+            res.onFailure { t ->
+                UiHelpers.showErrorDialog(
+                    requireContext(),
+                    "Could Not Open Project",
+                    com.example.service.BuildDiagnostics.formatThrowable("Open Project (SAF)", t)
+                )
+            }.onSuccess { loaded ->
+                if (loaded != null) {
+                    app.replaceProject(loaded)
+                    app.repository.saveProjectLocal(loaded)
+                    refreshLists()
+                    Toast.makeText(requireContext(), "Loaded ${loaded.name} (SAF)", Toast.LENGTH_SHORT).show()
+                } else {
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Invalid Project File",
+                        "Cause: The selected file is not a readable .dvdproject JSON file.\nFix: Choose a project exported by DVD Video/Audio Author and ensure storage permissions are granted."
+                    )
+                }
+            }
         }
     }
 
@@ -93,18 +115,68 @@ class DvdManagerFragment : Fragment() {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { requireContext().contentResolver.takePersistableUriPermission(uri, flags) }
         val linked = app.project.value.copy(savedFilePath = uri.toString())
-        val ok = app.repository.saveProjectToUri(linked, uri)
-        if (ok) {
-            app.replaceProject(linked)
-            app.repository.saveProjectLocal(linked)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                try {
+                    val ok = app.repository.saveProjectToUri(linked, uri)
+                    if (ok) app.repository.saveProjectLocal(linked)
+                    Result.success(ok)
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+            }
+            if (!isAdded) return@launch
+            res.onFailure { t ->
+                UiHelpers.showErrorDialog(
+                    requireContext(),
+                    "Could Not Save Project",
+                    com.example.service.BuildDiagnostics.formatThrowable("Save Project (SAF)", t)
+                )
+            }.onSuccess { ok ->
+                if (ok) {
+                    app.replaceProject(linked)
+                    Toast.makeText(requireContext(), "Saved project to SAF (content://)", Toast.LENGTH_SHORT).show()
+                } else {
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "SAF Save Failed",
+                        "Cause: Could not write the project JSON to the selected SAF destination.\nFix: Re-grant write permission via SAF and check free storage space."
+                    )
+                }
+            }
         }
-        Toast.makeText(requireContext(), if (ok) "Saved project to SAF (content://)" else "SAF save failed", Toast.LENGTH_SHORT).show()
     }
 
     private val saveLogSafLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        val ok = app.storage.saveTextToUri(uri, pendingLogToSave)
-        Toast.makeText(requireContext(), if (ok) "Saved build log (SAF)" else "Failed to save log", Toast.LENGTH_SHORT).show()
+        val logText = pendingLogToSave
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(app.storage.saveTextToUri(uri, logText))
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+            }
+            if (!isAdded) return@launch
+            res.onFailure { t ->
+                UiHelpers.showErrorDialog(
+                    requireContext(),
+                    "Could Not Save Log",
+                    com.example.service.BuildDiagnostics.formatThrowable("Save Build Log", t)
+                )
+            }.onSuccess { ok ->
+                if (ok) {
+                    Toast.makeText(requireContext(), "Saved build log (SAF)", Toast.LENGTH_SHORT).show()
+                } else {
+                    UiHelpers.showErrorDialog(
+                        requireContext(),
+                        "Log Save Failed",
+                        "Cause: Could not write the build log to the selected destination.\nFix: Check free storage space and SAF write permissions."
+                    )
+                }
+            }
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {

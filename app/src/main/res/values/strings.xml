@@ -49,8 +49,8 @@
     <string name="btn_build_folders">Build Folders</string>
     <string name="btn_generate_iso">Generate ISO</string>
     <string name="btn_verify_iso">Verify ISO</string>
-    <string name="btn_export_folder">Export Disc Folder</string>
-    <string name="btn_export_iso">Export ISO File</string>
+    <string name="btn_export_folder">Export Folder</string>
+    <string name="btn_export_iso">Export ISO</string>
     <string name="btn_pick_saf_folder">Choose Folder (SAF)</string>
     <string name="btn_clear_saf_folder">Use Default</string>
     <string name="saf_output_header">Output Folder (SAF)</string>

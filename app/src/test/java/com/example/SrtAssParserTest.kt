@@ -238,4 +238,44 @@ class SrtAssParserTest {
         val decoded = SrtAssParser.decodeSubtitleBytes(bytes)
         assertEquals("Café — naïve", decoded)
     }
+
+    @Test
+    fun `all SrtAssParser regex patterns escape literal braces and brackets for Android ICU`() {
+        val regexFields = SrtAssParser::class.java.declaredFields.filter {
+            Regex::class.java.isAssignableFrom(it.type)
+        }
+        assertTrue(regexFields.size >= 10)
+        regexFields.forEach { field ->
+            field.isAccessible = true
+            val pattern = (field.get(SrtAssParser) as Regex).pattern
+            // Outside character classes, unescaped '}' or ']' (except valid {m,n} quantifiers) breaks Android ICU4C.
+            var inClass = false
+            var inQuantifier = false
+            var i = 0
+            while (i < pattern.length) {
+                val c = pattern[i]
+                if (c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (inClass) {
+                    if (c == ']') inClass = false
+                } else {
+                    when (c) {
+                        '[' -> inClass = true
+                        '{' -> inQuantifier = true
+                        '}' -> {
+                            assertTrue(
+                                "Unescaped '}' in ${field.name}: $pattern",
+                                inQuantifier
+                            )
+                            inQuantifier = false
+                        }
+                        ']' -> throw AssertionError("Unescaped ']' in ${field.name}: $pattern")
+                    }
+                }
+                i++
+            }
+        }
+    }
 }

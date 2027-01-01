@@ -181,6 +181,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <Button
@@ -190,38 +192,56 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="@string/btn_build_disc" />
-
-                    <Button
-                        android:id="@+id/btn_vb_resume"
-                        style="@style/M1ButtonPrimary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_resume"
-                        android:visibility="gone" />
-
-                    <Button
-                        android:id="@+id/btn_vb_retry"
-                        style="@style/M1ButtonPrimary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_retry"
-                        android:visibility="gone" />
 
                     <Button
                         android:id="@+id/btn_vb_cancel"
                         style="@style/M1ButtonFlat"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:maxLines="1"
                         android:text="@string/btn_cancel" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/row_vb_recovery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <Button
+                        android:id="@+id/btn_vb_resume"
+                        style="@style/M1ButtonPrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:text="@string/btn_resume"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/btn_vb_retry"
+                        style="@style/M1ButtonPrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:text="@string/btn_retry"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <Button
@@ -230,7 +250,14 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/btn_export_folder" />
+                        android:ellipsize="end"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="2"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/btn_export_folder"
+                        android:textSize="12sp" />
 
                     <Button
                         android:id="@+id/btn_vb_export_iso"
@@ -238,15 +265,29 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/btn_export_iso" />
+                        android:ellipsize="end"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="2"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/btn_export_iso"
+                        android:textSize="12sp" />
 
                     <Button
                         android:id="@+id/btn_vb_reset"
                         style="@style/M1ButtonFlat"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:minWidth="64dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
                         android:text="@string/btn_reset_project"
-                        android:textColor="@color/md_error" />
+                        android:textColor="@color/md_error"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </androidx.cardview.widget.CardView>

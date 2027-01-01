@@ -93,8 +93,10 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
     if (canRemux) {
         return {
             "-y",
+            "-fflags", "+genpts",
             "-i", input.inputPath,
             "-c", "copy",
+            "-avoid_negative_ts", "make_zero",
             "-f", "dvd",
             input.outputPath
         };
@@ -260,7 +262,9 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
             if (input.audioNormalize) {
                 afParts.push_back("loudnorm=I=-16:TP=-1.5:LRA=11");
             }
-            if ((isPal && input.palSpeedup4Pct) || s.delayMs != 0 || input.audioNormalize) {
+            if (s.codec == VideoAudioCodec::LPCM) {
+                afParts.push_back("aresample=48000:async=1:first_pts=0");
+            } else if ((isPal && input.palSpeedup4Pct) || s.delayMs != 0 || input.audioNormalize) {
                 afParts.push_back("aresample=48000");
             }
             if (!afParts.empty()) {
@@ -340,7 +344,9 @@ std::vector<std::string> buildVideoTranscodeArgs(const TranscodePresetInput& inp
         if (input.audioNormalize) {
             afParts.push_back("loudnorm=I=-16:TP=-1.5:LRA=11");
         }
-        if ((isPal && input.palSpeedup4Pct) || input.audioNormalize) {
+        if (input.audioCodec == VideoAudioCodec::LPCM) {
+            afParts.push_back("aresample=48000:async=1:first_pts=0");
+        } else if ((isPal && input.palSpeedup4Pct) || input.audioNormalize) {
             afParts.push_back("aresample=48000");
         }
         if (!afParts.empty()) {

@@ -38,6 +38,11 @@ object BuildDiagnostics {
         RegexOption.IGNORE_CASE
     )
 
+    private val STRONG_ERROR_LINE_REGEX = Regex(
+        """(\bERR:|\bERROR:|\bFATAL:|assertion\s+failed|segmentation\s+fault|\bkilled\b|no\s+space\s+left|read-only\s+file\s+system|permission\s+denied|no\s+such\s+file|unknown\s+encoder|could\s+not\s+find)""",
+        RegexOption.IGNORE_CASE
+    )
+
     fun stripAnsi(input: String): String = input.replace(ANSI_REGEX, "")
 
     /**
@@ -50,11 +55,18 @@ object BuildDiagnostics {
             .joinToString("\n")
             .lines()
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !it.startsWith("... [middle output omitted") }
 
         if (cleaned.isEmpty()) return ""
 
-        val errorLines = cleaned.filter { ERROR_LINE_REGEX.containsMatchIn(it) }
+        val strongLines = cleaned.filter {
+            !it.startsWith("WARN", ignoreCase = true) && STRONG_ERROR_LINE_REGEX.containsMatchIn(it)
+        }
+        val errorLines = if (strongLines.isNotEmpty()) {
+            strongLines
+        } else {
+            cleaned.filter { ERROR_LINE_REGEX.containsMatchIn(it) }
+        }
         val chosen = if (errorLines.isNotEmpty()) {
             errorLines.distinct().takeLast(6)
         } else {
@@ -145,6 +157,15 @@ object BuildDiagnostics {
                 "Subtitle/menu overlay PNG exceeded DVD SPU constraints (maximum 4 colors) or could not be decoded." to
                     "Simplify subtitle outline/shadow styling or reduce menu button overlap and retry."
 
+            toolName.equals("dvdauthor", ignoreCase = true) && (low.contains("moves backwards") || low.contains("please remultiplex")) ->
+                if (low.contains("channel 16") || low.contains("audio[16]") || low.contains("pcm")) {
+                    "dvdauthor rejected overlapping LPCM (pcm_dvd) audio timestamps in the multiplexed MPEG-2 stream." to
+                        "Switch the title audio codec to AC-3 (48 kHz) in Settings/Titles and retry — AC-3 avoids FFmpeg's LPCM muxer PTS bug."
+                } else {
+                    "dvdauthor rejected non-monotonic (backwards) audio/video PTS timestamps in the MPEG-2 stream." to
+                        "Disable Remux / stream copy or switch audio to AC-3 (48 kHz) so FFmpeg cleanly rebuilds DVD-compliant timestamps."
+                }
+
             toolName.equals("dvdauthor", ignoreCase = true) && (low.contains("audio") || low.contains("vobus") || low.contains("scr") || low.contains("nav")) ->
                 "dvdauthor rejected the multiplexed MPEG-2 stream timing, NAV packets, or audio headers." to
                     "Disable Remux / stream copy so FFmpeg cleanly re-encodes the title to DVD-compliant MPEG-2 + 48 kHz audio."
@@ -166,12 +187,17 @@ object BuildDiagnostics {
     }
 
     fun formatThrowable(stage: String, throwable: Throwable): String {
-        val rawMsg = throwable.message?.trim().orEmpty()
+        val root = when (throwable) {
+            is ExceptionInInitializerError -> throwable.cause ?: throwable
+            is java.lang.reflect.InvocationTargetException -> throwable.cause ?: throwable
+            else -> throwable
+        }
+        val rawMsg = root.message?.trim().orEmpty()
         // If already formatted by BuildDiagnostics, avoid double-wrapping.
         if (rawMsg.contains("\nCause:") && rawMsg.contains("\nFix:")) {
             return rawMsg
         }
-        val (cause, suggestion) = when (throwable) {
+        val (cause, suggestion) = when (root) {
             is SecurityException ->
                 "Access permission to a source file or SAF folder was denied or revoked." to
                     "Re-select the source file or tap Choose Folder (SAF) to re-grant access."
@@ -193,7 +219,7 @@ object BuildDiagnostics {
                 }
             }
             else ->
-                (rawMsg.ifBlank { throwable.javaClass.simpleName }) to
+                (rawMsg.ifBlank { root.javaClass.simpleName }) to
                     "Run Validate to check project configuration, or export the log to inspect details."
         }
         val detail = if (rawMsg.isNotBlank() && rawMsg != cause) rawMsg.take(400) else ""
