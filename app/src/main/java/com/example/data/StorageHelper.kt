@@ -58,7 +58,13 @@ class StorageHelper(private val context: Context) {
         fallbackName: String,
         onBytesCopied: (Long) -> Unit = {}
     ): File {
-        if (uriString.isBlank()) throw IllegalArgumentException("Empty media URI for $fallbackName")
+        if (uriString.isBlank()) {
+            throw IllegalArgumentException(
+                "Missing media source URI for '$fallbackName'\n" +
+                    "Cause: No valid file path or content URI is stored for this item.\n" +
+                    "Fix: Relink or re-import '$fallbackName' using the file picker."
+            )
+        }
         if (!uriString.contains("://")) {
             val f = File(uriString)
             if (f.exists() && f.canRead()) return f
@@ -79,7 +85,11 @@ class StorageHelper(private val context: Context) {
         }
 
         val input = context.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("Cannot open input stream for $uriString")
+            ?: throw IllegalStateException(
+                "Cannot open media file '$fallbackName'\n" +
+                    "Cause: Android could not open an input stream for '$uriString'. The file may have been moved, deleted, or had its SAF permission revoked.\n" +
+                    "Fix: Relink or re-import '$fallbackName' using the file picker."
+            )
         input.use { src ->
             FileOutputStream(destFile).use { dst ->
                 val buf = ByteArray(262_144)

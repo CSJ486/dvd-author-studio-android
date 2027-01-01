@@ -35,11 +35,28 @@
                     android:textColor="?attr/appTextSecondary"
                     android:textSize="11sp" />
 
+                <TextView
+                    style="@style/M1FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Target Video Title" />
+
                 <Spinner
                     android:id="@+id/sp_sub_title"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:layout_marginTop="4dp" />
+                    android:layout_marginTop="2dp"
+                    android:contentDescription="Select target DVD-Video title for subtitles" />
+
+                <TextView
+                    android:id="@+id/tv_sub_target_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="No DVD-Video titles added yet."
+                    android:textColor="?attr/appTextSecondary"
+                    android:textSize="11sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -418,6 +435,7 @@
         </androidx.cardview.widget.CardView>
 
         <TextView
+            android:id="@+id/tv_sub_tracks_header"
             style="@style/M1SectionHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

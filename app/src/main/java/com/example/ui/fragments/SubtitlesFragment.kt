@@ -50,12 +50,23 @@ class SubtitlesFragment : Fragment() {
     private val app get() = (requireActivity() as MainActivity).container
     private var selectedTitleId: String? = null
     private var activeTrackId: String? = null
+    private var pendingImportTitleId: String? = null
     private var customLangCode: String? = null
     private var importedFonts: List<ImportedFontRecord> = emptyList()
+    private var lastTitleLabels: List<String> = emptyList()
+    private var lastTitleIds: List<String> = emptyList()
+    private var lastFontLabels: List<String> = emptyList()
+    private var lastFontIds: List<String> = emptyList()
     private var activeStyle: SubtitleStyle = SubtitleStyle()
     private var isUpdatingUi = false
     private var previewJob: Job? = null
     private var lastPreviewBitmap: Bitmap? = null
+
+    private companion object {
+        const val KEY_SELECTED_TITLE_ID = "sub_selected_title_id"
+        const val KEY_ACTIVE_TRACK_ID = "sub_active_track_id"
+        const val KEY_PENDING_IMPORT_TITLE_ID = "sub_pending_import_title_id"
+    }
 
     private val textColorValues = intArrayOf(
         0xFFFFFFFF.toInt(),
@@ -74,12 +85,20 @@ class SubtitlesFragment : Fragment() {
 
     private val importSubLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val capturedTitleId = pendingImportTitleId
+            pendingImportTitleId = null
             if (uris.isNullOrEmpty()) return@registerForActivityResult
-            val tid = selectedTitleId ?: run {
-                Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
-                return@registerForActivityResult
-            }
-            val titleFps = app.project.value.videoTitles.firstOrNull { it.id == tid }?.fps ?: 25.0
+            val titles = app.project.value.videoTitles
+            val tid = listOfNotNull(capturedTitleId, selectedTitleId)
+                .firstOrNull { id -> titles.any { it.id == id } }
+                ?: run {
+                    Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
+                    return@registerForActivityResult
+                }
+            selectedTitleId = tid
+            val targetTitle = titles.firstOrNull { it.id == tid }
+            val titleFps = targetTitle?.fps ?: 25.0
+            val titleLabel = targetTitle?.let { "Title ${it.titleNumber}" } ?: "Title"
             val existingForTitle = app.project.value.subtitles.count { it.titleId == tid }
             if (existingForTitle >= 32) {
                 Toast.makeText(requireContext(), "DVD-Video supports up to 32 subtitle streams per title.", Toast.LENGTH_SHORT).show()
@@ -147,9 +166,9 @@ class SubtitlesFragment : Fragment() {
                     app.updateProject { p -> p.copy(subtitles = p.subtitles + imported) }
                     schedulePreview()
                     val msg = if (imported.size == 1) {
-                        "Imported ${imported[0].fileName} · ${formatSummary[0]}"
+                        "Imported ${imported[0].fileName} to $titleLabel · ${formatSummary[0]}"
                     } else {
-                        "Imported ${imported.size} subtitle tracks (${imported.sumOf { it.cues.size }} total cues)"
+                        "Imported ${imported.size} subtitle tracks to $titleLabel (${imported.sumOf { it.cues.size }} total cues)"
                     }
                     Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
                 }
@@ -237,7 +256,19 @@ class SubtitlesFragment : Fragment() {
         return inflater.inflate(R.layout.fragment_subtitles, container, false)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        selectedTitleId?.let { outState.putString(KEY_SELECTED_TITLE_ID, it) }
+        activeTrackId?.let { outState.putString(KEY_ACTIVE_TRACK_ID, it) }
+        pendingImportTitleId?.let { outState.putString(KEY_PENDING_IMPORT_TITLE_ID, it) }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        if (savedInstanceState != null) {
+            selectedTitleId = savedInstanceState.getString(KEY_SELECTED_TITLE_ID) ?: selectedTitleId
+            activeTrackId = savedInstanceState.getString(KEY_ACTIVE_TRACK_ID) ?: activeTrackId
+            pendingImportTitleId = savedInstanceState.getString(KEY_PENDING_IMPORT_TITLE_ID) ?: pendingImportTitleId
+        }
         val spTitle = view.findViewById<Spinner>(R.id.sp_sub_title)
         val spLang = view.findViewById<Spinner>(R.id.sp_sub_lang)
         val btnCustomLang = view.findViewById<Button>(R.id.btn_sub_custom_lang)
@@ -281,7 +312,10 @@ class SubtitlesFragment : Fragment() {
         spTitle.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
-                selectedTitleId = app.project.value.videoTitles.getOrNull(pos)?.id
+                val titles = app.project.value.videoTitles
+                val picked = titles.getOrNull(pos) ?: return
+                if (picked.id == selectedTitleId) return
+                selectedTitleId = picked.id
                 val firstTrack = app.project.value.subtitles.firstOrNull { it.titleId == selectedTitleId }
                 activeTrackId = firstTrack?.id
                 if (firstTrack != null) {
@@ -327,10 +361,12 @@ class SubtitlesFragment : Fragment() {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
                 if (pos == 0) {
+                    if (activeStyle.customFontId.isEmpty() && activeStyle.customFontPath.isEmpty()) return
                     updateFontInfoLabel(null)
                     updateActiveStyle { it.copy(customFontId = "", customFontPath = "", customFontName = "") }
                 } else {
                     val rec = importedFonts.getOrNull(pos - 1) ?: return
+                    if (rec.id == activeStyle.customFontId && rec.filePath == activeStyle.customFontPath) return
                     updateFontInfoLabel(rec)
                     updateActiveStyle {
                         it.copy(customFontId = rec.id, customFontPath = rec.filePath, customFontName = rec.familyName)
@@ -364,19 +400,20 @@ class SubtitlesFragment : Fragment() {
         }
 
         cbAutoWrap.setOnCheckedChangeListener { _, checked ->
-            if (!isUpdatingUi) updateActiveStyle { it.copy(autoWrap = checked) }
+            if (!isUpdatingUi && checked != activeStyle.autoWrap) updateActiveStyle { it.copy(autoWrap = checked) }
         }
         cbBold.setOnCheckedChangeListener { _, checked ->
-            if (!isUpdatingUi) updateActiveStyle { it.copy(bold = checked) }
+            if (!isUpdatingUi && checked != activeStyle.bold) updateActiveStyle { it.copy(bold = checked) }
         }
         cbItalic.setOnCheckedChangeListener { _, checked ->
-            if (!isUpdatingUi) updateActiveStyle { it.copy(italic = checked) }
+            if (!isUpdatingUi && checked != activeStyle.italic) updateActiveStyle { it.copy(italic = checked) }
         }
 
         spAlign.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
                 val a = SubtitleAlign.values().getOrElse(pos) { SubtitleAlign.CENTER }
+                if (a == activeStyle.alignment) return
                 updateActiveStyle { it.copy(alignment = a) }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -386,6 +423,7 @@ class SubtitlesFragment : Fragment() {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
                 val p = SubtitlePosition.values().getOrElse(pos) { SubtitlePosition.BOTTOM }
+                if (p == activeStyle.position) return
                 updateActiveStyle { it.copy(position = p) }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -395,6 +433,7 @@ class SubtitlesFragment : Fragment() {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
                 val col = textColorValues.getOrElse(pos) { 0xFFFFFFFF.toInt() }
+                if (col == activeStyle.textColorArgb) return
                 updateActiveStyle { it.copy(textColorArgb = col) }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -404,6 +443,7 @@ class SubtitlesFragment : Fragment() {
             override fun onItemSelected(parent: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (isUpdatingUi) return
                 val col = outlineColorValues.getOrElse(pos) { 0xFF000000.toInt() }
+                if (col == activeStyle.outlineColorArgb) return
                 updateActiveStyle { it.copy(outlineColorArgb = col) }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -459,20 +499,31 @@ class SubtitlesFragment : Fragment() {
         }
 
         view.findViewById<Button>(R.id.btn_import_srt).setOnClickListener {
+            val titles = app.project.value.videoTitles
+            val tid = selectedTitleId?.takeIf { id -> titles.any { it.id == id } }
+                ?: titles.firstOrNull()?.id
+            if (tid == null) {
+                Toast.makeText(requireContext(), "Add a DVD-Video title in the Titles tab first.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            selectedTitleId = tid
+            pendingImportTitleId = tid
             importSubLauncher.launch(arrayOf("*/*"))
         }
 
         view.findViewById<Button>(R.id.btn_add_sample_cue).setOnClickListener {
-            val tid = selectedTitleId ?: run {
+            val titles = app.project.value.videoTitles
+            val targetTitle = titles.firstOrNull { it.id == selectedTitleId } ?: run {
                 Toast.makeText(requireContext(), "Add a DVD-Video title first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            val tid = targetTitle.id
             val input = EditText(requireContext()).apply {
                 hint = "Enter subtitle line text (long lines wrap automatically)"
                 setText("This is a very long subtitle that should automatically continue onto another line instead of being cut off at the screen edges.")
             }
             AlertDialog.Builder(requireContext())
-                .setTitle("Add Subtitle Cue")
+                .setTitle("Add Subtitle Cue — Title ${targetTitle.titleNumber}")
                 .setView(input)
                 .setPositiveButton("Add") { _, _ ->
                     val txt = input.text.toString().trim().ifEmpty { "DVD Subtitle Line" }
@@ -517,29 +568,53 @@ class SubtitlesFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launchWhenStarted {
             app.project.collect { proj ->
                 val titles = proj.videoTitles
-                isUpdatingUi = true
-                try {
-                    if (titles.isEmpty()) {
-                        selectedTitleId = null
-                        UiHelpers.bindStringListSpinner(spTitle, listOf("No DVD-Video titles"))
-                    } else {
-                        val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
-                        selectedTitleId = titles[idx].id
-                        UiHelpers.bindStringListSpinner(
-                            spTitle,
-                            titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
-                            idx
-                        )
+                val newLabels = if (titles.isEmpty()) {
+                    listOf("No DVD-Video titles")
+                } else {
+                    titles.map { t ->
+                        val count = proj.subtitles.count { it.titleId == t.id }
+                        if (count > 0) "Title ${t.titleNumber}: ${t.titleName} ($count sub)"
+                        else "Title ${t.titleNumber}: ${t.titleName}"
                     }
-                } finally {
-                    isUpdatingUi = false
                 }
+                val newIds = titles.map { it.id }
+
+                val chosenIdx = if (titles.isEmpty()) {
+                    selectedTitleId = null
+                    0
+                } else {
+                    val idx = titles.indexOfFirst { it.id == selectedTitleId }.coerceAtLeast(0)
+                    selectedTitleId = titles[idx].id
+                    idx
+                }
+
+                // Only rebind spinner when title list/labels actually changed so selection never resets.
+                if (newLabels != lastTitleLabels || newIds != lastTitleIds) {
+                    lastTitleLabels = newLabels
+                    lastTitleIds = newIds
+                    isUpdatingUi = true
+                    try {
+                        UiHelpers.bindStringListSpinner(spTitle, newLabels, chosenIdx)
+                    } finally {
+                        isUpdatingUi = false
+                    }
+                } else if (titles.isNotEmpty() && spTitle.selectedItemPosition != chosenIdx) {
+                    isUpdatingUi = true
+                    try {
+                        spTitle.setSelection(chosenIdx, false)
+                    } finally {
+                        isUpdatingUi = false
+                    }
+                }
+
                 val activeTrack = proj.subtitles.firstOrNull { it.id == activeTrackId && it.titleId == selectedTitleId }
                     ?: proj.subtitles.firstOrNull { it.titleId == selectedTitleId }
                 if (activeTrack != null && activeTrack.id != activeTrackId) {
                     activeTrackId = activeTrack.id
                     activeStyle = activeTrack.style
                     applyStyleToControls(view, activeStyle)
+                } else if (activeTrack == null) {
+                    activeTrackId = null
                 }
                 renderTracks(view)
                 schedulePreview()
@@ -551,6 +626,10 @@ class SubtitlesFragment : Fragment() {
         previewJob?.cancel()
         lastPreviewBitmap?.recycle()
         lastPreviewBitmap = null
+        lastTitleLabels = emptyList()
+        lastTitleIds = emptyList()
+        lastFontLabels = emptyList()
+        lastFontIds = emptyList()
         super.onDestroyView()
     }
 
@@ -565,16 +644,31 @@ class SubtitlesFragment : Fragment() {
         val spFont = view?.findViewById<Spinner>(R.id.sp_sub_font) ?: return
         importedFonts = SubtitleFontManager.listImportedFonts(requireContext())
         val labels = mutableListOf("Built-in Sans-Serif (Default)")
-        importedFonts.forEach { labels.add("${it.familyName} (${it.formatLabel})") }
+        val ids = mutableListOf("")
+        importedFonts.forEach {
+            labels.add("${it.familyName} (${it.formatLabel})")
+            ids.add(it.id)
+        }
         val selPos = if (selectFontId.isBlank()) 0 else {
             val idx = importedFonts.indexOfFirst { it.id == selectFontId }
             if (idx >= 0) idx + 1 else 0
         }
-        isUpdatingUi = true
-        try {
-            UiHelpers.bindStringListSpinner(spFont, labels, selPos)
-        } finally {
-            isUpdatingUi = false
+        if (labels != lastFontLabels || ids != lastFontIds) {
+            lastFontLabels = labels
+            lastFontIds = ids
+            isUpdatingUi = true
+            try {
+                UiHelpers.bindStringListSpinner(spFont, labels, selPos)
+            } finally {
+                isUpdatingUi = false
+            }
+        } else if (spFont.selectedItemPosition != selPos) {
+            isUpdatingUi = true
+            try {
+                spFont.setSelection(selPos, false)
+            } finally {
+                isUpdatingUi = false
+            }
         }
         updateFontInfoLabel(if (selPos > 0) importedFonts.getOrNull(selPos - 1) else null)
     }
@@ -642,7 +736,9 @@ class SubtitlesFragment : Fragment() {
     }
 
     private fun updateActiveStyle(transform: (SubtitleStyle) -> SubtitleStyle) {
-        activeStyle = transform(activeStyle)
+        val next = transform(activeStyle)
+        if (next == activeStyle) return
+        activeStyle = next
         val tid = activeTrackId
         if (tid != null) {
             app.updateProject { p ->
@@ -701,9 +797,27 @@ class SubtitlesFragment : Fragment() {
     private fun renderTracks(root: View) {
         val container = root.findViewById<LinearLayout>(R.id.subtitles_container)
         val empty = root.findViewById<TextView>(R.id.subtitles_empty)
+        val tvTargetInfo = root.findViewById<TextView>(R.id.tv_sub_target_info)
+        val tvTracksHeader = root.findViewById<TextView>(R.id.tv_sub_tracks_header)
         container.removeAllViews()
+
+        val proj = app.project.value
         val tid = selectedTitleId
-        val list = if (tid == null) emptyList() else app.project.value.subtitles.filter { it.titleId == tid }
+        val targetTitle = if (tid == null) null else proj.videoTitles.firstOrNull { it.id == tid }
+        val list = if (tid == null) emptyList() else proj.subtitles.filter { it.titleId == tid }
+        val totalSubs = proj.subtitles.size
+        val titlesWithSubs = proj.subtitles.map { it.titleId }.distinct().size
+
+        if (targetTitle == null) {
+            tvTargetInfo?.text = "No DVD-Video titles added yet. Add a video in the Titles tab first."
+            tvTracksHeader?.text = "Subtitle Tracks (up to 32 per title)"
+            empty.text = "No DVD-Video titles yet. Add videos in the Titles tab, then import subtitles here."
+        } else {
+            val totalNote = if (totalSubs > 0) " · Project total: $totalSubs track(s) across $titlesWithSubs title(s)" else ""
+            tvTargetInfo?.text = "Adding to Title ${targetTitle.titleNumber}: ${targetTitle.titleName} (${list.size}/32)$totalNote"
+            tvTracksHeader?.text = "Subtitle Tracks — Title ${targetTitle.titleNumber} (${list.size}/32)"
+            empty.text = "No subtitle tracks for Title ${targetTitle.titleNumber}: ${targetTitle.titleName} yet. Tap Import Subtitles to add .srt, text .sub, .ssa, .ass, .txt, .aqt, or .jss/.js files."
+        }
         empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
 
         list.forEachIndexed { idx, track ->
@@ -822,6 +936,14 @@ class SubtitlesFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
         }
+        val titles = app.project.value.videoTitles
+        val spTargetTitle = Spinner(ctx)
+        val currentTitleIdx = titles.indexOfFirst { it.id == track.titleId }.coerceAtLeast(0)
+        UiHelpers.bindStringListSpinner(
+            spTargetTitle,
+            if (titles.isEmpty()) listOf("Current title") else titles.map { "Title ${it.titleNumber}: ${it.titleName}" },
+            currentTitleIdx
+        )
         val etName = EditText(ctx).apply {
             hint = "Track Name"
             setText(track.trackName.ifBlank { track.fileName.substringBeforeLast('.') })
@@ -841,6 +963,8 @@ class SubtitlesFragment : Fragment() {
         val cbDefault = CheckBox(ctx).apply { text = "Default track"; isChecked = track.isDefault }
         val cbForced = CheckBox(ctx).apply { text = "Forced subtitle display (spu force=\"yes\")"; isChecked = track.isForced }
 
+        layout.addView(TextView(ctx).apply { text = "Video Title" })
+        layout.addView(spTargetTitle)
         layout.addView(TextView(ctx).apply { text = "Track Name" })
         layout.addView(etName)
         layout.addView(TextView(ctx).apply { text = "Language" })
@@ -872,21 +996,43 @@ class SubtitlesFragment : Fragment() {
                     Toast.makeText(ctx, "Timing offset must be a number in milliseconds (e.g. -500 or 1200).", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
+                val chosenTitle = titles.getOrNull(spTargetTitle.selectedItemPosition)
+                val targetTitleId = chosenTitle?.id ?: track.titleId
+                val movingTitle = targetTitleId != track.titleId
+                if (movingTitle && app.project.value.subtitles.count { it.titleId == targetTitleId } >= 32) {
+                    Toast.makeText(ctx, "Target title already has the maximum of 32 subtitle tracks.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 val newOffset = parsedOffset.coerceIn(-60_000L, 60_000L)
+                val destHadNone = movingTitle && app.project.value.subtitles.none { it.titleId == targetTitleId }
+                val effectiveDefault = cbDefault.isChecked || destHadNone
                 app.updateProject { p ->
-                    p.copy(subtitles = p.subtitles.map { tr ->
+                    val updated = p.subtitles.map { tr ->
                         when {
                             tr.id == track.id -> tr.copy(
+                                titleId = targetTitleId,
                                 trackName = newName,
                                 language = chosenLang,
                                 syncOffsetMs = newOffset,
-                                isDefault = cbDefault.isChecked,
+                                isDefault = effectiveDefault,
                                 isForced = cbForced.isChecked
                             )
-                            cbDefault.isChecked && tr.titleId == track.titleId -> tr.copy(isDefault = false)
+                            effectiveDefault && tr.titleId == targetTitleId -> tr.copy(isDefault = false)
                             else -> tr
                         }
-                    })
+                    }
+                    val promoted = if (movingTitle && track.isDefault) {
+                        val firstOldIdx = updated.indexOfFirst { it.titleId == track.titleId }
+                        if (firstOldIdx >= 0 && updated.none { it.titleId == track.titleId && it.isDefault }) {
+                            updated.mapIndexed { i, tr -> if (i == firstOldIdx) tr.copy(isDefault = true) else tr }
+                        } else updated
+                    } else updated
+                    p.copy(subtitles = promoted)
+                }
+                if (movingTitle) {
+                    selectedTitleId = targetTitleId
+                    activeTrackId = track.id
+                    Toast.makeText(ctx, "Moved subtitle to Title ${chosenTitle?.titleNumber ?: ""}".trim(), Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.btn_cancel, null)

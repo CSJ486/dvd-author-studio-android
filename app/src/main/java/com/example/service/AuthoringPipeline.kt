@@ -254,7 +254,13 @@ class AuthoringPipeline(
 
         val spaceCheck = storage.checkFreeSpaceForBuild(repository.outputDir, cfg.capacityBytes)
         if (!spaceCheck.hasMin) {
-            throw IllegalStateException(spaceCheck.message)
+            throw IllegalStateException(
+                DiagnosticMessage(
+                    headline = "Insufficient storage space to start build",
+                    cause = spaceCheck.message,
+                    suggestion = "Free up device storage, pick a smaller disc preset, or lower video bitrate, then tap Retry."
+                ).toFormattedText()
+            )
         }
         if (!spaceCheck.hasRec) {
             appendWarning(spaceCheck.message)
@@ -280,7 +286,13 @@ class AuthoringPipeline(
         }
 
         if (!hasVideo && initialProject.audioTracks.isEmpty()) {
-            throw IllegalStateException("DVD-Audio requires at least 1 audio track.")
+            throw IllegalStateException(
+                DiagnosticMessage(
+                    headline = "No audio tracks added for DVD-Audio build",
+                    cause = "A DVD-Audio project must contain at least one audio track.",
+                    suggestion = "Open the Audio Tracks tab, import at least one track, then tap Build Disc."
+                ).toFormattedText()
+            )
         }
         val tvStd = cfg.standard
         val tvStdCode = tvStd.code
@@ -289,7 +301,13 @@ class AuthoringPipeline(
         // DVD-Video Stage
         if (hasVideo) {
             if (initialProject.videoTitles.isEmpty()) {
-                throw IllegalStateException("DVD-Video requires at least 1 title.")
+                throw IllegalStateException(
+                    DiagnosticMessage(
+                        headline = "No video titles added for DVD-Video build",
+                        cause = "A DVD-Video project must contain at least one video title.",
+                        suggestion = "Open the Titles tab, import at least one video file, then tap Build Disc."
+                    ).toFormattedText()
+                )
             }
 
             if (storage.isFat32Risk(capEst.estimatedBytes)) {
@@ -879,7 +897,13 @@ class AuthoringPipeline(
                     grouped.size, maxTracks, track.sampleRateHz, track.bitDepth, track.channels, track.codec.code
                 )
                 if (audioCheck.hardBlocked || !audioCheck.valid) {
-                    throw IllegalStateException("${track.title}: ${audioCheck.errors.joinToString("\n")}")
+                    throw IllegalStateException(
+                        DiagnosticMessage(
+                            headline = "Audio track '${track.title}' fails DVD-Audio compliance",
+                            cause = audioCheck.errors.joinToString(" | "),
+                            suggestion = "Adjust sample rate, bit depth, or channel count to stay within DVD-Audio limits (<= 9.6 Mbps)."
+                        ).toFormattedText()
+                    )
                 }
                 audioCheck.warnings.forEach { appendWarning("${track.title}: $it") }
             }
@@ -961,7 +985,11 @@ class AuthoringPipeline(
                             if (actualBps > 9_600_000L) {
                                 if (!initialProject.dvdaMlpAutoFallback) {
                                     throw IllegalStateException(
-                                        "${track.title} MLP bitrate (${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps) exceeds 9.6 Mbps ceiling."
+                                        DiagnosticMessage(
+                                            headline = "MLP bitrate exceeds 9.6 Mbps limit",
+                                            cause = "'${track.title}' encoded to ${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps, above the DVD-Audio 9.6 Mbps ceiling.",
+                                            suggestion = "Enable MLP auto-fallback in Settings, or lower the track's sample rate, bit depth, or channel count."
+                                        ).toFormattedText()
                                     )
                                 }
                                 data class MlpFallbackStep(val sr: Int, val bits: Int, val ch: Int, val lossy: Boolean, val desc: String)
@@ -1006,7 +1034,13 @@ class AuthoringPipeline(
                                     }
                                 }
                                 if (actualBps > 9_600_000L) {
-                                    throw IllegalStateException("${track.title} remains above 9.6 Mbps after all MLP fallbacks.")
+                                    throw IllegalStateException(
+                                        DiagnosticMessage(
+                                            headline = "MLP bitrate exceeds 9.6 Mbps after fallbacks",
+                                            cause = "'${track.title}' remained at ${String.format(Locale.US, "%.2f", actualBps / 1_000_000.0)} Mbps after trying all automatic fallback profiles.",
+                                            suggestion = "Manually lower the track's sample rate (e.g., 48 kHz), bit depth (16-bit), or switch to stereo (2.0)."
+                                        ).toFormattedText()
+                                    )
                                 }
                             }
                             appendLog(
@@ -1076,7 +1110,9 @@ class AuthoringPipeline(
                             ) { _, _ -> }
                             if (dmRes.cancelled) throw CancellationException("Cancelled")
                             if (dmRes.exitCode != 0 || !dmOut.exists() || dmOut.length() <= 0L) {
-                                appendWarning("${track.title}: Stereo downmix MLP group skipped (${dmRes.stderr.takeLast(120)}).")
+                                val detail = BuildDiagnostics.extractRelevantOutput(dmRes.stderr, dmRes.stdout, maxChars = 180)
+                                    .ifBlank { "exit ${dmRes.exitCode}" }
+                                appendWarning("${track.title}: Stereo downmix MLP group skipped ($detail).")
                             } else {
                                 markDone(dmKey)
                             }
@@ -1101,7 +1137,7 @@ class AuthoringPipeline(
                 }
                 emit(82, "Authoring AUDIO_TS with dvda-author", "AUDIO_TS.IFO", logLine = "dvda-author ${dvdaArgs.joinToString(" ")}", force = true)
                 val daRes = toolRunner.runBinary(inventory.dvdaAuthor!!, dvdaArgs, tvStd, dvdaWork) { line ->
-                    appendLog(line.replace(Regex("\u001B\\[[;\\d]*m"), ""))
+                    appendLog(BuildDiagnostics.stripAnsi(line))
                 }
                 if (daRes.cancelled) throw CancellationException("Cancelled")
                 if (daRes.exitCode != 0 || !audioTsDir.exists()) {
@@ -1138,7 +1174,13 @@ class AuthoringPipeline(
                     )
                 ) {
                     is IsoCommandPlan.Ready -> built
-                    is IsoCommandPlan.Error -> throw IllegalStateException(built.message)
+                    is IsoCommandPlan.Error -> throw IllegalStateException(
+                        DiagnosticMessage(
+                            headline = "Cannot build ISO image",
+                            cause = built.message,
+                            suggestion = "Ensure dvdauthor or dvda-author finished creating VIDEO_TS/AUDIO_TS IFO files, then tap Retry."
+                        ).toFormattedText()
+                    )
                 }
 
                 val pctRegex = Regex("""(\d{1,3}(?:\.\d+)?)\s*%""")

@@ -26,6 +26,8 @@ import androidx.lifecycle.lifecycleScope
 import com.example.domain.DvdProject
 import com.example.domain.ProjectMode
 import com.example.nativebridge.DvdCore
+import com.example.service.DiagnosticMessage
+import com.example.ui.UiHelpers
 import com.example.ui.fragments.*
 import com.google.android.material.navigation.NavigationView
 import kotlinx.coroutines.launch
@@ -64,7 +66,15 @@ class MainActivity : AppCompatActivity() {
                 container.repository.saveProjectLocal(updated)
                 Toast.makeText(this, "Saved project to SAF (content://)", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Failed to save project to selected SAF URI", Toast.LENGTH_SHORT).show()
+                UiHelpers.showErrorDialog(
+                    this,
+                    "Could Not Save Project",
+                    DiagnosticMessage(
+                        headline = "Failed to write project file",
+                        cause = "Android could not write '${updated.name}.dvdproject' to the selected storage location.",
+                        suggestion = "Pick another writable folder in the system file picker, ensure storage is not full, and try saving again."
+                    ).toFormattedText()
+                )
             }
         }
 
@@ -79,7 +89,15 @@ class MainActivity : AppCompatActivity() {
                 container.repository.saveProjectLocal(loaded)
                 Toast.makeText(this, "Opened ${loaded.name} (SAF)", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Invalid .dvdproject JSON file", Toast.LENGTH_SHORT).show()
+                UiHelpers.showErrorDialog(
+                    this,
+                    "Could Not Open Project",
+                    DiagnosticMessage(
+                        headline = "Invalid or unreadable .dvdproject file",
+                        cause = "The selected file could not be parsed as valid DVD Author Studio project JSON.",
+                        suggestion = "Verify you selected an intact .dvdproject file exported by this app, then try again."
+                    ).toFormattedText()
+                )
             }
         }
 
