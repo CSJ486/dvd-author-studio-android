@@ -541,12 +541,28 @@ class DvdCoreTest {
             buttons = buttons
         )
         assertEquals(2, "<titleset>".toRegex().findAll(xml).count())
-        assertTrue(xml.contains("<button name=\"b1\">jump titleset 1 title 1;</button>"))
-        assertTrue(xml.contains("<button name=\"b3\">jump titleset 2 title 1;</button>"))
-        assertTrue(xml.contains("<button name=\"bstale\">jump titleset 2 title 1;</button>"))
+        assertFalse(xml.contains("jump titleset"))
+        assertTrue(xml.contains("<button name=\"b1\">jump title 1;</button>"))
+        assertTrue(xml.contains("<button name=\"b3\">jump title 3;</button>"))
+        assertTrue(xml.contains("<button name=\"bstale\">jump title 3;</button>"))
         assertTrue(xml.contains("<post>jump title 2;</post>"))
         assertTrue(xml.contains("<post>g0 = 2; call vmgm menu 2;</post>"))
-        assertTrue(xml.contains("if (g0 eq 2) jump titleset 2 title 1;"))
+        assertTrue(xml.contains("if (g0 eq 2) jump title 3;"))
         assertTrue(xml.contains("<post>call vmgm menu 1;</post>"))
+
+        val noMenuXml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc_mixed_nomenu",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 0,
+            menuMpgPath = "",
+            titles = titles,
+            buttons = emptyList()
+        )
+        assertEquals(2, "<titleset>".toRegex().findAll(noMenuXml).count())
+        assertFalse(noMenuXml.contains("jump titleset"))
+        assertTrue(noMenuXml.contains("if (g0 eq 2) jump title 3;"))
+        assertTrue(noMenuXml.contains("jump title 1;\n        </pre>"))
+        assertTrue(noMenuXml.contains("<post>g0 = 2; call vmgm menu 1;</post>"))
     }
 }

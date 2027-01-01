@@ -252,5 +252,14 @@ class BuildDiagnosticsTest {
         )
         assertTrue(jumpDiag.cause.contains("navigation jump", ignoreCase = true))
         assertTrue(jumpDiag.cause.contains("titleset", ignoreCase = true))
+
+        val illegalJumpDiag = BuildDiagnostics.diagnoseToolFailure(
+            "dvdauthor",
+            "VIDEO_TS authoring",
+            1,
+            "WARN: Audio pts moves backwards by 12; please remultiplex\nERR:  That form of jumping is not allowed\nERR:  in VMGM pgc 0, <pre>"
+        )
+        assertTrue(illegalJumpDiag.cause.contains("navigation jump", ignoreCase = true))
+        assertFalse(illegalJumpDiag.cause.contains("PTS", ignoreCase = true))
     }
 }

@@ -157,9 +157,9 @@ object BuildDiagnostics {
                 "Subtitle/menu overlay PNG exceeded DVD SPU constraints (maximum 4 colors) or could not be decoded." to
                     "Simplify subtitle outline/shadow styling or reduce menu button overlap and retry."
 
-            toolName.equals("dvdauthor", ignoreCase = true) && low.contains("cannot jump to title") ->
-                "dvdauthor rejected a navigation jump referencing a title outside the current titleset." to
-                    "Update or rebuild the disc so multi-title jumps stay within a titleset or route through VMGM menus."
+            toolName.equals("dvdauthor", ignoreCase = true) && (low.contains("cannot jump to title") || low.contains("that form of jumping")) ->
+                "dvdauthor rejected an illegal VMGM/titleset navigation jump command in dvdauthor.xml." to
+                    "Use global 'jump title N;' commands inside VMGM menus/buttons and titleset-local jumps inside each titleset."
 
             toolName.equals("dvdauthor", ignoreCase = true) && (low.contains("moves backwards") || low.contains("please remultiplex")) ->
                 if (low.contains("channel 16") || low.contains("audio[16]") || low.contains("pcm")) {

@@ -1418,6 +1418,8 @@ class AuthoringPipeline(
         // Self-healing retry when dvdauthor rejects backwards/overlapping PTS (e.g., FFmpeg pcm_dvd muxer bug or raw remuxed VOB)
         val daCombinedLow = "${daRes.stderr}\n${daRes.stdout}".lowercase(Locale.US)
         val isPtsBackwardsFailure = (daRes.exitCode != 0 || !postVideoStatus.videoTsComplete) &&
+            !daCombinedLow.contains("that form of jumping") &&
+            !daCombinedLow.contains("cannot jump to title") &&
             (daCombinedLow.contains("moves backwards") || daCombinedLow.contains("please remultiplex"))
         if (isPtsBackwardsFailure) {
             val isLpcmIssue = daCombinedLow.contains("channel 16") ||

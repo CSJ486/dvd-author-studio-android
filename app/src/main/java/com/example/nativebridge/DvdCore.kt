@@ -1141,7 +1141,6 @@ object DvdCore {
         )
 
         val groups = mutableListOf<TitlesetGroup>()
-        val globalToTsLocal = Array(titles.size) { 1 to 1 }
 
         titles.forEachIndexed { idx, t ->
             val audioCount = when {
@@ -1170,10 +1169,7 @@ object DvdCore {
             if (!canAppend) {
                 groups.add(TitlesetGroup(resolvedAudios, t.subLangs, mutableListOf()))
             }
-            val tsNum = groups.size
-            val localNum = groups.last().titleIndices.size + 1
             groups.last().titleIndices.add(idx)
-            globalToTsLocal[idx] = tsNum to localNum
         }
 
         val multiTitleset = groups.size > 1
@@ -1189,21 +1185,16 @@ object DvdCore {
                 append("        <vob file=\"").append(xmlEscape(menuMpgPath)).append("\" pause=\"inf\"/>\n")
                 buttons.forEach { b ->
                     val tgt = if (titles.isNotEmpty()) b.targetTitle.coerceIn(1, titles.size) else max(1, b.targetTitle)
-                    if (multiTitleset && titles.isNotEmpty()) {
-                        val (tsNum, localNum) = globalToTsLocal[tgt - 1]
-                        append("        <button name=\"").append(xmlEscape(b.name))
-                            .append("\">jump titleset ").append(tsNum).append(" title ").append(localNum).append(";</button>\n")
-                    } else {
-                        append("        <button name=\"").append(xmlEscape(b.name))
-                            .append("\">jump title ").append(tgt).append(";</button>\n")
-                    }
+                    append("        <button name=\"").append(xmlEscape(b.name))
+                        .append("\">jump title ").append(tgt).append(";</button>\n")
                 }
                 append("      </pgc>\n")
                 if (multiTitleset) {
                     append("      <pgc>\n        <pre>\n")
                     for (gIdx in 1 until groups.size) {
                         val tsNum = gIdx + 1
-                        append("          if (g0 eq ").append(tsNum).append(") jump titleset ").append(tsNum).append(" title 1;\n")
+                        val firstGlobalTitle = groups[gIdx].titleIndices.first() + 1
+                        append("          if (g0 eq ").append(tsNum).append(") jump title ").append(firstGlobalTitle).append(";\n")
                     }
                     append("          jump menu 1;\n")
                     append("        </pre>\n      </pgc>\n")
@@ -1217,9 +1208,10 @@ object DvdCore {
                     append("      <pgc entry=\"title\">\n        <pre>\n")
                     for (gIdx in 1 until groups.size) {
                         val tsNum = gIdx + 1
-                        append("          if (g0 eq ").append(tsNum).append(") jump titleset ").append(tsNum).append(" title 1;\n")
+                        val firstGlobalTitle = groups[gIdx].titleIndices.first() + 1
+                        append("          if (g0 eq ").append(tsNum).append(") jump title ").append(firstGlobalTitle).append(";\n")
                     }
-                    append("          exit;\n")
+                    append("          jump title 1;\n")
                     append("        </pre>\n      </pgc>\n")
                     append("    </menus>\n")
                 }

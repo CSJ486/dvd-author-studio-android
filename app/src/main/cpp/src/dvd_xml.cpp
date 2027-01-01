@@ -76,8 +76,8 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
 
     // Group consecutive titles with identical audio/subpicture layouts into one <titleset>.
     // Inside a single <titleset>, local <post>jump title N;</post> works seamlessly (up to 99 PGCs per VTS).
+    // Inside <vmgm>, DVD-Video JumpTT uses 1-based GLOBAL title numbers across all titlesets.
     std::vector<TitlesetGroup> groups;
-    std::vector<std::pair<size_t, size_t>> globalToTsLocal(input.titles.size());
 
     for (size_t i = 0; i < input.titles.size(); ++i) {
         const auto& title = input.titles[i];
@@ -107,10 +107,7 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
         if (!canAppend) {
             groups.push_back(TitlesetGroup{resolvedAudios, title.subLangs, {}});
         }
-        const size_t tsIdx = groups.size();  // 1-based titleset number
-        const size_t localIdx = groups.back().titleIndices.size() + 1;  // 1-based title within titleset
         groups.back().titleIndices.push_back(i);
-        globalToTsLocal[i] = {tsIdx, localIdx};
     }
 
     const bool multiTitleset = groups.size() > 1;
@@ -130,14 +127,8 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
             if (!input.titles.empty() && static_cast<size_t>(target) > input.titles.size()) {
                 target = static_cast<int>(input.titles.size());
             }
-            if (multiTitleset && !input.titles.empty()) {
-                const auto& loc = globalToTsLocal[static_cast<size_t>(target - 1)];
-                xml << "        <button name=\"" << xmlEscape(btn.name) << "\">jump titleset "
-                    << loc.first << " title " << loc.second << ";</button>\n";
-            } else {
-                xml << "        <button name=\"" << xmlEscape(btn.name) << "\">jump title "
-                    << target << ";</button>\n";
-            }
+            xml << "        <button name=\"" << xmlEscape(btn.name) << "\">jump title "
+                << target << ";</button>\n";
         }
         xml << "      </pgc>\n";
         if (multiTitleset) {
@@ -145,7 +136,8 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
             xml << "        <pre>\n";
             for (size_t gIdx = 1; gIdx < groups.size(); ++gIdx) {
                 const size_t tsNum = gIdx + 1;
-                xml << "          if (g0 eq " << tsNum << ") jump titleset " << tsNum << " title 1;\n";
+                const size_t firstGlobalTitle = groups[gIdx].titleIndices[0] + 1;
+                xml << "          if (g0 eq " << tsNum << ") jump title " << firstGlobalTitle << ";\n";
             }
             xml << "          jump menu 1;\n";
             xml << "        </pre>\n";
@@ -161,9 +153,10 @@ std::string generateDvdAuthorXml(const DvdAuthorXmlInput& input) {
             xml << "        <pre>\n";
             for (size_t gIdx = 1; gIdx < groups.size(); ++gIdx) {
                 const size_t tsNum = gIdx + 1;
-                xml << "          if (g0 eq " << tsNum << ") jump titleset " << tsNum << " title 1;\n";
+                const size_t firstGlobalTitle = groups[gIdx].titleIndices[0] + 1;
+                xml << "          if (g0 eq " << tsNum << ") jump title " << firstGlobalTitle << ";\n";
             }
-            xml << "          exit;\n";
+            xml << "          jump title 1;\n";
             xml << "        </pre>\n";
             xml << "      </pgc>\n";
             xml << "    </menus>\n";
