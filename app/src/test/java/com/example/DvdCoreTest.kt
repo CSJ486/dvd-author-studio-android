@@ -491,4 +491,62 @@ class DvdCoreTest {
         assertEquals("dvd", pass2[pass2.indexOf("-f") + 1])
         assertEquals("/tmp/vbr.mpg", pass2.last())
     }
+
+    @Test
+    fun `25 uniform titles are grouped into a single titleset with valid local jumps`() {
+        val titles = (1..25).map { i ->
+            XmlTitleInput(
+                vobPath = "/tmp/title_${i.toString().padStart(2, '0')}.mpg",
+                chaptersCsv = "00:00:00.000",
+                audioLangs = listOf("en"),
+                audioCodecCodes = listOf(0)
+            )
+        }
+        val xml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc25",
+            tvStdCode = 0,
+            aspectCode = 1,
+            audioCodecCode = 0,
+            menuMpgPath = "",
+            titles = titles,
+            buttons = emptyList()
+        )
+        assertEquals(1, "<titleset>".toRegex().findAll(xml).count())
+        assertEquals(25, "<pgc>".toRegex().findAll(xml).count())
+        assertTrue(xml.contains("<post>jump title 2;</post>"))
+        assertTrue(xml.contains("<post>jump title 25;</post>"))
+        assertTrue(xml.contains("<post>exit;</post>"))
+        assertFalse(xml.contains("call vmgm menu"))
+    }
+
+    @Test
+    fun `mixed titlesets route cross-titleset jumps via vmgm router and clamp stale menu targets`() {
+        val titles = listOf(
+            XmlTitleInput("/tmp/t1.mpg", "00:00:00.000", listOf("en"), listOf("en"), listOf(0)),
+            XmlTitleInput("/tmp/t2.mpg", "00:00:00.000", listOf("en"), listOf("en"), listOf(0)),
+            XmlTitleInput("/tmp/t3.mpg", "00:00:00.000", listOf("ja"), emptyList(), listOf(0))
+        )
+        val buttons = listOf(
+            XmlMenuButtonInput("b1", 1, 10, 10, 100, 40),
+            XmlMenuButtonInput("b3", 3, 10, 50, 100, 80),
+            XmlMenuButtonInput("bstale", 99, 10, 90, 100, 120)
+        )
+        val xml = DvdCore.generateDvdAuthorXml(
+            destDir = "/tmp/disc_mixed",
+            tvStdCode = 0,
+            aspectCode = 0,
+            audioCodecCode = 0,
+            menuMpgPath = "/tmp/menu.mpg",
+            titles = titles,
+            buttons = buttons
+        )
+        assertEquals(2, "<titleset>".toRegex().findAll(xml).count())
+        assertTrue(xml.contains("<button name=\"b1\">jump titleset 1 title 1;</button>"))
+        assertTrue(xml.contains("<button name=\"b3\">jump titleset 2 title 1;</button>"))
+        assertTrue(xml.contains("<button name=\"bstale\">jump titleset 2 title 1;</button>"))
+        assertTrue(xml.contains("<post>jump title 2;</post>"))
+        assertTrue(xml.contains("<post>g0 = 2; call vmgm menu 2;</post>"))
+        assertTrue(xml.contains("if (g0 eq 2) jump titleset 2 title 1;"))
+        assertTrue(xml.contains("<post>call vmgm menu 1;</post>"))
+    }
 }

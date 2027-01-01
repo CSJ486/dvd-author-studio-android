@@ -1131,68 +1131,129 @@ object DvdCore {
             3 -> "dts"
             else -> "ac3"
         }
+        val hasMenu = menuMpgPath.isNotEmpty() && buttons.isNotEmpty()
+
+        data class ResolvedAudio(val format: String, val lang: String)
+        data class TitlesetGroup(
+            val audios: List<ResolvedAudio>,
+            val subLangs: List<String>,
+            val titleIndices: MutableList<Int>
+        )
+
+        val groups = mutableListOf<TitlesetGroup>()
+        val globalToTsLocal = Array(titles.size) { 1 to 1 }
+
+        titles.forEachIndexed { idx, t ->
+            val audioCount = when {
+                t.audioLangs.isNotEmpty() -> t.audioLangs.size
+                t.audioCodecCodes.isNotEmpty() -> t.audioCodecCodes.size
+                else -> 0
+            }
+            val resolvedAudios = if (audioCount == 0) {
+                listOf(ResolvedAudio(audFmt, "en"))
+            } else {
+                (0 until audioCount).map { aIdx ->
+                    val sFmt = when (t.audioCodecCodes.getOrNull(aIdx)) {
+                        1 -> "mp2"
+                        2 -> "pcm"
+                        3 -> "dts"
+                        0 -> "ac3"
+                        else -> audFmt
+                    }
+                    ResolvedAudio(sFmt, t.audioLangs.getOrNull(aIdx).orEmpty())
+                }
+            }
+            val canAppend = groups.isNotEmpty() &&
+                groups.last().titleIndices.size < 99 &&
+                groups.last().audios == resolvedAudios &&
+                groups.last().subLangs == t.subLangs
+            if (!canAppend) {
+                groups.add(TitlesetGroup(resolvedAudios, t.subLangs, mutableListOf()))
+            }
+            val tsNum = groups.size
+            val localNum = groups.last().titleIndices.size + 1
+            groups.last().titleIndices.add(idx)
+            globalToTsLocal[idx] = tsNum to localNum
+        }
+
+        val multiTitleset = groups.size > 1
+        val routerMenuNum = if (hasMenu) 2 else 1
+
         return buildString {
             append("<dvdauthor dest=\"").append(xmlEscape(destDir)).append("\">\n")
             append("  <vmgm>\n")
-            if (menuMpgPath.isNotEmpty() && buttons.isNotEmpty()) {
+            if (hasMenu) {
                 append("    <menus>\n")
                 append("      <video format=\"").append(fmt).append("\" aspect=\"").append(aspect).append("\"/>\n")
                 append("      <pgc entry=\"title\">\n")
                 append("        <vob file=\"").append(xmlEscape(menuMpgPath)).append("\" pause=\"inf\"/>\n")
                 buttons.forEach { b ->
-                    val tgt = max(1, b.targetTitle)
-                    append("        <button name=\"").append(xmlEscape(b.name)).append("\">jump title ").append(tgt).append(";</button>\n")
+                    val tgt = if (titles.isNotEmpty()) b.targetTitle.coerceIn(1, titles.size) else max(1, b.targetTitle)
+                    if (multiTitleset && titles.isNotEmpty()) {
+                        val (tsNum, localNum) = globalToTsLocal[tgt - 1]
+                        append("        <button name=\"").append(xmlEscape(b.name))
+                            .append("\">jump titleset ").append(tsNum).append(" title ").append(localNum).append(";</button>\n")
+                    } else {
+                        append("        <button name=\"").append(xmlEscape(b.name))
+                            .append("\">jump title ").append(tgt).append(";</button>\n")
+                    }
                 }
                 append("      </pgc>\n")
+                if (multiTitleset) {
+                    append("      <pgc>\n        <pre>\n")
+                    for (gIdx in 1 until groups.size) {
+                        val tsNum = gIdx + 1
+                        append("          if (g0 eq ").append(tsNum).append(") jump titleset ").append(tsNum).append(" title 1;\n")
+                    }
+                    append("          jump menu 1;\n")
+                    append("        </pre>\n      </pgc>\n")
+                }
                 append("    </menus>\n")
             } else if (titles.isNotEmpty()) {
                 append("    <fpc>jump title 1;</fpc>\n")
+                if (multiTitleset) {
+                    append("    <menus>\n")
+                    append("      <video format=\"").append(fmt).append("\" aspect=\"").append(aspect).append("\"/>\n")
+                    append("      <pgc entry=\"title\">\n        <pre>\n")
+                    for (gIdx in 1 until groups.size) {
+                        val tsNum = gIdx + 1
+                        append("          if (g0 eq ").append(tsNum).append(") jump titleset ").append(tsNum).append(" title 1;\n")
+                    }
+                    append("          exit;\n")
+                    append("        </pre>\n      </pgc>\n")
+                    append("    </menus>\n")
+                }
             }
             append("  </vmgm>\n")
-            titles.forEachIndexed { idx, t ->
+            groups.forEachIndexed { gIdx, grp ->
                 append("  <titleset>\n    <titles>\n")
                 append("      <video format=\"").append(fmt).append("\" aspect=\"").append(aspect).append("\"/>\n")
-                val audioCount = when {
-                    t.audioLangs.isNotEmpty() -> t.audioLangs.size
-                    t.audioCodecCodes.isNotEmpty() -> t.audioCodecCodes.size
-                    else -> 0
+                grp.audios.forEach { a ->
+                    append("      <audio format=\"").append(a.format).append("\"")
+                    if (a.format == "pcm") append(" quant=\"16bps\" samplerate=\"48khz\"")
+                    if (a.lang.isNotEmpty()) append(" lang=\"").append(xmlEscape(a.lang)).append("\"")
+                    append("/>\n")
                 }
-                if (audioCount == 0) {
-                    append("      <audio format=\"").append(audFmt).append("\"")
-                    if (audFmt == "pcm") append(" quant=\"16bps\" samplerate=\"48khz\"")
-                    append(" lang=\"en\"/>\n")
-                } else {
-                    for (aIdx in 0 until audioCount) {
-                        val sCodec = t.audioCodecCodes.getOrNull(aIdx)
-                        val sFmt = when (sCodec) {
-                            1 -> "mp2"
-                            2 -> "pcm"
-                            3 -> "dts"
-                            0 -> "ac3"
-                            else -> audFmt
-                        }
-                        val lang = t.audioLangs.getOrNull(aIdx).orEmpty()
-                        append("      <audio format=\"").append(sFmt).append("\"")
-                        if (sFmt == "pcm") append(" quant=\"16bps\" samplerate=\"48khz\"")
-                        if (lang.isNotEmpty()) append(" lang=\"").append(xmlEscape(lang)).append("\"")
-                        append("/>\n")
-                    }
-                }
-                t.subLangs.forEach { sLang ->
+                grp.subLangs.forEach { sLang ->
                     append("      <subpicture")
                     if (sLang.isNotEmpty()) append(" lang=\"").append(xmlEscape(sLang)).append("\"")
                     append("/>\n")
                 }
-                append("      <pgc>\n        <vob file=\"").append(xmlEscape(t.vobPath)).append("\"")
-                if (t.chaptersCsv.isNotEmpty()) append(" chapters=\"").append(xmlEscape(t.chaptersCsv)).append("\"")
-                append("/>\n")
-                val post = when {
-                    idx + 1 < titles.size -> "jump title ${idx + 2};"
-                    menuMpgPath.isNotEmpty() && buttons.isNotEmpty() -> "call vmgm menu 1;"
-                    else -> "exit;"
+                grp.titleIndices.forEachIndexed { localIdx, globalIdx ->
+                    val t = titles[globalIdx]
+                    append("      <pgc>\n        <vob file=\"").append(xmlEscape(t.vobPath)).append("\"")
+                    if (t.chaptersCsv.isNotEmpty()) append(" chapters=\"").append(xmlEscape(t.chaptersCsv)).append("\"")
+                    append("/>\n")
+                    val post = when {
+                        localIdx + 1 < grp.titleIndices.size -> "jump title ${localIdx + 2};"
+                        gIdx + 1 < groups.size -> "g0 = ${gIdx + 2}; call vmgm menu $routerMenuNum;"
+                        hasMenu -> "call vmgm menu 1;"
+                        else -> "exit;"
+                    }
+                    append("        <post>").append(post).append("</post>\n")
+                    append("      </pgc>\n")
                 }
-                append("        <post>").append(post).append("</post>\n")
-                append("      </pgc>\n    </titles>\n  </titleset>\n")
+                append("    </titles>\n  </titleset>\n")
             }
             append("</dvdauthor>\n")
         }

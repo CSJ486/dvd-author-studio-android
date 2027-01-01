@@ -243,5 +243,14 @@ class BuildDiagnosticsTest {
         val diag = BuildDiagnostics.diagnoseToolFailure("dvdauthor", "VIDEO_TS authoring", 1, built)
         assertTrue(diag.cause.contains("LPCM", ignoreCase = true))
         assertTrue(diag.suggestion.contains("AC-3", ignoreCase = true))
+
+        val jumpDiag = BuildDiagnostics.diagnoseToolFailure(
+            "dvdauthor",
+            "VIDEO_TS authoring",
+            1,
+            "ERR:  Cannot jump to title #2, only 1 exist\nERR:  in VTS pgc 0, <post>"
+        )
+        assertTrue(jumpDiag.cause.contains("navigation jump", ignoreCase = true))
+        assertTrue(jumpDiag.cause.contains("titleset", ignoreCase = true))
     }
 }
